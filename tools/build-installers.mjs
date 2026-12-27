@@ -25,27 +25,27 @@ import { fileURLToPath } from 'node:url'
 import { modelName } from '../desktop/speech.mjs'
 import { root, manifest, sha256, stageApp, verifyElectron } from './stage-app.mjs'
 
-export function macosInfoPlistStrings(version = manifest.version, id = 'org.valenteam.open-skydive') {
+export function macosInfoPlistStrings(version = manifest.version, id = 'app.natta.desktop') {
   return {
-    CFBundleName: 'Open Skydive',
-    CFBundleDisplayName: 'Open Skydive',
+    CFBundleName: 'Natta',
+    CFBundleDisplayName: 'Natta',
     CFBundleIdentifier: id,
     CFBundleShortVersionString: version,
     CFBundleVersion: version,
     NSMicrophoneUsageDescription: 'Transcribe your spoken instructions when you turn on the microphone.',
-    NSScreenCaptureUsageDescription: 'Open Skydive looks at your screen to help you use your Mac.',
-    NSCalendarsUsageDescription: 'Create calendar events that you review and approve in Open Skydive.',
+    NSScreenCaptureUsageDescription: 'Natta looks at your screen to help you use your Mac.',
+    NSCalendarsUsageDescription: 'Create calendar events that you review and approve in Natta.',
     NSCalendarsFullAccessUsageDescription:
-      'List your writable calendars, check for duplicates, and create events that you review and approve in Open Skydive.',
-    NSRemindersUsageDescription: 'Create reminders that you review and approve in Open Skydive.',
+      'List your writable calendars, check for duplicates, and create events that you review and approve in Natta.',
+    NSRemindersUsageDescription: 'Create reminders that you review and approve in Natta.',
     NSRemindersFullAccessUsageDescription:
-      'List your reminder lists, check for duplicates, and create reminders that you review and approve in Open Skydive.',
+      'List your reminder lists, check for duplicates, and create reminders that you review and approve in Natta.',
   }
 }
 
 // hdiutil create sometimes fails with "Resource busy" on the CI runner.
 export async function createDmg(exec, payload, dmg, wait = 5000) {
-  const args = ['create', '-ov', '-volname', 'Open Skydive', '-srcfolder', payload, '-fs', 'HFS+', '-format', 'UDZO', dmg]
+  const args = ['create', '-ov', '-volname', 'Natta', '-srcfolder', payload, '-fs', 'HFS+', '-format', 'UDZO', dmg]
   for (let left = 2; ; left--) {
     try {
       // stderr is captured to read the reason. Node also puts it in the error message.
@@ -123,10 +123,10 @@ async function runCli() {
   const identities = signedMac && developerIdentities()
   const zip = input ? resolve(input) : await macRuntime()
   const { version } = manifest
-  const base = 'Open-Skydive-' + version
+  const base = 'Natta-' + version
   const icon = join(root, 'assets', mac ? 'icon.icns' : win ? 'icon.ico' : 'icon.png')
   const out = join(root, 'out', signedMac ? 'signed' : '')
-  const id = 'org.valenteam.open-skydive'
+  const id = 'app.natta.desktop'
   const exec = (binary, args, options = {}) => execFileSync(binary, args, { stdio: 'inherit', ...options })
   const write = (file, contents, mode = 0o644) => {
     mkdirSync(dirname(file), { recursive: true })
@@ -211,7 +211,7 @@ async function runCli() {
   async function buildMac(dir) {
     const extracted = join(dir, 'electron')
     const payload = join(dir, 'payload')
-    const bundle = join(payload, 'Open Skydive.app')
+    const bundle = join(payload, 'Natta.app')
     const contents = join(bundle, 'Contents')
     const resources = join(contents, 'Resources')
     const app = join(resources, 'app')
@@ -323,7 +323,7 @@ async function runCli() {
   async function buildWindows(dir) {
     const payload = join(dir, 'payload')
     extractElectron(payload)
-    renameSync(join(payload, 'electron.exe'), join(payload, 'Open Skydive.exe'))
+    renameSync(join(payload, 'electron.exe'), join(payload, 'Natta.exe'))
     copy(icon, join(dir, 'icon.ico'))
     copy(icon, join(payload, 'icon.ico'))
     write(
@@ -332,9 +332,11 @@ async function runCli() {
         '@echo off',
         'setlocal',
         'set "ELECTRON_RUN_AS_NODE=1"',
-        '"%~dp0Open Skydive.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %*',
+        'set "PACK=%*"',
+        'if "%~1"=="" set "PACK=--pack cohere"',
+        '"%~dp0Natta.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %PACK%',
         'if errorlevel 1 (pause & exit /b 1)',
-        'echo Voice model ready. Restart Open Skydive.',
+        'echo Voice model ready. Restart Natta.',
         'pause',
         '',
       ].join('\r\n'),
@@ -356,14 +358,14 @@ async function runCli() {
     write(join(dir, 'uninstall-files.nsh'), commands.join('\n') + '\n')
     copy(join(root, 'tools/windows.nsi'), join(dir, 'windows.nsi'))
     exec('makensis', ['-V2', '-DVERSION=' + version, 'windows.nsi'], { cwd: dir })
-    await deliver(join(dir, 'Open-Skydive-x64.exe'), base + '-windows-x64.exe')
+    await deliver(join(dir, 'Natta-x64.exe'), base + '-windows-x64.exe')
   }
 
   async function buildLinux(dir) {
     const tree = join(dir, 'deb')
-    const payload = join(tree, 'opt/open-skydive')
+    const payload = join(tree, 'opt/natta')
     const { app, resources } = extractElectron(payload)
-    const binary = join(payload, 'open-skydive')
+    const binary = join(payload, 'natta')
     renameSync(join(payload, 'electron'), binary)
     for (const f of [binary, join(payload, 'chrome_crashpad_handler')]) chmodSync(f, 0o755)
     // dpkg installs this pinned Chromium helper as root on hosts that restrict
@@ -377,50 +379,52 @@ async function runCli() {
         'set -eu',
         'dir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)',
         'export ELECTRON_RUN_AS_NODE=1',
-        'exec "$dir/open-skydive" "$dir/resources/app/tools/voice-install.mjs" "$@"',
+        'exec "$dir/natta" "$dir/resources/app/tools/voice-install.mjs" "$@"',
         '',
       ].join('\n'),
       0o755,
     )
-    write(join(tree, 'usr/lib/open-skydive/install-update'), readFileSync(join(root, 'tools/install-update.py')), 0o755)
+    write(join(tree, 'usr/lib/natta/install-update'), readFileSync(join(root, 'tools/install-update.py')), 0o755)
     mkdirSync(join(tree, 'usr/bin'), { recursive: true })
-    symlinkSync('/opt/open-skydive/open-skydive', join(tree, 'usr/bin/open-skydive'))
-    copy(icon, join(tree, 'usr/share/icons/hicolor/512x512/apps/open-skydive.png'))
+    symlinkSync('/opt/natta/natta', join(tree, 'usr/bin/natta'))
+    copy(icon, join(tree, 'usr/share/icons/hicolor/512x512/apps/natta.png'))
     write(
-      join(tree, 'usr/share/applications/open-skydive.desktop'),
+      join(tree, 'usr/share/applications/natta.desktop'),
       [
         '[Desktop Entry]',
         'Version=1.0',
         'Type=Application',
-        'Name=Open Skydive',
+        'Name=Natta',
+        'Name[ar]=نطّة',
         'Comment=Control your desktop with text and voice',
-        'Exec=/usr/bin/open-skydive',
-        'Icon=open-skydive',
+        'Comment[ar]=اتحكم في الكمبيوتر بصوتك أو بالكتابة',
+        'Exec=/usr/bin/natta',
+        'Icon=natta',
         'Terminal=false',
         'Categories=Utility;Accessibility;',
-        'StartupWMClass=open-skydive',
+        'StartupWMClass=natta',
         '',
       ].join('\n'),
     )
     write(
       join(tree, 'DEBIAN/control'),
       [
-        'Package: open-skydive',
+        'Package: natta',
         'Version: ' + version,
         'Architecture: amd64',
         'Section: utils',
         'Priority: optional',
-        'Maintainer: Valen Team <Valen-Team@users.noreply.github.com>',
-        'Homepage: https://github.com/Valen-Team/open-skydive',
+        'Maintainer: Natta contributors <natta@users.noreply.github.com>',
+        'Homepage: https://github.com/Ahmed-gg-gg/natta',
         'Depends: python3, python3-venv, ca-certificates, libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
         'Recommends: pkexec, tesseract-ocr, tesseract-ocr-eng, bzip2, tar',
         'Description: Desktop control with local voice and optional model assistance',
-        ' Open Skydive supports practice, screen annotation, local speech and',
+        ' Natta supports practice, screen annotation, local speech and',
         ' reviewed desktop actions. Desktop control on Linux requires X11.',
         '',
       ].join('\n'),
     )
-    const deb = 'open-skydive_' + version + '_amd64.deb'
+    const deb = 'natta_' + version + '_amd64.deb'
     exec('dpkg-deb', ['--root-owner-group', '-Zgzip', '-z6', '--build', tree, join(dir, deb)])
     exec('dpkg-deb', ['--info', join(dir, deb)])
     await deliver(join(dir, deb), deb)
@@ -428,7 +432,7 @@ async function runCli() {
 
   if (!check) {
     mkdirSync(out, { recursive: true })
-    const dir = mkdtempSync(join(tmpdir(), 'open-skydive-build-'))
+    const dir = mkdtempSync(join(tmpdir(), 'natta-build-'))
     try {
       if (mac) await buildMac(dir)
       else if (win) await buildWindows(dir)

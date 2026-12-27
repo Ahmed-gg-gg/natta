@@ -99,6 +99,7 @@ function normalizeLanguage(language) {
   const raw = String(language).toLowerCase()
   if (raw.startsWith('es')) return 'es'
   if (raw.startsWith('pt')) return 'pt'
+  if (raw.startsWith('ar')) return 'ar'
   if (raw.startsWith('en')) return 'en'
   return 'zh'
 }
@@ -118,8 +119,25 @@ function menuLabels(language) {
       keepInTray: 'Mantener en la bandeja al cerrar',
       openAtLogin: 'Iniciar en silencio al encender',
       listenOnReveal: 'Escuchar automáticamente al mostrar',
-      quit: 'Salir de Open Skydive',
-      tooltip: 'Open Skydive',
+      quit: 'Salir de Natta',
+      tooltip: 'Natta',
+    }
+  }
+  if (lang === 'ar') {
+    return {
+      show: 'أظهر لوحة التحكم',
+      hide: 'إخفاء في شريط النظام',
+      startVoice: 'ابدأ الاستماع',
+      stopVoice: 'وقّف الاستماع',
+      emergencyStop: 'إيقاف طارئ',
+      quickActions: 'الاختصارات المثبتة',
+      moreQuickActions: 'اختصارات أكتر',
+      startupOptions: 'بدء التشغيل وشريط النظام',
+      keepInTray: 'سيبه في شريط النظام لما أقفل النافذة',
+      openAtLogin: 'اشتغل في الخلفية مع بداية الجهاز',
+      listenOnReveal: 'ابدأ الاستماع لما النافذة تظهر',
+      quit: 'اقفل نطّة خالص',
+      tooltip: 'نطّة',
     }
   }
   if (lang === 'pt') {
@@ -133,8 +151,8 @@ function menuLabels(language) {
       keepInTray: 'Manter na bandeja ao fechar',
       openAtLogin: 'Iniciar em silêncio com o sistema',
       listenOnReveal: 'Começar a ouvir ao mostrar',
-      quit: 'Sair do Open Skydive',
-      tooltip: 'Open Skydive',
+      quit: 'Sair do Natta',
+      tooltip: 'Natta',
     }
   }
   return lang === 'en'
@@ -150,8 +168,8 @@ function menuLabels(language) {
         keepInTray: 'Keep in system tray when closed',
         openAtLogin: 'Start silently at login',
         listenOnReveal: 'Start listening when revealed',
-        quit: 'Quit Open Skydive',
-        tooltip: 'Open Skydive',
+        quit: 'Quit Natta',
+        tooltip: 'Natta',
       }
     : {
         show: '显示控制面板',
@@ -165,8 +183,8 @@ function menuLabels(language) {
         keepInTray: '关闭窗口时常驻托盘',
         openAtLogin: '开机静默自启',
         listenOnReveal: '唤出时自动开始听',
-        quit: '完全退出 Open Skydive',
-        tooltip: 'Open Skydive',
+        quit: '完全退出 Natta',
+        tooltip: 'Natta',
       }
 }
 

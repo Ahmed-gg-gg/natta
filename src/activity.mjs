@@ -35,54 +35,57 @@ const VALID_OUTCOMES = new Set([
 ])
 
 const SAFE_PAUSE_REASONS = {
-  takeover: { zh: '已由你接管', en: 'Taken over by you', es: 'Control retomado', pt: 'Você assumiu o controle' },
-  budget: { zh: '已达任务预算上限', en: 'Task budget limit reached', es: 'Límite de presupuesto alcanzado', pt: 'Limite de orçamento da tarefa atingido' },
-  checkpoint: { zh: '已到达进度检查点', en: 'Progress checkpoint reached', es: 'Punto de control alcanzado', pt: 'Ponto de verificação atingido' },
-  review: { zh: '审批已撤销，等待确认', en: 'Approval cancelled, waiting for review', es: 'Aprobación cancelada', pt: 'Aprovação cancelada, aguardando revisão' },
-  interrupted: { zh: '输入中途被打断，结果未核实', en: 'Input interrupted, outcome unverified', es: 'Entrada interrumpida sin verificar', pt: 'Entrada interrompida, resultado não verificado' },
-  focus: { zh: '目标窗口焦点已变化', en: 'Target window focus changed', es: 'Cambió el foco de la ventana', pt: 'O foco da janela de destino mudou' },
-  disambiguation: { zh: '存在多个候选目标，等待选择', en: 'Multiple targets found, choose one', es: 'Varios objetivos encontrados', pt: 'Vários alvos encontrados, escolha um' },
-  voice: { zh: '语音打断，等待确认指令', en: 'Voice interrupted, awaiting confirmation', es: 'Interrumpido por voz', pt: 'Interrompido por voz, aguardando confirmação' },
-  lock: { zh: '屏幕状态变化，已暂停', en: 'Screen state changed, paused', es: 'Pantalla bloqueada, en pausa', pt: 'O estado da tela mudou, pausado' },
-  'retry-exhausted': { zh: '模型多次重试失败，已暂停', en: 'Model retries exhausted, paused', es: 'Reintentos agotados, en pausa', pt: 'As tentativas do modelo se esgotaram, pausado' },
-  paused: { zh: '任务已暂停', en: 'Task paused', es: 'Tarea en pausa', pt: 'Tarefa pausada' },
+  takeover: { ar: 'أنت اللي ماسك دلوقتي', zh: '已由你接管', en: 'Taken over by you', es: 'Control retomado', pt: 'Você assumiu o controle' },
+  budget: { ar: 'وصلت لحد الميزانية', zh: '已达任务预算上限', en: 'Task budget limit reached', es: 'Límite de presupuesto alcanzado', pt: 'Limite de orçamento da tarefa atingido' },
+  checkpoint: { ar: 'وصلت لنقطة مراجعة', zh: '已到达进度检查点', en: 'Progress checkpoint reached', es: 'Punto de control alcanzado', pt: 'Ponto de verificação atingido' },
+  review: { ar: 'الموافقة اتلغت ومستني مراجعتك', zh: '审批已撤销，等待确认', en: 'Approval cancelled, waiting for review', es: 'Aprobación cancelada', pt: 'Aprovação cancelada, aguardando revisão' },
+  interrupted: { ar: 'إدخال اتقطع والنتيجة مش مؤكدة', zh: '输入中途被打断，结果未核实', en: 'Input interrupted, outcome unverified', es: 'Entrada interrumpida sin verificar', pt: 'Entrada interrompida, resultado não verificado' },
+  focus: { ar: 'النافذة المقصودة اتغيرت', zh: '目标窗口焦点已变化', en: 'Target window focus changed', es: 'Cambió el foco de la ventana', pt: 'O foco da janela de destino mudou' },
+  disambiguation: { ar: 'فيه كذا مكان، اختار واحد', zh: '存在多个候选目标，等待选择', en: 'Multiple targets found, choose one', es: 'Varios objetivos encontrados', pt: 'Vários alvos encontrados, escolha um' },
+  voice: { ar: 'الصوت قاطعني ومستني تأكيدك', zh: '语音打断，等待确认指令', en: 'Voice interrupted, awaiting confirmation', es: 'Interrumpido por voz', pt: 'Interrompido por voz, aguardando confirmação' },
+  lock: { ar: 'حالة الشاشة اتغيرت فوقفت', zh: '屏幕状态变化，已暂停', en: 'Screen state changed, paused', es: 'Pantalla bloqueada, en pausa', pt: 'O estado da tela mudou, pausado' },
+  'retry-exhausted': { ar: 'محاولات النموذج خلصت فوقفت', zh: '模型多次重试失败，已暂停', en: 'Model retries exhausted, paused', es: 'Reintentos agotados, en pausa', pt: 'As tentativas do modelo se esgotaram, pausado' },
+  paused: { ar: 'المهمة واقفة', zh: '任务已暂停', en: 'Task paused', es: 'Tarea en pausa', pt: 'Tarefa pausada' },
 }
 
 const SAFE_NEXT_STEPS = {
-  'check-or-resume': { zh: '请先核对目标窗口，再选择继续或停止', en: 'Check the target window, then resume or stop', es: 'Verifica la ventana y continúa o detén', pt: 'Confira a janela de destino e depois retome ou pare' },
-  'resume-or-stop': { zh: '准备好后可继续执行、修改或停止', en: 'Resume, revise, or stop when ready', es: 'Continúa, modifica o detén cuando quieras', pt: 'Retome, corrija ou pare quando quiser' },
-  'adjust-budget': { zh: '请输入 /budget 调整预算后继续', en: 'Adjust /budget to continue', es: 'Ajusta /budget para continuar', pt: 'Ajuste o /budget para continuar' },
-  'choose-target': { zh: '请选择目标控件后继续', en: 'Choose a target control to continue', es: 'Elige un control objetivo para continuar', pt: 'Escolha um controle de destino para continuar' },
-  'confirm-review': { zh: '等待你确认或取消下一步操作', en: 'Waiting for you to approve or cancel', es: 'Esperando tu confirmación', pt: 'Aguardando você aprovar ou cancelar' },
-  'reobserve': { zh: '继续后将重新观察当前画面', en: 'Will re-observe the screen on resume', es: 'Volverá a observar al continuar', pt: 'A tela será observada de novo ao retomar' },
+  'check-or-resume': { ar: 'راجع النافذة، وبعدين كمّل أو وقّف', zh: '请先核对目标窗口，再选择继续或停止', en: 'Check the target window, then resume or stop', es: 'Verifica la ventana y continúa o detén', pt: 'Confira a janela de destino e depois retome ou pare' },
+  'resume-or-stop': { ar: 'كمّل أو عدّل أو وقّف لما تجهز', zh: '准备好后可继续执行、修改或停止', en: 'Resume, revise, or stop when ready', es: 'Continúa, modifica o detén cuando quieras', pt: 'Retome, corrija ou pare quando quiser' },
+  'adjust-budget': { ar: 'عدّل ‎/budget عشان تكمّل', zh: '请输入 /budget 调整预算后继续', en: 'Adjust /budget to continue', es: 'Ajusta /budget para continuar', pt: 'Ajuste o /budget para continuar' },
+  'choose-target': { ar: 'اختار عنصر عشان تكمّل', zh: '请选择目标控件后继续', en: 'Choose a target control to continue', es: 'Elige un control objetivo para continuar', pt: 'Escolha um controle de destino para continuar' },
+  'confirm-review': { ar: 'مستني توافق أو تلغي', zh: '等待你确认或取消下一步操作', en: 'Waiting for you to approve or cancel', es: 'Esperando tu confirmación', pt: 'Aguardando você aprovar ou cancelar' },
+  'reobserve': { ar: 'هبص على الشاشة تاني لما تكمّل', zh: '继续后将重新观察当前画面', en: 'Will re-observe the screen on resume', es: 'Volverá a observar al continuar', pt: 'A tela será observada de novo ao retomar' },
 }
 
 const ACTION_LABELS = {
-  click: { zh: '点击', en: 'click', es: 'clic', pt: 'clique' },
-  doubleClick: { zh: '双击', en: 'double click', es: 'doble clic', pt: 'clique duplo' },
-  rightClick: { zh: '右击', en: 'right click', es: 'clic derecho', pt: 'clique direito' },
-  drag: { zh: '拖动', en: 'drag', es: 'arrastrar', pt: 'arraste' },
-  key: { zh: '按键', en: 'key press', es: 'tecla', pt: 'tecla' },
-  type: { zh: '输入文字', en: 'typing', es: 'escribir', pt: 'digitação' },
-  move: { zh: '移动指针', en: 'pointer move', es: 'mover puntero', pt: 'movimento do ponteiro' },
-  mark: { zh: '标注', en: 'annotation', es: 'anotar', pt: 'anotação' },
-  clear: { zh: '清除标注', en: 'clear annotations', es: 'borrar anotaciones', pt: 'limpeza das anotações' },
-  draw: { zh: '绘制', en: 'drawing', es: 'dibujar', pt: 'desenho' },
-  arrow: { zh: '画箭头', en: 'arrow', es: 'flecha', pt: 'seta' },
-  wait: { zh: '等待', en: 'wait', es: 'esperar', pt: 'espera' },
-  scroll: { zh: '滚动', en: 'scroll', es: 'desplazar', pt: 'rolagem' },
-  locate: { zh: '定位目标', en: 'locate target', es: 'ubicar objetivo', pt: 'localização do alvo' },
-  send: { zh: '发送消息', en: 'send message', es: 'enviar mensaje', pt: 'envio da mensagem' },
-  movePanel: { zh: '移动面板', en: 'move panel', es: 'mover panel', pt: 'movimento do painel' },
-  'background-browser': { zh: '后台检索', en: 'background search', es: 'búsqueda en segundo plano', pt: 'busca em segundo plano' },
-  observe: { zh: '观察屏幕', en: 'observe screen', es: 'observar pantalla', pt: 'observação da tela' },
-  review: { zh: '确认操作', en: 'review action', es: 'revisar acción', pt: 'revisão da ação' },
-  retry: { zh: '重试模型调用', en: 'retry model call', es: 'reintentar modelo', pt: 'nova chamada ao modelo' },
-  other: { zh: '执行步骤', en: 'step', es: 'paso', pt: 'etapa' },
+  click: { ar: 'ضغط', zh: '点击', en: 'click', es: 'clic', pt: 'clique' },
+  doubleClick: { ar: 'ضغط مرتين', zh: '双击', en: 'double click', es: 'doble clic', pt: 'clique duplo' },
+  rightClick: { ar: 'كليك يمين', zh: '右击', en: 'right click', es: 'clic derecho', pt: 'clique direito' },
+  drag: { ar: 'سحب', zh: '拖动', en: 'drag', es: 'arrastrar', pt: 'arraste' },
+  key: { ar: 'زرار', zh: '按键', en: 'key press', es: 'tecla', pt: 'tecla' },
+  type: { ar: 'كتابة', zh: '输入文字', en: 'typing', es: 'escribir', pt: 'digitação' },
+  move: { ar: 'تحريك المؤشر', zh: '移动指针', en: 'pointer move', es: 'mover puntero', pt: 'movimento do ponteiro' },
+  mark: { ar: 'تعليم', zh: '标注', en: 'annotation', es: 'anotar', pt: 'anotação' },
+  clear: { ar: 'مسح العلامات', zh: '清除标注', en: 'clear annotations', es: 'borrar anotaciones', pt: 'limpeza das anotações' },
+  draw: { ar: 'رسم', zh: '绘制', en: 'drawing', es: 'dibujar', pt: 'desenho' },
+  arrow: { ar: 'سهم', zh: '画箭头', en: 'arrow', es: 'flecha', pt: 'seta' },
+  wait: { ar: 'انتظار', zh: '等待', en: 'wait', es: 'esperar', pt: 'espera' },
+  scroll: { ar: 'تمرير', zh: '滚动', en: 'scroll', es: 'desplazar', pt: 'rolagem' },
+  locate: { ar: 'تحديد المكان', zh: '定位目标', en: 'locate target', es: 'ubicar objetivo', pt: 'localização do alvo' },
+  send: { ar: 'إرسال رسالة', zh: '发送消息', en: 'send message', es: 'enviar mensaje', pt: 'envio da mensagem' },
+  movePanel: { ar: 'تحريك اللوحة', zh: '移动面板', en: 'move panel', es: 'mover panel', pt: 'movimento do painel' },
+  'background-browser': { ar: 'بحث في الخلفية', zh: '后台检索', en: 'background search', es: 'búsqueda en segundo plano', pt: 'busca em segundo plano' },
+  observe: { ar: 'مشاهدة الشاشة', zh: '观察屏幕', en: 'observe screen', es: 'observar pantalla', pt: 'observação da tela' },
+  review: { ar: 'مراجعة الخطوة', zh: '确认操作', en: 'review action', es: 'revisar acción', pt: 'revisão da ação' },
+  retry: { ar: 'محاولة تانية', zh: '重试模型调用', en: 'retry model call', es: 'reintentar modelo', pt: 'nova chamada ao modelo' },
+  other: { ar: 'خطوة', zh: '执行步骤', en: 'step', es: 'paso', pt: 'etapa' },
 }
 
 const PLAIN_RECEIPTS = new Set([
   '',
+  'تم',
+  'تمام',
+  'خلصت',
   '已完成',
   '完成',
   '已执行',
@@ -96,7 +99,7 @@ const PLAIN_RECEIPTS = new Set([
   'listo',
 ])
 
-const pickLang = (lang) => (['en', 'es', 'pt'].includes(lang) ? lang : 'zh')
+const pickLang = (lang) => (['en', 'es', 'pt', 'ar'].includes(lang) ? lang : 'zh')
 
 export function sanitizeActionKind(kind) {
   if (typeof kind !== 'string' || !kind) return 'other'
@@ -150,6 +153,7 @@ export function nextStepLabel(code, lang = 'zh') {
   if (l === 'en') return 'Next: ' + label
   if (l === 'es') return 'Siguiente: ' + label
   if (l === 'pt') return 'Próxima etapa: ' + label
+  if (l === 'ar') return 'اللي جاي: ' + label
   return '下一步：' + label
 }
 
@@ -166,8 +170,10 @@ export function actionBeat(phase, kind, { retrying = false, retryAttempt = 0, la
       if (l === 'en') return `Retrying model call (attempt ${attempt})…`
       if (l === 'es') return `Reintentando llamada al modelo (intento ${attempt})…`
       if (l === 'pt') return `Chamando o modelo de novo (tentativa ${attempt})…`
+      if (l === 'ar') return `بسأل النموذج تاني (محاولة ${attempt})…`
       return `正在重试模型调用（第 ${attempt} 次）…`
     }
+    if (l === 'ar') return 'ببص على الشاشة وبخطط…'
     return l === 'en' ? 'Observing & planning…' : l === 'es' ? 'Observando y planificando…' : l === 'pt' ? 'Observando e planejando…' : '正在观察与规划…'
   }
   if (phase === 'running') {
@@ -175,6 +181,7 @@ export function actionBeat(phase, kind, { retrying = false, retryAttempt = 0, la
     if (l === 'en') return `Running ${label}…`
     if (l === 'es') return `Ejecutando ${label}…`
     if (l === 'pt') return `Executando ${label}…`
+    if (l === 'ar') return `بنفّذ: ${label}…`
     return `正在${label}…`
   }
   if (phase === 'review') {
@@ -182,15 +189,19 @@ export function actionBeat(phase, kind, { retrying = false, retryAttempt = 0, la
     if (l === 'en') return label ? `Waiting to approve ${label}…` : 'Waiting for approval…'
     if (l === 'es') return label ? `Esperando aprobar ${label}…` : 'Esperando confirmación…'
     if (l === 'pt') return label ? `Aguardando aprovação: ${label}…` : 'Aguardando aprovação…'
+    if (l === 'ar') return label ? `مستني موافقتك: ${label}…` : 'مستني موافقتك…'
     return label ? `等待确认${label}…` : '等待确认…'
   }
   if (phase === 'paused') {
+    if (l === 'ar') return 'واقف'
     return l === 'en' ? 'Paused' : l === 'es' ? 'En pausa' : l === 'pt' ? 'Pausado' : '已暂停'
   }
   if (phase === 'done') {
+    if (l === 'ar') return 'تم'
     return l === 'en' ? 'Done' : l === 'es' ? 'Completado' : l === 'pt' ? 'Concluído' : '已完成'
   }
   if (phase === 'error') {
+    if (l === 'ar') return 'وقفت بسبب خطأ'
     return l === 'en' ? 'Stopped with error' : l === 'es' ? 'Detenido con error' : l === 'pt' ? 'Parou com erro' : '执行出错'
   }
   return ''
@@ -256,7 +267,7 @@ export function classifyReceipt({
   if (phase === 'error') {
     return {
       mode: 'error',
-      shortText: translate(rawText) || (l === 'en' ? 'Action failed' : l === 'es' ? 'Error al ejecutar' : l === 'pt' ? 'Falha ao executar' : '执行失败'),
+      shortText: translate(rawText) || (l === 'ar' ? 'الخطوة فشلت' : l === 'en' ? 'Action failed' : l === 'es' ? 'Error al ejecutar' : l === 'pt' ? 'Falha ao executar' : '执行失败'),
       answerText: '',
       copyable: false,
       verification,
@@ -275,14 +286,18 @@ export function classifyReceipt({
     if (isAnswer) {
       const full = rawAnswer || rawText
       const shortText = isUnverified
-        ? l === 'en'
+        ? l === 'ar'
+          ? 'رديت (مش مؤكد)'
+          : l === 'en'
           ? 'Answered (unverified)'
           : l === 'es'
             ? 'Respondido (sin verificar)'
             : l === 'pt'
               ? 'Respondido (não verificado)'
               : '已回答（未核实）'
-        : l === 'en'
+        : l === 'ar'
+          ? 'رديت'
+          : l === 'en'
           ? 'Answered'
           : l === 'es'
             ? 'Respondido'
@@ -300,10 +315,10 @@ export function classifyReceipt({
       }
     }
 
-    const doneLabel = l === 'en' ? 'Done' : l === 'es' ? 'Completado' : l === 'pt' ? 'Concluído' : '已完成'
+    const doneLabel = l === 'ar' ? 'تم' : l === 'en' ? 'Done' : l === 'es' ? 'Completado' : l === 'pt' ? 'Concluído' : '已完成'
     const unverifiedLabel =
-      l === 'en' ? 'Done · unverified' : l === 'es' ? 'Completado · sin verificar' : l === 'pt' ? 'Concluído · não verificado' : '已执行 · 未核实'
-    const previewLabel = l === 'en' ? 'Preview complete' : l === 'es' ? 'Vista previa lista' : l === 'pt' ? 'Prévia concluída' : '预演完成'
+      l === 'ar' ? 'اتنفذ · مش مؤكد' : l === 'en' ? 'Done · unverified' : l === 'es' ? 'Completado · sin verificar' : l === 'pt' ? 'Concluído · não verificado' : '已执行 · 未核实'
+    const previewLabel = l === 'ar' ? 'المعاينة خلصت' : l === 'en' ? 'Preview complete' : l === 'es' ? 'Vista previa lista' : l === 'pt' ? 'Prévia concluída' : '预演完成'
     const shortText = isUnverified
       ? unverifiedLabel
       : verification === 'preview'
@@ -327,7 +342,7 @@ export function classifyReceipt({
     const full = rawAnswer || rawText
     return {
       mode: 'answer',
-      shortText: l === 'en' ? 'Paused' : l === 'es' ? 'En pausa' : l === 'pt' ? 'Pausado' : '已暂停',
+      shortText: l === 'ar' ? 'واقف' : l === 'en' ? 'Paused' : l === 'es' ? 'En pausa' : l === 'pt' ? 'Pausado' : '已暂停',
       answerText: full,
       copyable: full.length > 0,
       verification,

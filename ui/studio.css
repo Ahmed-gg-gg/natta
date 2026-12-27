@@ -238,7 +238,7 @@
   font:
     600 13px ui-monospace,
     monospace;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 #studioPlay {
   border: 1px solid #655a55;
@@ -320,7 +320,7 @@
   box-shadow: 0 7px 16px #14132d66;
   transition: background-color 0.3s;
   container-type: inline-size;
-  margin-right: 6%;
+  margin-inline-end: 6%;
 }
 .mb-art {
   position: absolute;
@@ -448,7 +448,7 @@
   display: inline-block;
   width: 10px;
   height: 10px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
   background: #68e0c0;
   border-radius: 3px;
 }

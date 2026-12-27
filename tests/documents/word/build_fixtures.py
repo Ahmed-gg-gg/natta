@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic synthetic .docx fixture generator for Open Skydive Word tests.
+"""Deterministic synthetic .docx fixture generator for Natta Word tests.
 
 Generates tests/fixtures/docx/sample-cn.docx containing:
 - Chinese + English headings and paragraphs

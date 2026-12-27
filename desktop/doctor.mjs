@@ -75,7 +75,7 @@ function checkPlatformPermissions(platform, env, systemPreferences, arch) {
           label: 'macOS Accessibility',
           status: trusted ? 'ok' : 'missing',
           detail: trusted ? 'granted' : 'not granted',
-          fix: trusted ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Accessibility.',
+          fix: trusted ? '' : 'Enable Natta in System Settings → Privacy & Security → Accessibility.',
           settingsUrl: MAC_SETTINGS_URLS.accessibility,
         },
         {
@@ -83,7 +83,7 @@ function checkPlatformPermissions(platform, env, systemPreferences, arch) {
           label: 'macOS Screen Recording',
           status: screen === 'granted' ? 'ok' : 'missing',
           detail: screen,
-          fix: screen === 'granted' ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Screen Recording.',
+          fix: screen === 'granted' ? '' : 'Enable Natta in System Settings → Privacy & Security → Screen Recording.',
           settingsUrl: MAC_SETTINGS_URLS.screen,
         },
         {
@@ -311,10 +311,12 @@ export async function runDoctor({
   const zhEnPack = customVoiceCheck ? null : packs.find((p) => p.id === 'zh-en')
   const multiPack = customVoiceCheck ? null : packs.find((p) => p.id === 'multilingual')
   const qwen3Pack = customVoiceCheck ? null : packs.find((p) => p.id === 'qwen3')
+  const coherePack = customVoiceCheck ? null : packs.find((p) => p.id === 'cohere')
+  const cohereReady = Boolean(coherePack?.installed)
   const zhEnReady = customVoiceCheck ? Boolean(checkVoice(explicitVoicePath)) : Boolean(zhEnPack?.installed)
   const multilingualReady = customVoiceCheck ? false : Boolean(multiPack?.installed)
   const qwen3Ready = customVoiceCheck ? false : Boolean(qwen3Pack?.installed)
-  const voiceReady = zhEnReady || multilingualReady || qwen3Ready || Boolean(resolvedVoice)
+  const voiceReady = zhEnReady || multilingualReady || qwen3Ready || cohereReady || Boolean(resolvedVoice)
   const sourceTag =
     resolvedVoice?.source === 'bundled'
       ? ' (bundled)'
@@ -324,6 +326,7 @@ export async function runDoctor({
   const speechDetail = voiceReady
     ? [
         zhEnReady ? 'Sherpa-ONNX (Mandarin & English)' : '',
+        cohereReady ? 'Cohere Transcribe + Silero VAD (Arabic and 13 more languages)' : '',
         qwen3Ready ? 'Qwen3-ASR 0.6B + Silero VAD (30 languages, 22 Chinese dialects and accents)' : '',
         multilingualReady ? 'Whisper Base + Silero VAD (bn/hi/pl/pt/zh/en/auto)' : '',
       ]
@@ -565,8 +568,8 @@ export function formatDiagnosticsSummary(bundle, { lang = 'zh' } = {}) {
   const safe = redactDiagnosticValue(bundle)
   const lines = [
     isEn
-      ? `Open Skydive Diagnostics (redacted) · v${safe?.app?.version ?? 'unknown'} · ${safe?.app?.platform ?? ''}/${safe?.app?.arch ?? ''}`
-      : `Open Skydive 本地诊断（已脱敏）· v${safe?.app?.version ?? 'unknown'} · ${safe?.app?.platform ?? ''}/${safe?.app?.arch ?? ''}`,
+      ? `Natta Diagnostics (redacted) · v${safe?.app?.version ?? 'unknown'} · ${safe?.app?.platform ?? ''}/${safe?.app?.arch ?? ''}`
+      : `Natta 本地诊断（已脱敏）· v${safe?.app?.version ?? 'unknown'} · ${safe?.app?.platform ?? ''}/${safe?.app?.arch ?? ''}`,
   ]
   for (const item of safe?.doctor?.checks ?? []) {
     lines.push(`[${String(item.status || 'warn').toUpperCase()}] ${item.label}: ${item.detail}`)

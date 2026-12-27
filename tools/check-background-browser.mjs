@@ -16,7 +16,7 @@ const execFileAsync = promisify(execFile)
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export async function runElectronBackgroundBrowserCheck({ timeoutMs = 90000 } = {}) {
-  const userData = await mkdtemp(join(tmpdir(), 'open-skydive-bg-check-'))
+  const userData = await mkdtemp(join(tmpdir(), 'natta-bg-check-'))
   const runner = join(root, 'tools', 'background-browser-electron-runner.mjs')
   const flags = [
     '--user-data-dir=' + userData,

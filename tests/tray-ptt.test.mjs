@@ -493,7 +493,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
         directory: winDir,
         iconPath: '/tmp/icon.png',
         platform: 'win32',
-        argv: ['open-skydive.exe'],
+        argv: ['natta.exe'],
         hooks: { getWindow: () => winWindow },
       })
       setupTray.setPreferences({ openAtLogin: true, listenOnReveal: true })
@@ -514,7 +514,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
       setupTray.destroy()
 
       // Simulate reboot launching with --hidden.
-      assert.equal(isSilentLoginLaunch({ platform: 'win32', app: winApp, argv: ['open-skydive.exe', '--hidden'] }), true)
+      assert.equal(isSilentLoginLaunch({ platform: 'win32', app: winApp, argv: ['natta.exe', '--hidden'] }), true)
       const silentWin = makeFakeWindow()
       silentWin.hide()
       const silentElectron = makeFakeElectron()
@@ -525,7 +525,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
         directory: winDir,
         iconPath: '/tmp/icon.png',
         platform: 'win32',
-        argv: ['open-skydive.exe', '--hidden'],
+        argv: ['natta.exe', '--hidden'],
         hooks: {
           getWindow: () => silentWin,
           isMicOn: () => micRunning,

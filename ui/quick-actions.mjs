@@ -1,5 +1,6 @@
 // Browser-compatible UI components for named quick actions, pinned capsule bar,
-// and fill-in-the-blank card reusing Open Skydive's workflow parameter UI patterns.
+// and fill-in-the-blank card reusing Natta's workflow parameter UI patterns.
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 import {
   CLIPBOARD_SLOT_NAME,
   MAX_CLIPBOARD_MATERIAL_LEN,
@@ -187,6 +188,7 @@ function ensureScopedStyles(doc) {
 }
 
 function localize(language, zh, en) {
+  if (isArabic(language)) return arabicCopy(en)
   return !language || String(language).startsWith('zh') ? zh : en
 }
 

@@ -662,14 +662,14 @@ test('Windows named pipe scoping, SID ACL verification, and foreign/UNC pipe rej
   const otherSid = 'S-1-5-21-111111111-222222222-333333333-1002'
   const sessionId = generateSessionId()
   const pipe = privateEndpointPath({ platform: 'win32', sessionId, sid: userSid })
-  assert.match(pipe, /^\\\\\.\\pipe\\open-skydive-[0-9a-f]{12}-[0-9a-f]{16}$/)
+  assert.match(pipe, /^\\\\\.\\pipe\\natta-[0-9a-f]{12}-[0-9a-f]{16}$/)
   assert.ok(pipe.includes(userPipeTag({ sid: userSid })))
 
   // Valid same-user pipe accepted; foreign user, UNC remote pipe, and arbitrary pipe rejected.
   assert.equal(validatePrivateEndpoint({ socketPath: pipe, platform: 'win32', sid: userSid }).ok, true)
   assert.equal(validatePrivateEndpoint({ socketPath: pipe, platform: 'win32', sid: otherSid }).reason, 'insecure')
   assert.equal(
-    validatePrivateEndpoint({ socketPath: '\\\\evilhost\\pipe\\open-skydive-1234567890ab-1234567890abcdef', platform: 'win32', sid: userSid }).reason,
+    validatePrivateEndpoint({ socketPath: '\\\\evilhost\\pipe\\natta-1234567890ab-1234567890abcdef', platform: 'win32', sid: userSid }).reason,
     'insecure',
   )
   assert.equal(
@@ -773,7 +773,7 @@ test('standalone CLI explicitly discloses full-screen vs desktop-shared scope in
   assert.match(helpOut, /SKYDIVE_MCP_PRIVATE=1/)
   assert.match(helpOut, /full primary display/i)
 
-  const cfg = formatClientConfig('codex', { scriptPath: '/opt/open-skydive/desktop/mcp.mjs' })
+  const cfg = formatClientConfig('codex', { scriptPath: '/opt/natta/desktop/mcp.mjs' })
   assert.match(cfg, /SKYDIVE_MCP_PRIVATE=1/)
   assert.match(cfg, /full primary display/i)
 })

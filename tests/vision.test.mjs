@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
+import { loadConfig, modelMenu, selectModel } from './helpers/valen-config.mjs'
 import { infer, instructions, requestText } from '../desktop/vision.mjs'
 import { createAxContext, isAxClick, resolveAxBinding } from '../src/actions.mjs'
 import { defaults } from '../src/session.mjs'

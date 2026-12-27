@@ -31,9 +31,11 @@ import { MIRROR_PREFIXES, downloadVoiceArchive, resolveVoiceSources, voiceArchiv
 export const DEFAULT_SPEECH_PACK = 'zh-en'
 export const MULTILINGUAL_SPEECH_PACK = 'multilingual'
 export const QWEN3_SPEECH_PACK = 'qwen3'
+export const COHERE_SPEECH_PACK = 'cohere'
 
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 const MAX_QWEN3_ARCHIVE_BYTES = 1024 * 1024 * 1024
+const MAX_COHERE_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 const MAX_VAD_BYTES = 4 * 1024 * 1024
 
 export const modelName =
@@ -57,9 +59,22 @@ export const QWEN3_ASR_MODEL_NAME = 'sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25'
 export const QWEN3_ASR_SHA256 =
   '393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96'
 
-export const SPEECH_LANGUAGES = Object.freeze(['zh', 'en', 'bn', 'hi', 'pl', 'pt', 'auto'])
+// Cohere Transcribe (Apache-2.0). On 40 synthesized Egyptian and Standard Arabic commands it made
+// 2.1% character errors. Qwen3-ASR made 7.3% and Whisper Base 24.2%. See docs/arabic-speech.md.
+export const COHERE_ASR_MODEL_NAME = 'sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01'
+export const COHERE_ASR_SHA256 =
+  'bd582588d50685a795dcd2807ab77e11361b8312d96c53884682def45ab4206d'
+
+export const SPEECH_LANGUAGES = Object.freeze(['ar', 'zh', 'en', 'bn', 'hi', 'pl', 'pt', 'auto'])
 
 export const SPEECH_LANGUAGE_META = Object.freeze({
+  ar: Object.freeze({
+    code: 'ar',
+    native: 'العربية',
+    labelZh: '阿拉伯语（العربية）',
+    labelEn: 'Arabic (العربية · ar)',
+    requiresMultilingual: true,
+  }),
   zh: Object.freeze({
     code: 'zh',
     native: '中文',
@@ -154,7 +169,23 @@ export const SPEECH_PACKS = Object.freeze({
     maxArchiveBytes: MAX_QWEN3_ARCHIVE_BYTES,
     sizeLabel: '838 MB',
     license: 'Apache-2.0',
-    languages: Object.freeze(['auto', 'zh', 'en', 'hi', 'pl']),
+    languages: Object.freeze(['auto', 'ar', 'zh', 'en', 'hi', 'pl']),
+    vad: SILERO_VAD_SPEC,
+  }),
+  // This model never detects the language, so 'auto' is not offered.
+  [COHERE_SPEECH_PACK]: Object.freeze({
+    id: COHERE_SPEECH_PACK,
+    engine: 'cohere',
+    streaming: false,
+    default: false,
+    modelName: COHERE_ASR_MODEL_NAME,
+    sha256: COHERE_ASR_SHA256,
+    url: voiceArchiveUrl(COHERE_ASR_MODEL_NAME),
+    sizeBytes: 1699791751,
+    maxArchiveBytes: MAX_COHERE_ARCHIVE_BYTES,
+    sizeLabel: '1.6 GB',
+    license: 'Apache-2.0',
+    languages: Object.freeze(['ar', 'zh', 'en', 'pl', 'pt']),
     vad: SILERO_VAD_SPEC,
   }),
 })
@@ -174,10 +205,11 @@ export const modelManifest = {
   'bpe.model': [119265, 'f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f'],
 }
 
-export const voiceHome = join(homedir(), '.cache', 'open-skydive')
+export const voiceHome = join(homedir(), '.cache', 'natta')
 export const defaultModel = join(voiceHome, modelName)
 export const defaultMultilingualModel = join(voiceHome, WHISPER_BASE_MODEL_NAME)
 export const defaultQwen3Model = join(voiceHome, QWEN3_ASR_MODEL_NAME)
+export const defaultCohereModel = join(voiceHome, COHERE_ASR_MODEL_NAME)
 const defaultAppRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export function normalizeSpeechHotwords(value) {
@@ -220,6 +252,7 @@ export function parseSpeechPackId(value) {
   ) {
     return QWEN3_SPEECH_PACK
   }
+  if (['cohere', 'arabic', 'cohere-transcribe', COHERE_ASR_MODEL_NAME.toLowerCase()].includes(clean)) return COHERE_SPEECH_PACK
   return null
 }
 
@@ -379,10 +412,32 @@ function findQwen3Files(dir, vadPath, followDirectory = false) {
   return files
 }
 
+export function cohereModelFiles(dir = defaultCohereModel, { vadPath, followDirectory = false } = {}) {
+  if (!dir || typeof dir !== 'string') return
+  try {
+    const info = lstatSync(dir, { throwIfNoEntry: false })
+    if (followDirectory && info?.isSymbolicLink()) dir = realpathSync(dir)
+    else if (!info?.isDirectory()) return
+    const files = {
+      encoder: join(dir, 'encoder.int8.onnx'),
+      decoder: join(dir, 'decoder.int8.onnx'),
+      tokens: join(dir, 'tokens.txt'),
+      vad: [vadPath?.trim?.(), join(dir, SILERO_VAD_FILE), join(dirname(dir), SILERO_VAD_FILE)].filter(Boolean).find(nonEmptyFile),
+    }
+    // The encoder keeps its weights in a second file. Without it the model cannot load.
+    // The unified name also keeps Whisper folders, whose files carry a model prefix, out.
+    if (!files.vad || ![files.encoder, files.encoder + '.data', files.decoder, files.tokens].every(nonEmptyFile)) return
+    return files
+  } catch (error) {
+    if (!error.code) throw error
+  }
+}
+
 export function packModelFiles(packId = DEFAULT_SPEECH_PACK, dir, options = {}) {
   const pack = getSpeechPack(packId)
   if (pack.engine === 'whisper') return whisperModelFiles(dir ?? defaultMultilingualModel, options)
   if (pack.engine === 'qwen3') return qwen3ModelFiles(dir ?? defaultQwen3Model, options)
+  if (pack.engine === 'cohere') return cohereModelFiles(dir ?? defaultCohereModel, options)
   return zipformerModelFiles(dir ?? defaultModel, options)
 }
 
@@ -391,6 +446,8 @@ export function detectVoiceFiles(dir, options = {}) {
   if (zipformer) return { pack: DEFAULT_SPEECH_PACK, engine: 'zipformer', files: zipformer }
   const qwen3 = qwen3ModelFiles(dir, options)
   if (qwen3) return { pack: QWEN3_SPEECH_PACK, engine: 'qwen3', files: qwen3 }
+  const cohere = cohereModelFiles(dir, options)
+  if (cohere) return { pack: COHERE_SPEECH_PACK, engine: 'cohere', files: cohere }
   const whisper = whisperModelFiles(dir, options)
   if (whisper) return { pack: MULTILINGUAL_SPEECH_PACK, engine: 'whisper', files: whisper }
   return null
@@ -435,12 +492,12 @@ function resolveUserCacheHome({ env = process.env, home } = {}) {
       : (typeof env?.HOME === 'string' && env.HOME.trim()) ||
         (typeof env?.USERPROFILE === 'string' && env.USERPROFILE.trim()) ||
         ''
-  return baseHome ? join(baseHome, '.cache', 'open-skydive') : ''
+  return baseHome ? join(baseHome, '.cache', 'natta') : ''
 }
 
 // Strict resolution priority:
 // 1. Explicit SKYDIVE_ASR_DIR override (never silently falls back when misconfigured)
-// 2. User cache (~/.cache/open-skydive/<modelName>) validated by packModelFiles()
+// 2. User cache (~/.cache/natta/<modelName>) validated by packModelFiles()
 // 3. Bundled voice resource directory (process.resourcesPath/voice/<modelName> or app resources/voice/<modelName>)
 export function resolveVoicePack(packId = DEFAULT_SPEECH_PACK, input = {}) {
   const opts = typeof input === 'string' ? { voicePath: input } : input || {}
@@ -503,7 +560,7 @@ export function resolveVoice(input = {}) {
         ? env.SKYDIVE_ASR_DIR.trim()
         : ''
   if (explicit) {
-    return resolveVoicePack(QWEN3_SPEECH_PACK, opts) ?? resolveVoicePack(MULTILINGUAL_SPEECH_PACK, opts)
+    return resolveVoicePack(QWEN3_SPEECH_PACK, opts) ?? resolveVoicePack(COHERE_SPEECH_PACK, opts) ?? resolveVoicePack(MULTILINGUAL_SPEECH_PACK, opts)
   }
   return null
 }
@@ -533,6 +590,13 @@ export function listSpeechPacks(input = {}) {
   })
 }
 
+// The pack to use when the chosen one cannot hear this language. Whisper Base understood
+// only 6 of 22 Arabic commands, so Arabic never falls back to it.
+export function preferredSpeechPack(language, installed = () => false) {
+  if (language !== 'ar') return MULTILINGUAL_SPEECH_PACK
+  return !installed(COHERE_SPEECH_PACK) && installed(QWEN3_SPEECH_PACK) ? QWEN3_SPEECH_PACK : COHERE_SPEECH_PACK
+}
+
 export function resolveSpeechSelection({
   pack,
   language = 'zh',
@@ -544,7 +608,7 @@ export function resolveSpeechSelection({
   const installed = (id) => Boolean(packs?.[id]?.installed ?? packs?.[id])
   let effectivePack = requestedPack
   if (requiresMultilingual && !getSpeechPack(requestedPack).languages.includes(normalizedLang)) {
-    effectivePack = MULTILINGUAL_SPEECH_PACK
+    effectivePack = preferredSpeechPack(normalizedLang, installed)
   } else if (!pack && !installed(effectivePack)) {
     if (installed(DEFAULT_SPEECH_PACK)) effectivePack = DEFAULT_SPEECH_PACK
     else if (installed(QWEN3_SPEECH_PACK)) effectivePack = QWEN3_SPEECH_PACK
@@ -592,6 +656,8 @@ function voiceSettings(env, file, packId, mirrors = false) {
         ? env.SKYDIVE_VOICE_URL ?? dot.SKYDIVE_VOICE_URL
         : packId === QWEN3_SPEECH_PACK
           ? env.SKYDIVE_QWEN3_VOICE_URL ?? dot.SKYDIVE_QWEN3_VOICE_URL
+          : packId === COHERE_SPEECH_PACK
+          ? env.SKYDIVE_COHERE_VOICE_URL ?? dot.SKYDIVE_COHERE_VOICE_URL
           : env.SKYDIVE_MULTILINGUAL_VOICE_URL ?? dot.SKYDIVE_MULTILINGUAL_VOICE_URL,
     SKYDIVE_GITHUB_MIRRORS: env.SKYDIVE_GITHUB_MIRRORS ?? dot.SKYDIVE_GITHUB_MIRRORS ?? (mirrors ? 'auto' : undefined),
   }
@@ -750,7 +816,7 @@ async function resolveVerifiedVad({
   if (archive) add(join(dirname(resolve(archive)), vadSpec.fileName))
   add(join(target, vadSpec.fileName))
   add(join(home, vadSpec.fileName))
-  for (const vadModelName of [WHISPER_BASE_MODEL_NAME, QWEN3_ASR_MODEL_NAME]) {
+  for (const vadModelName of [WHISPER_BASE_MODEL_NAME, QWEN3_ASR_MODEL_NAME, COHERE_ASR_MODEL_NAME]) {
     for (const dir of bundledVoiceDirs({ resourcesPath, appRoot, modelName: vadModelName })) {
       add(join(dir, vadSpec.fileName))
     }
@@ -858,7 +924,7 @@ export async function installSpeechPack({
   async function downloadPack(spec, file, sha256, downloadEnv) {
     // Move an interrupted download into *this* install's private staging area.
     // Another installer must never write to the file we hash and extract.
-    const cached = join(dirname(dirname(file)), `.open-skydive-${sha256}.part`)
+    const cached = join(dirname(dirname(file)), `.natta-${sha256}.part`)
     const partial = file + '.part'
     if (resume && lstatSync(cached, { throwIfNoEntry: false })?.isFile()) {
       try {
@@ -1046,7 +1112,7 @@ export async function installSpeechPack({
       } catch {}
     }
 
-    log('语音包安装完成', resolvedTarget)
+    log('Speech pack ready:', resolvedTarget)
     return { installed: true, pack: spec.id, dir: resolvedTarget }
   } finally {
     // A failed rollback can leave the only working copy in this directory.

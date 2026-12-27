@@ -9,6 +9,13 @@ const copy = {
     tooLarge: 'This export cannot be imported in full. Export smaller workflows.',
     copied: 'JSON copied',
   },
+  ar: {
+    previous: 'السابق', next: 'التالي', part: 'جزء', saved: 'اتنسخ',
+    hint: 'انسخ واستورد كل جزء لوحده. كل مهمة بتظهر مرة واحدة.',
+    manual: 'النص متحدد. انسخه بنفسك.',
+    tooLarge: 'مش هينفع التصدير ده يتستورد كله. صدّر مهام أصغر.',
+    copied: 'JSON اتنسخ',
+  },
   pt: {
     previous: 'Anterior', next: 'Próxima', part: 'Parte', saved: 'Copiadas',
     hint: 'Copie e importe cada parte separadamente. Cada fluxo aparece uma vez.',

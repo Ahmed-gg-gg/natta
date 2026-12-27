@@ -5,8 +5,8 @@ export const DEFAULT_SKIN_MANIFEST = Object.freeze({
   schemaVersion: 1,
   id: 'skywing',
   name: 'Skywing',
-  author: 'Open Skydive',
-  description: 'Original Open Skydive gliding canopy companion skin.',
+  author: 'Natta',
+  description: 'Original Natta gliding canopy companion skin.',
   mode: 'illustrated',
   defaultSize: 'md',
   themes: {

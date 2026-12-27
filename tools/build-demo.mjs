@@ -12,6 +12,8 @@ const bundle = async (entry) =>
       platform: 'browser',
       write: false,
       charset: 'utf8',
+      // One offline file has no room for separate font files.
+      loader: { '.woff2': 'dataurl' },
       target: 'es2022',
       define: { 'window.sky': 'undefined' },
     })
@@ -21,7 +23,7 @@ const hash = createHash('sha256').update(js).digest('base64')
 const license = await readFile('LICENSE', 'utf8')
 let html = (await readFile('ui/index.html', 'utf8')).replace(
   '<!doctype html>',
-  () => `<!doctype html>\n<!-- Open Skydive\n${license}-->\n`,
+  () => `<!doctype html>\n<!-- Natta\n${license}-->\n`,
 )
 for (const [tag, file] of [...html.matchAll(/<link rel="stylesheet" href="\.\/([\w.-]+\.css)">/g)]) {
   const css = await bundle('ui/' + file)
@@ -32,12 +34,12 @@ html = html
     '<script type="module" src="./app.mjs"></script>',
     () => '<script type="module">' + js + '</script>',
   )
-  .replace("default-src 'self';", "default-src 'none'; connect-src 'none'; script-src 'sha256-" + hash + "';")
+  .replace("default-src 'self';", "default-src 'none'; font-src data:; connect-src 'none'; script-src 'sha256-" + hash + "';")
 if (html.includes('AUTH_TOKEN') || html.includes('OPENAI_API_KEY'))
   throw Error('Unexpected configuration in demo')
 await mkdir('out', { recursive: true })
-await writeFile('out/open-skydive.html', html)
-console.log('Wrote out/open-skydive.html (' + Buffer.byteLength(html) + ' bytes)')
+await writeFile('out/natta.html', html)
+console.log('Wrote out/natta.html (' + Buffer.byteLength(html) + ' bytes)')
 
 // Only the two field guides are checked into docs/.
 if (process.argv.includes('--docs')) {

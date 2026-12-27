@@ -12,41 +12,41 @@ const DIGEST_RE = /^[0-9a-f]{64}$/
 export function releaseAssetNames(version) {
   if (!VERSION_RE.test(version)) throw Error('Invalid release version: ' + version)
   return {
-    'darwin-arm64-dmg': `Open-Skydive-${version}-mac-arm64.dmg`,
-    'darwin-arm64-pkg': `Open-Skydive-${version}-mac-arm64.pkg`,
+    'darwin-arm64-dmg': `Natta-${version}-mac-arm64.dmg`,
+    'darwin-arm64-pkg': `Natta-${version}-mac-arm64.pkg`,
     // 0.6.5 and earlier look for win32-x64-exe, then quit without installing it.
     // Without that key they open the release page instead.
-    'win32-x64-installer': `Open-Skydive-${version}-windows-x64.exe`,
-    'linux-x64-deb': `open-skydive_${version}_amd64.deb`,
-    'linux-x64-tar': 'open-skydive-linux-x64.tar.gz',
+    'win32-x64-installer': `Natta-${version}-windows-x64.exe`,
+    'linux-x64-deb': `natta_${version}_amd64.deb`,
+    'linux-x64-tar': 'natta-linux-x64.tar.gz',
   }
 }
 
-export function renderHomebrewCask({ version, sha256: digest, repo = 'Valen-Team/open-skydive' }) {
+export function renderHomebrewCask({ version, sha256: digest, repo = 'Ahmed-gg-gg/natta' }) {
   if (!VERSION_RE.test(version)) throw Error('Invalid cask version: ' + version)
   if (typeof digest !== 'string' || !DIGEST_RE.test(digest.toLowerCase()))
     throw Error('Invalid cask SHA-256: ' + digest)
   if (!REPO_RE.test(repo)) throw Error('Invalid repository: ' + repo)
   const sum = digest.toLowerCase()
   return [
-    'cask "open-skydive" do',
+    'cask "natta" do',
     `  version "${version}"`,
     `  sha256 "${sum}"`,
     '',
-    `  url "https://github.com/${repo}/releases/download/v#{version}/Open-Skydive-#{version}-mac-arm64.dmg"`,
-    '  name "Open Skydive"',
+    `  url "https://github.com/${repo}/releases/download/v#{version}/Natta-#{version}-mac-arm64.dmg"`,
+    '  name "Natta"',
     '  desc "Steer a desktop with speech, text and live annotations"',
     `  homepage "https://github.com/${repo}"`,
     '',
     '  depends_on arch: :arm64',
     '  depends_on macos: ">= :sonoma"',
     '',
-    '  app "Open Skydive.app"',
+    '  app "Natta.app"',
     '',
     '  zap trash: [',
-    '    "~/Library/Application Support/open-skydive",',
-    '    "~/Library/Preferences/org.valenteam.open-skydive.plist",',
-    '    "~/.cache/open-skydive",',
+    '    "~/Library/Application Support/natta",',
+    '    "~/Library/Preferences/app.natta.desktop.plist",',
+    '    "~/.cache/natta",',
     '  ]',
     'end',
     '',
@@ -64,7 +64,7 @@ function verifySidecar(sidecarPath, expectedDigest, name) {
 export async function buildReleaseManifest({
   dir,
   version = manifest.version,
-  repo = 'Valen-Team/open-skydive',
+  repo = 'Ahmed-gg-gg/natta',
   caskPath,
   requireSidecars = false,
   expectedSha256 = {},
@@ -106,25 +106,25 @@ export async function buildReleaseManifest({
     }
   }
 
-  const htmlFile = join(targetDir, 'open-skydive.html')
+  const htmlFile = join(targetDir, 'natta.html')
   if (existsSync(htmlFile) && statSync(htmlFile).isFile()) {
     const digest = await sha256(htmlFile)
     const sidecar = htmlFile + '.sha256'
-    if (existsSync(sidecar)) verifySidecar(sidecar, digest, 'open-skydive.html')
-    else writeFileSync(sidecar, `${digest}  open-skydive.html\n`)
+    if (existsSync(sidecar)) verifySidecar(sidecar, digest, 'natta.html')
+    else writeFileSync(sidecar, `${digest}  natta.html\n`)
     if (normalizedExpected['standalone-html'] && digest !== normalizedExpected['standalone-html']) {
       throw Error(
-        `Expected SHA-256 mismatch for open-skydive.html: got ${digest}, expected ${normalizedExpected['standalone-html']}`,
+        `Expected SHA-256 mismatch for natta.html: got ${digest}, expected ${normalizedExpected['standalone-html']}`,
       )
     }
     assets['standalone-html'] = {
-      name: 'open-skydive.html',
-      url: `${downloadBase}/open-skydive.html`,
+      name: 'natta.html',
+      url: `${downloadBase}/natta.html`,
       sha256: digest,
       size: statSync(htmlFile).size,
     }
   } else if (normalizedExpected['standalone-html']) {
-    throw Error('Missing release asset: open-skydive.html')
+    throw Error('Missing release asset: natta.html')
   }
 
   const latest = {
@@ -139,7 +139,7 @@ export async function buildReleaseManifest({
   writeFileSync(latestFile + '.sha256', `${latestDigest}  latest.json\n`)
 
   const cask = renderHomebrewCask({ version, sha256: assets['darwin-arm64-dmg'].sha256, repo })
-  writeFileSync(join(targetDir, 'open-skydive.rb'), cask)
+  writeFileSync(join(targetDir, 'natta.rb'), cask)
   if (caskPath) {
     const resolvedCask = resolve(caskPath)
     mkdirSync(dirname(resolvedCask), { recursive: true })
@@ -184,7 +184,7 @@ if (isMain()) {
       'Usage: node tools/release-manifest.mjs <dir> [--version X.Y.Z] [--repo owner/repo] [--cask path] [--require-sidecars] [--expected-sha256 key=sha256]',
     )
   let version = manifest.version
-  let repo = 'Valen-Team/open-skydive'
+  let repo = 'Ahmed-gg-gg/natta'
   let caskPath
   let requireSidecars = false
   const expectedSha256 = {}

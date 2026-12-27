@@ -1,3 +1,4 @@
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 let microphone,
   audioContext,
   deviceRun = 0,
@@ -505,8 +506,11 @@ export function mountMicStatus(root, callbacks = {}) {
   root.append(panel)
 
   function update(snapshot = {}) {
-    const lang = String(snapshot.lang || callbacks.lang || 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
-    const copy = STATUS_LABELS[lang]
+    const requested = String(snapshot.lang || callbacks.lang || 'zh').toLowerCase()
+    const lang = isArabic(requested) || requested.startsWith('en') ? 'en' : 'zh'
+    const copy = isArabic(requested)
+      ? Object.fromEntries(Object.entries(STATUS_LABELS.en).map(([key, value]) => [key, arabicCopy(value)]))
+      : STATUS_LABELS[lang]
     const state = snapshot.state || 'idle'
     panel.dataset.voiceState = state
     panel.dataset.voiceReady = String(Boolean(snapshot.ready || state === 'ready'))

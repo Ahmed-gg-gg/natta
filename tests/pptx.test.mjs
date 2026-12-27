@@ -50,7 +50,7 @@ print(json.dumps(res, ensure_ascii=False))
 }
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'open-skydive-pptx-test-'))
+  return mkdtempSync(join(tmpdir(), 'natta-pptx-test-'))
 }
 
 test('slides.py contract: create 3-slide example deck with template theme and selected image', options, (t) => {

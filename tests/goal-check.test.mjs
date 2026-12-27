@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Activity } from '../src/activity.mjs'
 import { observedLabel, ocrTarget } from '../src/actions.mjs'
-import { loadConfig } from '../desktop/config.mjs'
+import { loadConfig } from './helpers/valen-config.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { canvasGoal, canvasGoalMet, defaultPoster } from '../src/canvas-state.mjs'
 

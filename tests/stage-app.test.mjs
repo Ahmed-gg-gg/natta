@@ -44,7 +44,7 @@ test('the desktop package includes all local imports of the app and workers', as
   assert.ok(files.has(normalize('desktop/bridge.mjs')))
   assert.ok(files.has(normalize('desktop/mcp.mjs')), 'Bundled bridge-only MCP entry needs its stdio server')
   assert.equal(
-    files.has(normalize('skills/open-skydive/SKILL.md')),
+    files.has(normalize('skills/natta/SKILL.md')),
     false,
     'Coding agent skill must stay outside desktop bundle',
   )

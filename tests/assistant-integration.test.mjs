@@ -986,7 +986,7 @@ test('Scenario 6 (17/18/19/20/21): real Python runner pipeline Cedar 387 -> Word
       options: {
         title: '每周采购与进展周报',
         period: '2026-W52',
-        author: 'Open Skydive',
+        author: 'Natta',
         sections: [
           {
             heading: '优选报价结论',

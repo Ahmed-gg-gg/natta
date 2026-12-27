@@ -26,7 +26,7 @@ import { requestText } from '../desktop/vision.mjs'
 import { createWorkflowRunner, createWorkflowStore } from '../desktop/workflows.mjs'
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'open-skydive-wf-test-'))
+  return mkdtempSync(join(tmpdir(), 'natta-wf-test-'))
 }
 
 function makeAxObservation({
@@ -254,7 +254,7 @@ test('import/export enforces strict schema, rejects prototype pollution, oversiz
 
   // Prototype pollution payloads MUST be rejected before normalization.
   for (const malicious of [
-    '{"format":"open-skydive-workflows","version":1,"__proto__":{"polluted":true},"workflows":[]}',
+    '{"format":"natta-workflows","version":1,"__proto__":{"polluted":true},"workflows":[]}',
     '{"name":"ok","steps":[{"name":"wait","ms":200,"constructor":{"prototype":{"x":1}}}]}',
     '{"name":"ok","steps":[{"name":"type","text":"hi"}],"params":[{"name":"__proto__","defaultValue":"x"}]}',
     '{"name":"ok","steps":[{"name":"wait","ms":200}],"prototype":{"bad":1}}',

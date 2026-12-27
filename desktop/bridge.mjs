@@ -29,7 +29,7 @@ const UNIX_SOCKET_MAX_BYTES_LINUX = 107
 
 export const PRIVATE_TRANSPORT = 'ipc'
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/
-export const WINDOWS_PIPE_PATTERN = /^\\\\\.\\pipe\\open-skydive-[A-Za-z0-9._-]{8,128}$/
+export const WINDOWS_PIPE_PATTERN = /^\\\\\.\\pipe\\natta-[A-Za-z0-9._-]{8,128}$/
 export const overlayActions = new Set(['mark', 'arrow', 'draw', 'clear'])
 
 export const DISCOVERY_PERMISSION_FALLBACK_ZH =
@@ -101,7 +101,7 @@ export function privateEndpointPath({
   }
   if (platform === 'win32') {
     const tag = userPipeTag({ sid, env })
-    const pipe = `\\\\.\\pipe\\open-skydive-${tag}-${sessionId.slice(0, 16)}`
+    const pipe = `\\\\.\\pipe\\natta-${tag}-${sessionId.slice(0, 16)}`
     if (!WINDOWS_PIPE_PATTERN.test(pipe)) throw Error('Invalid Windows named pipe path')
     return pipe
   }
@@ -136,11 +136,11 @@ export function validatePrivateEndpoint({
       return {
         ok: false,
         reason: 'insecure',
-        error: 'Private IPC endpoint must be a local open-skydive Windows named pipe.',
+        error: 'Private IPC endpoint must be a local natta Windows named pipe.',
       }
     }
     const tag = expectedUserTag || (sid && SID_PATTERN.test(sid) ? userPipeTag({ sid }) : null)
-    if (tag && !clean.startsWith(`\\\\.\\pipe\\open-skydive-${tag}-`)) {
+    if (tag && !clean.startsWith(`\\\\.\\pipe\\natta-${tag}-`)) {
       return {
         ok: false,
         reason: 'insecure',
@@ -250,14 +250,14 @@ export function defaultBridgeDir({ platform = process.platform, env = process.en
       String(env?.LOCALAPPDATA || '').trim() ||
       String(env?.APPDATA || '').trim() ||
       (resolvedHome ? win32.join(resolvedHome, 'AppData', 'Local') : '')
-    return base ? win32.join(base, 'open-skydive', 'mcp') : null
+    return base ? win32.join(base, 'natta', 'mcp') : null
   }
   if (platform === 'darwin') {
-    return resolvedHome ? join(resolvedHome, 'Library', 'Application Support', 'open-skydive', 'mcp') : null
+    return resolvedHome ? join(resolvedHome, 'Library', 'Application Support', 'natta', 'mcp') : null
   }
   const xdg = String(env?.XDG_CONFIG_HOME || '').trim()
   const base = xdg || (resolvedHome ? join(resolvedHome, '.config') : '')
-  return base ? join(base, 'open-skydive', 'mcp') : null
+  return base ? join(base, 'natta', 'mcp') : null
 }
 
 export function bridgeDiscoveryPath(options = {}) {
@@ -367,7 +367,7 @@ export function defaultWindowsAcl() {
       )
     },
     readSddl(targetPath) {
-      const saveFile = join(tmpdir(), `open-skydive-acl-${randomUUID()}.sddl`)
+      const saveFile = join(tmpdir(), `natta-acl-${randomUUID()}.sddl`)
       try {
         execFileSync('icacls', [targetPath, '/save', saveFile], {
           windowsHide: true,

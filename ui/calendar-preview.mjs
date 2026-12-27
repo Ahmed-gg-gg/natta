@@ -87,6 +87,8 @@ export function mountCalendarPreview(root, callbacks = {}) {
     ? String(callbacks.lang).startsWith('zh')
     : Boolean(doc.documentElement?.lang?.startsWith('zh'))
   const t = defaultTexts(zh)
+  // The host supplies translations, so this module keeps working on its own.
+  if (callbacks.translate) for (const key of Object.keys(t)) if (typeof t[key] === 'string') t[key] = callbacks.translate(t[key])
 
   let disposed = false
   let busy = false

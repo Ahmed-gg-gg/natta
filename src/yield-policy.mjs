@@ -856,6 +856,22 @@ const BLOCK_MESSAGES_ZH = Object.freeze({
   'auto-resume-disabled': '已由你接管，准备好后点击继续',
 })
 
+const BLOCK_MESSAGES_AR = Object.freeze({
+  'max-consecutive-yields': 'وقفت بعد ما مسكت الجهاز 4 مرات ورا بعض. دوس «كمّل» لما تجهز.',
+  'awaiting-approval': 'مستني موافقتك. راجع بنفسك.',
+  'input-outcome-unknown': 'مش متأكد إن آخر إدخال اتنفذ. بص على الشاشة قبل ما تكمّل.',
+  'sensitive-action': 'خطوة حساسة ومحتاجة موافقتك.',
+  'budget-blocked': 'وصلت لحد الميزانية. زوّدها قبل ما تكمّل.',
+  'task-revised': 'المهمة اتعدلت. أكّد قبل ما تكمّل.',
+  'target-changed': 'المكان اتغير. بص على الشاشة قبل ما تكمّل.',
+  'stale-observation': 'محتاج أبص على الشاشة تاني قبل ما أكمّل.',
+  'observation-unavailable': 'مش قادر أشوف الشاشة. كمّل بنفسك.',
+  'observation-failed': 'مقدرتش أبص على الشاشة تاني. راجعها قبل ما تكمّل.',
+  'effect-unknown': 'مش متأكد إن الخطوة نجحت. راجعها.',
+  'yield-requires-manual': 'الخطوة اتقطعت. بص على الشاشة وكمّل بنفسك.',
+  'auto-resume-disabled': 'الجهاز معاك. دوس «كمّل» لما تجهز.',
+})
+
 const BLOCK_MESSAGES_EN = Object.freeze({
   'max-consecutive-yields': 'Paused after 4 consecutive yields. Click Resume when ready.',
   'awaiting-approval': 'Waiting for approval. Please review manually.',
@@ -886,13 +902,16 @@ export function formatYieldState(state, { lang = 'zh' } = {}) {
       yieldId: null,
     }
   }
-  const en = String(lang).toLowerCase().startsWith('en')
+  const ar = String(lang).toLowerCase().startsWith('ar')
+  const en = !ar && String(lang).toLowerCase().startsWith('en')
   const seconds = state.remainingMs > 0 ? Math.ceil(state.remainingMs / 1000) : 0
   if (state.status === 'countdown') {
     return {
       visible: true,
       status: 'countdown',
-      text: en
+      text: ar
+        ? `وقفت عشان تستخدم الجهاز. هبص على الشاشة تاني بعد ${seconds} ث`
+        : en
         ? `Paused — re-observing in ${seconds}s (yield #${state.consecutiveCount})`
         : `已让权暂停，${seconds} 秒后重新观察（第 ${state.consecutiveCount} 次）`,
       seconds,
@@ -906,7 +925,7 @@ export function formatYieldState(state, { lang = 'zh' } = {}) {
     return {
       visible: true,
       status: 'reobserving',
-      text: en ? 'Re-observing current screen before resuming…' : '正在重新观察当前画面…',
+      text: ar ? 'ببص على الشاشة تاني قبل ما أكمّل…' : en ? 'Re-observing current screen before resuming…' : '正在重新观察当前画面…',
       seconds: 0,
       showCancel: true,
       showResume: false,
@@ -918,7 +937,7 @@ export function formatYieldState(state, { lang = 'zh' } = {}) {
     return {
       visible: true,
       status: 'cancelled',
-      text: en ? 'Auto-resume cancelled. Task remains paused.' : '已取消自动续做，任务保持暂停',
+      text: ar ? 'التكملة التلقائية اتلغت. المهمة لسه واقفة.' : en ? 'Auto-resume cancelled. Task remains paused.' : '已取消自动续做，任务保持暂停',
       seconds: 0,
       showCancel: false,
       showResume: true,
@@ -926,11 +945,11 @@ export function formatYieldState(state, { lang = 'zh' } = {}) {
       yieldId: state.yieldId,
     }
   }
-  const table = en ? BLOCK_MESSAGES_EN : BLOCK_MESSAGES_ZH
+  const table = ar ? BLOCK_MESSAGES_AR : en ? BLOCK_MESSAGES_EN : BLOCK_MESSAGES_ZH
   return {
     visible: true,
     status: 'manual-required',
-    text: table[state.blockReason] ?? (en ? 'Paused. Click Resume to continue.' : '已暂停，点击继续执行'),
+    text: table[state.blockReason] ?? (ar ? 'واقف. دوس «كمّل» عشان نكمّل.' : en ? 'Paused. Click Resume to continue.' : '已暂停，点击继续执行'),
     seconds: 0,
     showCancel: false,
     showResume: state.blockReason !== 'budget-blocked',
@@ -946,6 +965,7 @@ export function mountYieldNotice(root, callbacks = {}) {
   }
   const doc = root.ownerDocument ?? globalThis.document
   const lang = callbacks.lang ?? 'zh'
+  const ar = String(lang).toLowerCase().startsWith('ar')
   const en = String(lang).toLowerCase().startsWith('en')
 
   const wrap = doc.createElement('div')
@@ -962,17 +982,17 @@ export function mountYieldNotice(root, callbacks = {}) {
   const cancelBtn = doc.createElement('button')
   cancelBtn.type = 'button'
   cancelBtn.className = 'sky-yield-cancel'
-  cancelBtn.textContent = en ? 'Cancel auto-resume' : '取消自动续做'
+  cancelBtn.textContent = ar ? 'الغي التكملة التلقائية' : en ? 'Cancel auto-resume' : '取消自动续做'
 
   const resumeBtn = doc.createElement('button')
   resumeBtn.type = 'button'
   resumeBtn.className = 'sky-yield-resume'
-  resumeBtn.textContent = en ? 'Resume' : '继续执行'
+  resumeBtn.textContent = ar ? 'كمّل' : en ? 'Resume' : '继续执行'
 
   const stopBtn = doc.createElement('button')
   stopBtn.type = 'button'
   stopBtn.className = 'sky-yield-stop'
-  stopBtn.textContent = en ? 'Stop' : '停止'
+  stopBtn.textContent = ar ? 'وقّف' : en ? 'Stop' : '停止'
 
   actions.appendChild(cancelBtn)
   actions.appendChild(resumeBtn)

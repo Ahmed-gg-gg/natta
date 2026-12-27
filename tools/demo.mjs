@@ -6,6 +6,7 @@ import { join } from 'node:path'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const types = {
   css: 'text/css',
+  woff2: 'font/woff2',
   mjs: 'text/javascript',
   js: 'text/javascript',
   html: 'text/html',
@@ -14,7 +15,7 @@ const types = {
 }
 
 export const DEMO_ALLOWLIST =
-  /^\/(?:ui\/(?:(?:index|overlay)\.html|(?:style|ink|import-review|studio|capsule|companion|workflow-compare|workflow-library|workflow-rehearsal)\.css|(?:app|app-policy|calendar-preview|capsule|companion|composer-status|document-tools|export-parts|launch|mac-start|model-effort|one-shot-guide|desktop-trial|window-preview|art|icons|import-review|language|pt-br|lab|ink|live-audio|media|activity|preferences|progress-bubble|quick-actions|setup-journey|studio|ripple|moon-art|poster-file|ptt|overlay|workflow-compare|workflow-compare-plan|workflow-library|workflow-rehearsal|workflow-rehearsal-copy|workflow-rehearsal-plan)\.mjs|companion-art\/(?:manifest\.json|preview\.html|(?:default-skin|preview)\.mjs|(?:idle|listening|thinking|acting|waiting|success|error|sleeping)\.svg))|src\/(?:actions|activity|background-browser|calendar-draft|canvas-state|fast|follow-up|instant-math|key-detect|live-paused|local|openai-models|paused-questions|planning-turn|preference-intent|quick-actions|safety-floor|screen-events|session|shortcuts|task-progress|viewport|voice-test|workflow-export|workflow-import|workflows|yield-policy)\.mjs)$/
+  /^\/(?:ui\/(?:(?:index|overlay)\.html|fonts\/plex-arabic-[4-7]00\.woff2|(?:style|arabic|ink|import-review|studio|capsule|companion|workflow-compare|workflow-library|workflow-rehearsal)\.css|(?:app|app-policy|calendar-preview|capsule|companion|composer-status|document-tools|export-parts|launch|mac-start|model-effort|one-shot-guide|desktop-trial|window-preview|art|icons|import-review|language|pt-br|ar-eg|ar-copy|ar-runtime|lab|ink|live-audio|media|activity|preferences|progress-bubble|quick-actions|setup-journey|studio|ripple|moon-art|poster-file|ptt|overlay|workflow-compare|workflow-compare-plan|workflow-library|workflow-rehearsal|workflow-rehearsal-copy|workflow-rehearsal-plan)\.mjs|companion-art\/(?:manifest\.json|preview\.html|(?:default-skin|preview)\.mjs|(?:idle|listening|thinking|acting|waiting|success|error|sleeping)\.svg))|src\/(?:actions|activity|arabic|background-browser|calendar-draft|canvas-state|fast|follow-up|instant-math|key-detect|live-paused|local|openai-models|paused-questions|planning-turn|preference-intent|quick-actions|safety-floor|screen-events|session|shortcuts|task-progress|viewport|voice-test|workflow-export|workflow-import|workflows|yield-policy)\.mjs)$/
 
 // Deliberate allowlist. Never serve the checkout, desktop bridge, env or dotfiles.
 export function start(port = 4173) {
@@ -46,6 +47,6 @@ export function start(port = 4173) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = start(Number(process.env.PORT || 4173))
   server.once('listening', () =>
-    console.log('Open Skydive · http://127.0.0.1:' + server.address().port + '/ui/index.html'),
+    console.log('Natta · http://127.0.0.1:' + server.address().port + '/ui/index.html'),
   )
 }

@@ -17,7 +17,7 @@ export const CAPSULE_SIZES = Object.freeze(['compact', 'standard', 'large'])
 
 const STRINGS = {
   zh: {
-    brand: 'Open Skydive',
+    brand: 'Natta',
     idle: '待机',
     listening: '听写中',
     planning: '规划中',
@@ -50,7 +50,7 @@ const STRINGS = {
     approvalOpenPanel: '在完整面板中查看',
   },
   en: {
-    brand: 'Open Skydive',
+    brand: 'Natta',
     idle: 'Idle',
     listening: 'Listening',
     planning: 'Planning',
@@ -82,8 +82,41 @@ const STRINGS = {
     uncertainWarning: 'The previous step may have partially taken effect. Check the screen first.',
     approvalOpenPanel: 'Open full panel',
   },
+  ar: {
+    brand: 'نطّة',
+    idle: 'جاهز',
+    listening: 'سامعك',
+    planning: 'بفكر',
+    running: 'بنفّذ',
+    review: 'محتاج موافقتك',
+    takeover: 'أنت اللي ماسك',
+    done: 'تم',
+    error: 'فشلت',
+    idleHint: 'اتكلم أو افتح اللوحة',
+    desktopOn: 'التحكم شغّال',
+    guideOn: 'إرشاد فقط',
+    micStart: 'ابدأ الاستماع',
+    micStop: 'وقّف الاستماع',
+    stop: 'وقّف',
+    stopTitle: 'وقّف فورًا (Esc)',
+    expand: 'افتح اللوحة كاملة',
+    narrow: 'صغّر لشريط',
+    hideToTray: 'إخفاء في شريط النظام',
+    hideToTrayTitle: 'إخفاء في شريط النظام (بيقفل المايك وتصوير الشاشة والجسر)',
+    dismiss: 'اقفل الرسالة',
+    approve: 'موافق',
+    deny: 'إلغاء',
+    resume: 'كمّل',
+    revise: 'عدّل',
+    recipient: 'المستلم',
+    countdown: (s) => `هوافق تلقائي بعد ${s} ث — حرّك الماوس أو دوس Esc للإلغاء`,
+    reviewFallback: 'راجع الخطوة المقترحة والنافذة المقصودة.',
+    takeoverFallback: 'وقفت والجهاز معاك. كمّل أو عدّل لما تجهز.',
+    uncertainWarning: 'الخطوة اللي فاتت ممكن تكون اتنفذ جزء منها. بص على الشاشة الأول.',
+    approvalOpenPanel: 'افتح اللوحة كاملة',
+  },
   es: {
-    brand: 'Open Skydive',
+    brand: 'Natta',
     idle: 'En espera',
     listening: 'Escuchando',
     planning: 'Planificando',
@@ -132,6 +165,7 @@ export function normalizeCapsuleLanguage(language) {
   if (language === false || language == null) return 'zh'
   const raw = String(language).toLowerCase()
   if (raw.startsWith('es')) return 'es'
+  if (raw.startsWith('ar')) return 'ar'
   return !raw || raw.startsWith('zh') ? 'zh' : 'en'
 }
 
@@ -143,7 +177,7 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-// Pure mapping from Open Skydive session + audio + live snapshots into the 8 canonical capsule states.
+// Pure mapping from Natta session + audio + live snapshots into the 8 canonical capsule states.
 export function deriveCapsuleState(snapshot = {}) {
   const phase = typeof snapshot.phase === 'string' ? snapshot.phase : 'idle'
   const livePaused = Boolean(snapshot.liveState?.paused?.active || snapshot.livePaused?.active)

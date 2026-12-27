@@ -5,7 +5,7 @@ import { withdrawn } from './local.mjs'
 import { isSensitiveLabel, isSensitiveRole, looksLikeSecretText } from './safety-floor.mjs'
 
 export const WORKFLOW_SCHEMA_VERSION = 1
-export const WORKFLOW_EXPORT_FORMAT = 'open-skydive-workflows'
+export const WORKFLOW_EXPORT_FORMAT = 'natta-workflows'
 export const MAX_WORKFLOWS = 100
 export const MAX_WORKFLOW_STEPS = 40
 export const MAX_WORKFLOW_PARAMS = 24

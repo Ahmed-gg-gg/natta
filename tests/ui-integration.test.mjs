@@ -63,6 +63,7 @@ test('pure browser build of ui/app.mjs and ui/style.css succeeds with zero node:
   const cssRes = await build({
     entryPoints: [join(root, 'ui', 'style.css')],
     bundle: true,
+    loader: { '.woff2': 'dataurl' },
     write: false,
   })
   assert.ok(jsRes.outputFiles[0].text.length > 10000)
@@ -142,7 +143,7 @@ test(
   { skip: !chromiumPath ? 'No local Chromium binary found' : false },
   async () => {
     const { chromium } = await import('playwright-core')
-    const standalonePath = join(root, 'out', 'open-skydive.html')
+    const standalonePath = join(root, 'out', 'natta.html')
     execFileSync(process.execPath, ['tools/build-demo.mjs'], { cwd: root })
     const standaloneUrl = pathToFileURL(standalonePath).href
 
@@ -352,7 +353,7 @@ test(
                   mode: 'auto',
                   transport: 'ipc',
                   port: null,
-                  endpoint: '/tmp/open-skydive.sock',
+                  endpoint: '/tmp/natta.sock',
                   sessionId: 'sess-1',
                 },
                 privacy: {
@@ -542,7 +543,7 @@ test(
       await page.locator('#config').click()
       await page.locator('#tabExtensions').click()
       const mcpText = await page.locator('#mcpBridgeNote').innerText()
-      assert.ok(mcpText.includes('/tmp/open-skydive.sock'), 'Expected IPC endpoint in mcpBridgeNote, got: ' + mcpText)
+      assert.ok(mcpText.includes('/tmp/natta.sock'), 'Expected IPC endpoint in mcpBridgeNote, got: ' + mcpText)
       assert.equal(mcpText.includes('127.0.0.1:null'), false)
 
       // 7. Model effort channel adapter (27)

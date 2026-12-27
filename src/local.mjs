@@ -1,11 +1,12 @@
 // Deterministic commands for offline use. No eval, OS shell or arbitrary key codes.
 import { action } from './actions.mjs'
+import { canonicalCommand, canonicalSequence, declinedArabic, withdrawnArabic } from './arabic.mjs'
 
 const point = /(-?\d+)\s*[,， ]\s*(-?\d+)/g
 const themes = [
-  ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange|atardecer|ocaso|naranja/i],
-  ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea|cielo|oc[eé]ano|azul|(?<![\p{L}\p{N}_])mar(?![\p{L}\p{N}_])/iu],
-  ['forest', /森林|松林|绿色|松绿|绿意|forest|green|bosque|verde/i],
+  ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange|atardecer|ocaso|naranja|غروب|برتقال/i],
+  ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea|cielo|oc[eé]ano|azul|(?<![\p{L}\p{N}_])mar(?![\p{L}\p{N}_])|سما|بحر|[اأ]زرق|زرقا/iu],
+  ['forest', /森林|松林|绿色|松绿|绿意|forest|green|bosque|verde|غاب[ةه]|شجر|[اأ]خضر|خضرا/i],
 ]
 
 const shortcuts = [
@@ -31,6 +32,7 @@ const shortcuts = [
 // Only strip known request forms. Match the entire remaining command so
 // trailing conditions, changes of mind and multi-step requests cannot match.
 export function shortcut(text) {
+  text = canonicalCommand(text) ?? text
   const raw = text.normalize('NFC').trim()
   if (
     /[?？]$/.test(raw) &&
@@ -103,6 +105,7 @@ function veto(part) {
 }
 
 export function declined(text) {
+  if (declinedArabic(text)) return true
   const { words, parts } = clauses(text)
   // A declined repair vetoes its original action, including when the
   // target wasn't eligible for automatic speech correction.
@@ -169,7 +172,7 @@ const withdrawnPt = new RegExp(
 )
 
 export function withdrawn(text) {
-  if (withdrawnEdit(text)) return true
+  if (withdrawnEdit(text) || withdrawnArabic(text)) return true
   const spoken = unquoted(text.normalize('NFC'))
   if (withdrawnPt.test(spoken)) return true
   return /(?:算了|等等|先别|不要|别点|别动|别滚|取消|停一下|先停|থামুন|থামো|বাতিল(?: করুন)?|অপেক্ষা করুন|रुकें|रुको|रुकिए|रद्द करें|कैंसल करें|मत कर(?:ें|ो)|\b(?:never ?mind|do not|don['’]t|cancel|hold on|stop|actually no)\b|(?:^|[^\p{L}])(?:mejor no|cancela|cancel[aá]|espera|esper[aá]|pará|detente|no lo hagas|en realidad no|dej[aá]lo)(?=$|[^\p{L}])|(?:^|[，,;.。!！?？]\s*)para\s*[。.!！?？…]*$)/iu.test(spoken)
@@ -196,7 +199,7 @@ const NUMBER_ACTION_RE =
 
 export function parseControlNumberCommand(text, { voice = false } = {}) {
   if (typeof text !== 'string') return null
-  const raw = text.trim()
+  const raw = (canonicalCommand(text) ?? text).trim()
   if (!raw) return null
   if (withdrawn(raw) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that)\b/i.test(unquoted(raw))) {
     return null
@@ -243,7 +246,7 @@ function single(text, anchors, voice) {
   const s = voice ? raw.replace(/(?<!\.)\.$/, '') : raw
   const fast = shortcut(s)
   if (fast) return [fast]
-  if (withdrawn(s) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that|si|a menos que|salvo que|cuando)\b/i.test(unquoted(s)))
+  if (withdrawn(s) || declinedArabic(s) || /如果|除非|假如|要是|仅当|只在|(?<!\p{L})(?:لو|إذا|اذا|لما|عندما)(?!\p{L}| سمحت)|\b(?:if|unless|when|provided that|si|a menos que|salvo que|cuando)\b/iu.test(unquoted(s)))
     throw Error('指令包含撤回或条件，请明确要执行的操作')
   // The bilingual recognizer can hear 不对 as 部队. Only interpret that
   // homophone between two explicit theme edits on the practice canvas.
@@ -332,7 +335,7 @@ function single(text, anchors, voice) {
   }
   if (p && /^(?:拖|drag|点|单击|双击|右击|移|click|double|right|move)/i.test(s))
     throw Error('请明确给出坐标，不要添加其他条件')
-  const mark = /圈|标注|标出|指出|哪里|怎么|circle|highlight|mark|where|show me|encerrar|encierra|encerr[aá]|rodear|rodea|rode[aá]|marcar|marca|marc[aá]|resaltar|resalta|resalt[aá]|se[nñ]alar|se[nñ]ala|se[nñ]al[aá]|circular|circula|circul[aá]|d[oó]nde|mu[eé]strame|mostrame/i.test(s)
+  const mark = /圈|标注|标出|指出|哪里|怎么|circle|highlight|mark|where|show me|encerrar|encierra|encerr[aá]|rodear|rodea|rode[aá]|marcar|marca|marc[aá]|resaltar|resalta|resalt[aá]|se[nñ]alar|se[nñ]ala|se[nñ]al[aá]|circular|circula|circul[aá]|d[oó]nde|mu[eé]strame|mostrame|داير[ةه]|حو[ّ]?ط|عل[ّ]?م|فين|وريني/i.test(s)
   if (mark && p) {
     return [
       {
@@ -348,13 +351,13 @@ function single(text, anchors, voice) {
     if (voice && anchors.forest && /^click\s+for\s+rest$/i.test(s))
       return [{ name: 'click', ...anchors.forest }]
     const theme = !p && themes.find(([, re]) => re.test(s))?.[0]
-    const target = /标题|title|t[ií]tulo/i.test(s)
+    const target = /标题|title|t[ií]tulo|عنوان/i.test(s)
       ? 'title'
-      : /还原|重置|reset|restablecer|restaurar|reiniciar/i.test(s)
+      : /还原|重置|reset|restablecer|restaurar|reiniciar|رج[ّ]?ع البوستر|إعادة ضبط|اعاده ضبط/i.test(s)
         ? 'reset'
-        : /星|收藏|favorite|star|favorit[oa]s?|estrella/i.test(s)
+        : /星|收藏|favorite|star|favorit[oa]s?|estrella|مفضل[ةه]|نجم[ةه]/i.test(s)
           ? 'star'
-          : theme || (/颜色|主题|色板|colour|color|tema|paleta/i.test(s) ? 'swatches' : null)
+          : theme || (/颜色|主题|色板|colour|color|tema|paleta|لون|[اأ]لوان/i.test(s) ? 'swatches' : null)
     const pos = anchors[target]
     if (pos && mark)
       return [
@@ -373,7 +376,7 @@ function single(text, anchors, voice) {
       ]
     if (pos && target === 'title') {
       const value = s
-        .match(/(?:改成|改为|设置为|换成|写上|叫做|title\s+(?:to\s+)?|t[ií]tulo\s+(?:a|por|en|como)\s+)(.+)$/i)?.[1]
+        .match(/(?:改成|改为|设置为|换成|写上|叫做|title\s+(?:to\s+)?|t[ií]tulo\s+(?:a|por|en|como)\s+|العنوان\s+(?:يبقى|خليه|ل[ـ]?|إلى|الى|بقى)\s*[:：]?\s*)(.+)$/i)?.[1]
         ?.trim()
         .replace(/^[“「"]|[”」"]$/g, '')
       if (value)
@@ -393,6 +396,7 @@ function single(text, anchors, voice) {
 }
 
 export function planLocal(text, anchors, { voice = false } = {}) {
+  text = canonicalSequence(text) ?? text
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0

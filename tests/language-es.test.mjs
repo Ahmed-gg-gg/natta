@@ -130,7 +130,7 @@ test('tray menu renders Spanish labels when language is es', () => {
   assert.ok(items.some((i) => i.label === 'Ocultar en la bandeja'))
   assert.ok(items.some((i) => i.label === 'Empezar a escuchar'))
   assert.ok(items.some((i) => i.label === 'Parada de emergencia'))
-  assert.ok(items.some((i) => i.label === 'Salir de Open Skydive'))
+  assert.ok(items.some((i) => i.label === 'Salir de Natta'))
 })
 
 test('Spanish voice intents, safety filters, local shortcuts, repairs, and TTS work across regional variants', () => {

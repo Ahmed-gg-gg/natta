@@ -285,7 +285,7 @@ test('doctor CLI --json prints only summary fields, hides credentials and keeps 
 
   assert.equal(text.error, undefined)
   assert.equal(json.error, undefined)
-  assert.match(text.stdout, /^Open Skydive Doctor \(/)
+  assert.match(text.stdout, /^Natta Doctor \(/)
   assert.match(text.stdout, /^\[(OK|WARN|MISSING)\] /m)
   assert.doesNotMatch(text.stdout, /"platform"/)
 
@@ -322,7 +322,7 @@ test('doctor CLI -h and --help print usage and exit 0 without running checks or 
     assert.match(result.stdout, /^Usage: node tools\/doctor\.mjs \[--json\]/)
     assert.match(result.stdout, /--json/)
     assert.match(result.stdout, /Exit codes: 0 .*1 /s)
-    assert.doesNotMatch(result.stdout, /Open Skydive Doctor \(/)
+    assert.doesNotMatch(result.stdout, /Natta Doctor \(/)
     assert.doesNotMatch(result.stdout, /^\[(OK|WARN|MISSING)\] /m)
     assert.doesNotMatch(result.stdout, /"checks"/)
     assert.doesNotMatch(result.stdout + result.stderr, new RegExp(secret))

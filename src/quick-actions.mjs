@@ -773,6 +773,30 @@ const STARTER_TEXT = {
         'Redacta un presupuesto claro y profesional con los datos siguientes (alcance, detalle de precios y validez). Solo borrador, no lo envíes:\nCliente: {Cliente}\nProyecto y servicios: {Proyecto}\nRango de precio: {Rango de precio}',
     },
   },
+  ar: {
+    'starter-translate': {
+      name: 'ترجمة',
+      aliases: ['ترجم المنسوخ'],
+      description: 'بيلصق المنسوخ، وتراجعه وتعدله، وبعدين يترجمه للغة اللي تختارها',
+      template: 'ترجم النص اللي تحت إلى {اللغة}، مع الحفاظ على المعنى وصياغة طبيعية:\n{clipboard}',
+      defaults: { اللغة: 'العربية' },
+    },
+    'starter-weekly-report': {
+      name: 'تقرير أسبوعي',
+      aliases: ['اكتب التقرير'],
+      description: 'املا المشروع وإنجاز الأسبوع وخطة الأسبوع الجاي عشان يطلعلك تقرير منظم',
+      template:
+        'اكتب تقرير أسبوعي واضح ومنظم من البيانات اللي تحت (اللي خلص، والمخاطر، وخطة الأسبوع الجاي). مسودة بس من غير إرسال:\nالمشروع: {المشروع}\nإنجاز الأسبوع: {الإنجاز}\nخطة الأسبوع الجاي: {الخطة}',
+      defaults: { الخطة: 'نكمّل المرحلة الجاية حسب الخطة' },
+    },
+    'starter-quote-draft': {
+      name: 'عرض سعر',
+      aliases: ['اكتب عرض سعر'],
+      description: 'املا العميل والمشروع ونطاق السعر عشان يطلعلك مسودة عرض سعر',
+      template:
+        'اكتب مسودة عرض سعر واضحة ومهنية من البيانات اللي تحت (نطاق الشغل، وتفاصيل السعر، ومدة الصلاحية). مسودة بس من غير إرسال:\nالعميل: {العميل}\nالمشروع والخدمات: {المشروع}\nنطاق السعر: {السعر}',
+    },
+  },
   pt: {
     'starter-translate': {
       name: 'Traduzir',

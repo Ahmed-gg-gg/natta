@@ -223,7 +223,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
           return { removed: true, workflows: window.mockWorkflows.slice() }
         }
         if (op === 'workflowExport') {
-          return JSON.stringify({ format: 'open-skydive-workflows', version: 1, workflows: window.mockWorkflows ?? [] }, null, 2)
+          return JSON.stringify({ format: 'natta-workflows', version: 1, workflows: window.mockWorkflows ?? [] }, null, 2)
         }
         if (op === 'workflowImport') {
           const raw = typeof data === 'string' ? data : data?.json || ''

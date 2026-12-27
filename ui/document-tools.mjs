@@ -1,3 +1,4 @@
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 // Standalone browser-compatible UI component for optional local document tools.
 // Communicates strictly through injected callbacks / window.sky.call; never
 // reads user files, spawns scripts, or writes directly from the renderer.
@@ -148,7 +149,7 @@ function formatBytes(bytes) {
 function defaultTranslator(doc) {
   const lang = doc?.documentElement?.lang || ''
   const zh = !lang || lang.toLowerCase().startsWith('zh')
-  return (cn, en) => (zh ? cn : en)
+  return (cn, en) => (zh ? cn : isArabic(lang) ? arabicCopy(en) : en)
 }
 
 export function mountDocumentTools(root, callbacks = {}) {

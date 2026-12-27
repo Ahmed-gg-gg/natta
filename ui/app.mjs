@@ -174,7 +174,7 @@ let acting,
   voiceProgress = '',
   voiceError = '',
   speechPack = 'zh-en',
-  speechLanguage = en ? 'en' : 'zh',
+  speechLanguage = ['ar', 'zh'].includes(lang) ? lang : 'en',
   speechHotwords = '',
   speechWarmup = true,
   ttsState = { available: null, enabled: false, headphones: false, speaking: false, engine: null, voices: 0, reason: null },
@@ -893,9 +893,7 @@ function render(state) {
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase) || isLivePaused()
   $('verifyInputOption').hidden = !review || !state.verifyInputAvailable
   if (!review || reviewId !== state.id) $('verifyInput').checked = false
-  $('verifyInputOption').lastChild.textContent = en
-    ? ' Allow local verification of this input if interrupted'
-    : ' 允许在本机核验本次输入，以便中断后继续'
+  $('verifyInputOption').lastChild.textContent = pick(' Allow local verification of this input if interrupted', ' 允许在本机核验本次输入，以便中断后继续')
   if (review) {
     const ms = state.countdownMs > 0 ? state.countdownMs : 0
     const groupedLabel = state.kind === 'click' ? '确认点击并允许输入' : '允许连续输入'
@@ -922,9 +920,7 @@ function render(state) {
       const deadline = performance.now() + ms
       const tick = () => {
         const left = Math.max(0.1, (deadline - performance.now()) / 1000).toFixed(1)
-        $('why').textContent = en
-          ? `Auto-approving in ${left} s — move pointer or press Esc to cancel.`
-          : `${left} 秒后自动执行 — 移动鼠标或按 Esc 取消。`
+        $('why').textContent = pick(`Auto-approving in ${left} s — move pointer or press Esc to cancel.`, `${left} 秒后自动执行 — 移动鼠标或按 Esc 取消。`)
       }
       tick()
       countdownTimer = setInterval(tick, 100)
@@ -1020,9 +1016,7 @@ function incrementalOptions(model, desktop) {
     return
   }
   const data = t(!model?.textOnly ? '当前截图' : desktop ? '当前 OCR 文字和位置' : '当前画布控件和文字')
-  const info = en
-    ? `If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`
-    : `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`
+  const info = pick(`If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`, `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`)
   $('incrementalNote').textContent =
     info +
     ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
@@ -1256,12 +1250,8 @@ function notice() {
   else if (desktop)
     parts.push(
       $('moveTakeover').checked
-        ? en
-          ? 'Actual clicks briefly borrow the cursor and may switch the foreground window. Move the mouse to take over. Press Esc twice in one second to exit desktop control.'
-          : '将获得鼠标及键盘控制权；实际点击会短暂借用光标并可能切换目标前台窗口。移动鼠标可接管，1 秒内双按 Esc 退出。'
-        : en
-          ? 'Actual clicks briefly borrow the cursor and may switch the foreground window. Moving the mouse while planning will not interrupt; click, type or press Esc anytime to take over, or press Esc twice in one second to exit.'
-          : '实际点击会短暂借用光标并可能切换目标前台窗口。规划期间移动鼠标不中断任务；随时点击、按键或按 Esc 接管，1 秒内双按 Esc 退出。',
+        ? pick('Actual clicks briefly borrow the cursor and may switch the foreground window. Move the mouse to take over. Press Esc twice in one second to exit desktop control.', '将获得鼠标及键盘控制权；实际点击会短暂借用光标并可能切换目标前台窗口。移动鼠标可接管，1 秒内双按 Esc 退出。')
+        : pick('Actual clicks briefly borrow the cursor and may switch the foreground window. Moving the mouse while planning will not interrupt; click, type or press Esc anytime to take over, or press Esc twice in one second to exit.', '实际点击会短暂借用光标并可能切换目标前台窗口。规划期间移动鼠标不中断任务；随时点击、按键或按 Esc 接管，1 秒内双按 Esc 退出。'),
     )
   if (model) {
     const endpoint = ['deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(mode)
@@ -1281,63 +1271,37 @@ function notice() {
                 : model.ollamaCloud ? 'Ollama Cloud (' + endpoint + ')' : endpoint
     if (model.textOnly) {
       const data = desktop
-        ? en
-          ? 'text and positions from local OCR of ' + area + ' (requires Tesseract)'
-          : '本机 Tesseract 从' + area + '提取的文字和位置'
-        : en
-          ? 'canvas controls and text'
-          : '练习画布的控件与文字'
-      parts.push(
-        en
-          ? 'Sends ' + data + ', instructions and recent actions to ' + endpoint + '. No images.'
-          : '将' + data + '、指令和近期操作发给 ' + endpoint + '。不发送图片。',
-      )
+        ? pick(`text and positions from local OCR of ${area} (requires Tesseract)`, `本机 Tesseract 从${area}提取的文字和位置`)
+        : pick('canvas controls and text', '练习画布的控件与文字')
+      parts.push(pick(
+        `Sends ${data}, instructions and recent actions to ${endpoint}. No images.`,
+        `将${data}、指令和近期操作发给 ${endpoint}。不发送图片。`,
+      ))
     } else if (localPlanner) {
-      parts.push(
-        en
-          ? 'The local endpoint (' +
-              recipient +
-              ') receives screenshots of ' +
-              area +
-              ', locally transcribed instruction text and recent actions. Microphone audio stays local and is never uploaded. Failures never fall back to cloud services.'
-          : '本机服务（' +
-              recipient +
-              '）接收' +
-              area +
-              '的截图、本机转写后的指令文字和近期操作；麦克风音频留在本机，永不外发。失败时不回退到云端。',
-      )
+      parts.push(pick(
+        `The local endpoint (${recipient}) receives screenshots of ${area}, locally transcribed instruction text and recent actions. Microphone audio stays local and is never uploaded. Failures never fall back to cloud services.`,
+        `本机服务（${recipient}）接收${area}的截图、本机转写后的指令文字和近期操作；麦克风音频留在本机，永不外发。失败时不回退到云端。`,
+      ))
       parts.push(t('请确认该服务在本机推理，服务本身可能转发数据。'))
       if (axEnabled) parts.push(axDisclosure(caps, { modelName: model.model, endpoint: recipient, area }))
     } else {
-      parts.push(
-        en
-          ? 'Each step sends a screenshot of ' +
-              area +
-              ', locally transcribed instruction text and recent actions to ' +
-              recipient +
-              '. Microphone audio stays local and is never uploaded.'
-          : '每轮会向 ' +
-              recipient +
-              ' 发送' +
-              area +
-              '的截图、本机转写后的指令文字和近期操作；麦克风音频留在本机，永不外发。',
-      )
+      parts.push(pick(
+        `Each step sends a screenshot of ${area}, locally transcribed instruction text and recent actions to ${recipient}. Microphone audio stays local and is never uploaded.`,
+        `每轮会向 ${recipient} 发送${area}的截图、本机转写后的指令文字和近期操作；麦克风音频留在本机，永不外发。`,
+      ))
       if (axEnabled) parts.push(axDisclosure(caps, { modelName: model.model, endpoint: recipient, area }))
     }
     const verifier = !$('verifyGoalBox').hidden && $('verifyGoal').checked ? caps.goalVerifier : null
-    if (verifier)
-      parts.push(
-        en
-          ? 'When model verification is needed, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
-            (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
-          : '需要模型核验时，会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
-            '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
-      )
+    if (verifier) {
+      const evidence = desktop ? pick('OCR text', 'OCR 文字') : pick('canvas state', '画布状态')
+      parts.push(pick(
+        `When model verification is needed, ${verifier.name} (${verifier.endpoint}) receives your goal and current ${evidence} to check completion.`,
+        `需要模型核验时，会将任务目标和当前${evidence}发给 ${verifier.name}（${verifier.endpoint}）核对是否完成。`,
+      ))
+    }
     if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
       parts.push(
-        en
-          ? 'Unencrypted HTTP. Only test non-sensitive data on a trusted network.'
-          : '当前使用明文 HTTP，仅在可信网络测试非敏感内容。',
+        pick('Unencrypted HTTP. Only test non-sensitive data on a trusted network.', '当前使用明文 HTTP，仅在可信网络测试非敏感内容。'),
       )
   } else if (liveOnly) {
     parts.push(pick(
@@ -1347,54 +1311,38 @@ function notice() {
     ))
   } else if (desktop) {
     parts.push(
-      en
-        ? 'Local mode works offline. Coordinates run from 0 to 1000. Try “mark 500,500 Center”.'
-        : '本地模式不连接模型。坐标范围为 0 到 1000，例如“圈出 500,500 中心”。',
+      pick('Local mode works offline. Coordinates run from 0 to 1000. Try “mark 500,500 Center”.', '本地模式不连接模型。坐标范围为 0 到 1000，例如“圈出 500,500 中心”。'),
     )
   } else {
     parts.push(
-      en
-        ? 'Try “Use forest then change title to The Summit”. Local mode works offline.'
-        : '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。',
+      pick('Try “Use forest then change title to The Summit”. Local mode works offline.', '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。'),
     )
   }
   if (mode === 'valen')
     parts.push(
-      en
-        ? 'No API key required on the default endpoint. Deletions, payments and credential fields always require approval.'
-        : '默认免费接口无需 API 密钥。删除、付款或凭据等高风险操作始终需要确认。',
+      pick('No API key required on the default endpoint. Deletions, payments and credential fields always require approval.', '默认免费接口无需 API 密钥。删除、付款或凭据等高风险操作始终需要确认。'),
     )
   if (mode === 'codex')
     parts.push(
-      en
-        ? 'Uses your signed-in Codex account through an isolated read-only local Codex CLI session with no API key required on verified versions.'
-        : '通过隔离只读的本机 Codex CLI 使用已登录 Codex 账号，在已验证版本下免填 API 密钥。',
+      pick('Uses your signed-in Codex account through an isolated read-only local Codex CLI session with no API key required on verified versions.', '通过隔离只读的本机 Codex CLI 使用已登录 Codex 账号，在已验证版本下免填 API 密钥。'),
     )
   if (mode === 'deepseek' || mode === 'gemini' || mode === 'anthropic' || (mode === 'chat' && !model?.local))
     parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
   if (mode === 'chat' && model?.local)
     parts.push(
-      en
-        ? 'Runs against your local server with no API key required.'
-        : '连接本机本地模型服务，无需 API 密钥。',
+      pick('Runs against your local server with no API key required.', '连接本机本地模型服务，无需 API 密钥。'),
     )
   if (!$('ocrBox').hidden && $('localOcr').checked)
     parts.push(
-      en
-        ? 'Tesseract reads a local screen capture to find one exact text match. Try “circle Save note”.'
-        : '用 Tesseract 在本机截屏，按文字精确匹配唯一控件。例如“圈出 Save note”。',
+      pick('Tesseract reads a local screen capture to find one exact text match. Try “circle Save note”.', '用 Tesseract 在本机截屏，按文字精确匹配唯一控件。例如“圈出 Save note”。'),
     )
   if (model && desktop && $('quick').checked)
     parts.push(
-      en
-        ? 'Exact shortcuts such as “scroll down” run locally without a model call.'
-        : '“向下滚动”等明确快捷指令由本机执行，不调用模型。',
+      pick('Exact shortcuts such as “scroll down” run locally without a model call.', '“向下滚动”等明确快捷指令由本机执行，不调用模型。'),
     )
   if (desktop && region)
     parts.push(
-      en
-        ? 'Pointer targets stay in the selection. Keyboard input still goes to the focused window.'
-        : '仅在选区内定位指针。键盘输入仍由焦点窗口接收。',
+      pick('Pointer targets stay in the selection. Keyboard input still goes to the focused window.', '仅在选区内定位指针。键盘输入仍由焦点窗口接收。'),
     )
   if (!$('backgroundBrowserBox').hidden && $('backgroundBrowser').checked)
     parts.push(pick(
@@ -1408,12 +1356,8 @@ function notice() {
   $('apply').textContent =
     model && !model.textOnly
       ? desktop
-        ? en
-          ? 'Allow screenshots & control'
-          : '允许截图并控制'
-        : en
-          ? 'Allow canvas screenshots'
-          : '允许画布截图'
+        ? pick('Allow screenshots & control', '允许截图并控制')
+        : pick('Allow canvas screenshots', '允许画布截图')
       : t(desktop ? '开启桌面控制' : mode === 'local' ? '应用' : '同意并启用')
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
@@ -1921,7 +1865,7 @@ async function submit(value) {
       const entries = new Map(JSON.parse(localStorage.getItem(key) || '[]'))
       if (option !== 'on') {
         const split = option.indexOf('=')
-        if (split < 1 || !option.slice(split + 1).trim()) throw Error('/dictate on | off | clear | open sky dive = Open Skydive')
+        if (split < 1 || !option.slice(split + 1).trim()) throw Error('/dictate on | off | clear | open sky dive = Natta')
         entries.set(option.slice(0, split).trim().toLowerCase(), option.slice(split + 1).trim())
       }
       await call('dictation', [...entries])
@@ -2649,12 +2593,12 @@ if (native) {
   const savedSpeechLang = localStorage.getItem('speechLanguage')
   const savedSpeechHotwords = localStorage.getItem('speechHotwords')
   const bootSpeechPack = caps.speechPack || 'zh-en'
-  const bootSpeechLang = caps.speechLanguage || (en ? 'en' : 'zh')
+  const bootSpeechLang = caps.speechLanguage || (['ar', 'zh'].includes(lang) ? lang : 'en')
   const bootSpeechHotwords = speechHotwords
-  if (['zh-en', 'multilingual', 'qwen3'].includes(savedSpeechPack)) speechPack = savedSpeechPack
-  if (['zh', 'en', 'bn', 'hi', 'pl', 'pt', 'auto'].includes(savedSpeechLang)) speechLanguage = savedSpeechLang
+  if (['zh-en', 'multilingual', 'qwen3', 'cohere'].includes(savedSpeechPack)) speechPack = savedSpeechPack
+  if (['ar', 'zh', 'en', 'bn', 'hi', 'pl', 'pt', 'auto'].includes(savedSpeechLang)) speechLanguage = savedSpeechLang
   if (typeof savedSpeechHotwords === 'string') speechHotwords = savedSpeechHotwords
-  if (!supportsSpeechLanguage(speechPack)) speechPack = 'multilingual'
+  if (!supportsSpeechLanguage(speechPack)) speechPack = fallbackSpeechPack()
   if (
     savedTts ||
     savedHeadphones ||
@@ -2878,6 +2822,13 @@ function supportsSpeechLanguage(pack) {
   return Boolean(caps.speechPacks?.find((item) => item.id === pack)?.languages.includes(speechLanguage))
 }
 
+// Mirrors preferredSpeechPack() in desktop/speech-packs.mjs.
+function fallbackSpeechPack() {
+  if (speechLanguage !== 'ar') return 'multilingual'
+  const has = (id) => caps.speechPacks?.find((item) => item.id === id)?.installed
+  return !has('cohere') && has('qwen3') ? 'qwen3' : 'cohere'
+}
+
 function refreshSpeechPrefs() {
   $('speechLangBox').hidden = !native
   $('speechPackBox').hidden = !native
@@ -2896,6 +2847,8 @@ function refreshSpeechPrefs() {
     const engine =
       speechPack === 'qwen3'
         ? 'Qwen3-ASR 0.6B + Silero VAD · 838 MB'
+        : speechPack === 'cohere'
+        ? 'Cohere Transcribe + Silero VAD · 1.6 GB'
         : speechPack === 'multilingual'
           ? 'Whisper Base + Silero VAD · 198 MB'
           : 'Zipformer · 134 MB'
@@ -2974,6 +2927,11 @@ function refreshVoice() {
   else if (failed)
     $('launchVoiceState').textContent = note.textContent = t(voiceError || (voiceState === 'importFailed' ? '导入失败' : '下载失败，请检查网络或镜像后重试'))
   else if (!caps.canInstallVoice) note.textContent = t('请检查语音包路径')
+  else if (speechPack === 'cohere')
+    note.textContent = pick(
+      'Download 1.6 GB from GitHub or import the Cohere Transcribe .tar.bz2 archive with silero_vad.onnx in the same folder.',
+      '从 GitHub 下载 1.6 GB，或离线导入 Cohere Transcribe 的 .tar.bz2 归档和同目录下的 silero_vad.onnx。',
+    )
   else if (isQwen3)
     note.textContent = pick(
       'Download 838 MB from GitHub or import the Qwen3-ASR 0.6B .tar.bz2 archive with silero_vad.onnx in the same folder.',
@@ -3038,43 +2996,25 @@ function refreshModels() {
   $('unlockConnection').hidden = source !== 'locked'
   $('modelStatus').textContent =
     source === 'locked'
-      ? en
-        ? 'Locked'
-        : '已锁定'
+      ? pick('Locked', '已锁定')
       : unreadable
-        ? en
-          ? 'Key unavailable'
-          : '密钥不可用'
+        ? pick('Key unavailable', '密钥不可用')
         : source === 'saved'
-          ? en
-            ? 'Encrypted'
-            : '已加密'
+          ? pick('Encrypted', '已加密')
           : source === 'session'
-            ? en
-              ? 'This session'
-              : '仅本次'
+            ? pick('This session', '仅本次')
             : caps.vision || caps.deepseek || caps.gemini || caps.anthropic || caps.chat || caps.codex
-              ? en
-                ? 'From environment'
-                : '来自环境配置'
-              : en
-                ? 'Optional'
-                : '可选'
+              ? pick('From environment', '来自环境配置')
+              : pick('Optional', '可选')
   $('persist').checked = false
   $('persist').disabled = !canPersist
   $('clearConnection').hidden = source === 'default' && !unreadable
   $('clearConnection').textContent = source === 'session' ? t('清除临时连接') : t('删除已保存连接')
   $('modelSetup').textContent = canPersist
-    ? en
-      ? 'Only remembering a connection replaces the saved one. Clearing a temporary connection restores the previous settings.'
-      : '仅勾选记住连接时才会替换已保存的连接。清除临时连接会恢复之前的设置。'
-    : en
-      ? 'Secure storage is unavailable. Temporary connections last until you quit and preserve any saved connection.'
-      : '系统加密存储不可用，临时连接仅本次有效，保留已保存的连接。'
+    ? pick('Only remembering a connection replaces the saved one. Clearing a temporary connection restores the previous settings.', '仅勾选记住连接时才会替换已保存的连接。清除临时连接会恢复之前的设置。')
+    : pick('Secure storage is unavailable. Temporary connections last until you quit and preserve any saved connection.', '系统加密存储不可用，临时连接仅本次有效，保留已保存的连接。')
   if (caps.platform === 'darwin')
-    $('modelSetup').textContent += en
-      ? ' Saving or unlocking may ask for Keychain access.'
-      : '保存或解锁时，系统可能会请求访问钥匙串。'
+    $('modelSetup').textContent += pick(' Saving or unlocking may ask for Keychain access.', '保存或解锁时，系统可能会请求访问钥匙串。')
   refreshVoice()
   refreshLive()
   refreshUpdate()
@@ -3550,14 +3490,14 @@ function refreshHelpHints() {
   const formatKey = (key) => formatAccelerator(key, platform) || key.replaceAll('+', ' + ')
   const st = currentShortcutsState()
   const hints = []
-  if (caps.hotkey) hints.push(formatKey(caps.hotkey) + (en ? ' to toggle' : ' 唤出/收起'))
+  if (caps.hotkey) hints.push(formatKey(caps.hotkey) + (pick(' to toggle', ' 唤出/收起')))
   if (st.globalPttEnabled && st.registered.globalPtt) {
-    hints.push(formatKey(st.registered.globalPtt) + (en ? ' global PTT' : ' 全局按住说话'))
+    hints.push(formatKey(st.registered.globalPtt) + (pick(' global PTT', ' 全局按住说话')))
   }
   if (caps.voiceHotkey) {
-    hints.push(formatKey(caps.voiceHotkey) + (en ? ' to speak' : ' 一键语音'))
+    hints.push(formatKey(caps.voiceHotkey) + (pick(' to speak', ' 一键语音')))
   }
-  hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
+  hints.push(pick('Double Esc to exit', '双按 Esc 退出'))
   $('help').textContent = hints.join('   ·   ')
 }
 
@@ -3677,9 +3617,9 @@ function refreshUpdate(next = updateState) {
     note.hidden = false
   } else if (next.requiresAuthorization && (next.canDownload || next.phase === 'ready')) {
     note.textContent = pick(
-      `Installing v${next.latestVersion} requires administrator authorization. Open Skydive will restart after installation.`,
-      `安装 v${next.latestVersion} 需要管理员授权，安装完成后将重启 Open Skydive。`,
-      `Para instalar v${next.latestVersion} se requiere autorización de administrador. Open Skydive se reiniciará tras la instalación.`,
+      `Installing v${next.latestVersion} requires administrator authorization. Natta will restart after installation.`,
+      `安装 v${next.latestVersion} 需要管理员授权，安装完成后将重启 Natta。`,
+      `Para instalar v${next.latestVersion} se requiere autorización de administrador. Natta se reiniciará tras la instalación.`,
     )
     note.hidden = false
   } else if (next.phase === 'ready') {
@@ -3897,9 +3837,7 @@ if (native) {
       box.hidden = false
       box.dataset.state = 'warn'
       const text = document.createElement('p')
-      text.textContent = en
-        ? 'This sk- prefix is shared by multiple providers. Confirm the destination before testing or saving:'
-        : '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：'
+      text.textContent = pick('This sk- prefix is shared by multiple providers. Confirm the destination before testing or saving:', '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：')
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       for (const candidate of det.candidates) {
@@ -3945,26 +3883,18 @@ if (native) {
       const curLabel = settingsProviderNames[provider] || provider
       const curHost = (providerHost(provider) || (hasValidCustomBaseUrl() ? $('baseUrl').value.trim() : '')).replace(/^https?:\/\//, '')
       const text = document.createElement('p')
-      text.textContent = en
-        ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Confirm destination before sending:`
-        : `本地识别为 ${suggestedLabel} 密钥（将发往 ${suggestedHost}）。请先确认目标服务商：`
+      text.textContent = pick(`Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Confirm destination before sending:`, `本地识别为 ${suggestedLabel} 密钥（将发往 ${suggestedHost}）。请先确认目标服务商：`)
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       const useSuggested = document.createElement('button')
       useSuggested.type = 'button'
-      useSuggested.textContent = en
-        ? `Switch to ${suggestedLabel} (${suggestedHost})`
-        : `切换至 ${suggestedLabel}（${suggestedHost}）`
+      useSuggested.textContent = pick(`Switch to ${suggestedLabel} (${suggestedHost})`, `切换至 ${suggestedLabel}（${suggestedHost}）`)
       useSuggested.onclick = () => switchWithKey(det.provider)
       const keepCurrent = document.createElement('button')
       keepCurrent.type = 'button'
       keepCurrent.textContent = curHost
-        ? en
-          ? `Keep ${curLabel} (${curHost})`
-          : `仍发往 ${curLabel}（${curHost}）`
-        : en
-          ? `Keep ${curLabel}`
-          : `仍使用 ${curLabel}`
+        ? pick(`Keep ${curLabel} (${curHost})`, `仍发往 ${curLabel}（${curHost}）`)
+        : pick(`Keep ${curLabel}`, `仍使用 ${curLabel}`)
       keepCurrent.onclick = () => {
         if (provider === 'proxy' && !hasValidCustomBaseUrl()) {
           $('baseUrl').focus()
@@ -3980,21 +3910,15 @@ if (native) {
       box.dataset.state = 'ok'
       const label = settingsProviderNames[det.provider] || det.provider
       const host = det.endpoint.replace(/^https?:\/\//, '')
-      box.textContent = en
-        ? `Locally recognized as ${label} key · Destination: ${host}`
-        : `本地识别为 ${label} 密钥 · 将发往 ${host}`
+      box.textContent = pick(`Locally recognized as ${label} key · Destination: ${host}`, `本地识别为 ${label} 密钥 · 将发往 ${host}`)
     } else if (det.kind === 'ambiguous' && confirmedSettingsKeyProvider === provider) {
       box.hidden = false
       box.dataset.state = 'ok'
       const label = settingsProviderNames[provider] || provider
       const host = (providerHost(provider) || $('baseUrl').value.trim()).replace(/^https?:\/\//, '')
       box.textContent = host
-        ? en
-          ? `Destination confirmed: ${label} (${host})`
-          : `已确认目标服务商：${label}（${host}）`
-        : en
-          ? `Destination confirmed: ${label}`
-          : `已确认目标服务商：${label}`
+        ? pick(`Destination confirmed: ${label} (${host})`, `已确认目标服务商：${label}（${host}）`)
+        : pick(`Destination confirmed: ${label}`, `已确认目标服务商：${label}`)
     } else {
       box.hidden = true
     }
@@ -4097,17 +4021,13 @@ if (native) {
         if (!$('modelId').value && info.defaultModel) $('modelId').placeholder = info.defaultModel
         if (!settingsCodexConfirmed) {
           statusText.dataset.error = 'no'
-          statusText.textContent = en
-            ? `Codex CLI ${info.cliVersion} · isolated${plan}${def}`
-            : `Codex CLI ${info.cliVersion} · 只读隔离已验证${plan}${def}`
+          statusText.textContent = pick(`Codex CLI ${info.cliVersion} · isolated${plan}${def}`, `Codex CLI ${info.cliVersion} · 只读隔离已验证${plan}${def}`)
           $('codexReuseText').textContent =
             t('检测到本机已有 ChatGPT 登录状态，是否沿用？') + (plan ? ` ${plan}` : '')
           $('codexReuseBox').hidden = false
         } else {
           statusText.dataset.error = 'no'
-          statusText.textContent = en
-            ? `Codex CLI ${info.cliVersion} · isolated · signed in${plan}${def} (verified CLI & account; no API key required)`
-            : `Codex CLI ${info.cliVersion} · 只读隔离已验证 · 已登录${plan}${def}（已验证版本与账号，无需填写 API 密钥）`
+          statusText.textContent = pick(`Codex CLI ${info.cliVersion} · isolated · signed in${plan}${def} (verified CLI & account; no API key required)`, `Codex CLI ${info.cliVersion} · 只读隔离已验证 · 已登录${plan}${def}（已验证版本与账号，无需填写 API 密钥）`)
         }
       }
     } catch {
@@ -4271,9 +4191,7 @@ if (native) {
         status.textContent = t('未检测到运行中的本机服务，或尚未拉取模型。可手动填写地址，或先进入练习画布。')
         return
       }
-      status.textContent = en
-        ? `Found ${models.length} local model${models.length === 1 ? '' : 's'}.`
-        : `检测到 ${models.length} 个本机模型。`
+      status.textContent = pick(`Found ${models.length} local model${models.length === 1 ? '' : 's'}.`, `检测到 ${models.length} 个本机模型。`)
       select.append(new Option(t('已发现的本机模型'), ''))
       for (const m of models) {
         const prefix = m.provider === 'ollama' ? 'Ollama' : 'LM Studio'
@@ -4881,12 +4799,12 @@ if (native) {
     if (nextLanguage !== undefined) {
       speechLanguage = nextLanguage
       if (speechPack !== 'qwen3' || !supportsSpeechLanguage(speechPack)) {
-        speechPack = supportsSpeechLanguage('zh-en') ? 'zh-en' : 'multilingual'
+        speechPack = supportsSpeechLanguage('zh-en') ? 'zh-en' : fallbackSpeechPack()
       }
     }
     if (nextPack !== undefined) {
       speechPack = nextPack
-      if (!supportsSpeechLanguage(speechPack)) speechLanguage = en ? 'en' : 'zh'
+      if (!supportsSpeechLanguage(speechPack)) speechLanguage = lang === 'zh' ? 'zh' : 'en'
     }
     if (nextHotwords !== undefined) {
       speechHotwords = String(nextHotwords).trim()
@@ -5678,7 +5596,7 @@ function updateMicStatusUi(snapshot = {}) {
   if (!host || !micStatusUi) return
   const st = snapshot.state || 'idle'
   host.hidden = st === 'idle'
-  micStatusUi.update({ ...snapshot, lang: en ? 'en' : 'zh' })
+  micStatusUi.update({ ...snapshot, lang: lang === 'ar' ? 'ar' : en ? 'en' : 'zh' })
 }
 
 function syncQuickActionsList(list) {
@@ -5878,7 +5796,7 @@ function createOfflineCalendarCall() {
         )
       const extracted = extractCalendarDrafts({
         selection: sampleText,
-        pageTitle: data.pageTitle || 'Open Skydive',
+        pageTitle: data.pageTitle || 'Natta',
         now: new Date(),
       })
       currentDrafts = Array.isArray(extracted) ? extracted : extracted?.drafts || []
@@ -5910,7 +5828,7 @@ function createOfflineCalendarCall() {
     }
     if (action === 'saveIcs') {
       const draft = currentDrafts[0]
-      return { status: 'saved', filePath: 'open-skydive-draft.ics', ics: draft ? buildIcs(draft) : '' }
+      return { status: 'saved', filePath: 'natta-draft.ics', ics: draft ? buildIcs(draft) : '' }
     }
     return { ok: true, revision }
   }
@@ -5949,6 +5867,7 @@ function openCalendarDraftPreview() {
     calCall,
     { selection, pageTitle: document.title },
     {
+      translate: lang === 'ar' ? (english) => pick(english, english) : undefined,
       lang: document.documentElement.lang || lang,
       onComplete: (receipt) => {
         const dest = receipt?.filePath || receipt?.entry?.calendarName || ''
@@ -6444,7 +6363,7 @@ function initIntegratedWidgets() {
   // 11. Microphone readiness status
   if ($('micStatusHost')) {
     micStatusUi = mountMicStatus($('micStatusHost'), {
-      lang: en ? 'en' : 'zh',
+      lang: lang === 'ar' ? 'ar' : en ? 'en' : 'zh',
       onReconnect: () => void listen(),
       onUseDefault: () => {
         micDeviceId = ''
@@ -6622,7 +6541,7 @@ function initIntegratedWidgets() {
   // 16. Model reasoning effort & local dual status
   if ($('modelEffortMount')) {
     modelEffortUi = mountModelEffort($('modelEffortMount'), {
-      locale: en ? 'en' : 'zh',
+      locale: lang === 'ar' ? 'ar' : en ? 'en' : 'zh',
       onChange: (requested) => {
         if (native) return call('setModelEffort', { requested }).then((st) => modelEffortUi?.update?.(st)).catch(report)
         modelEffortUi?.update?.({ requested, effective: requested === 'auto' ? 'medium' : requested })

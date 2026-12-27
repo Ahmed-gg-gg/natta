@@ -1,6 +1,8 @@
+import { arabicControl, asciiDigits, isSensitiveArabic, normalizeArabic } from '../src/arabic.mjs'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { win32 } from 'node:path'
+import { join, win32 } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -49,6 +51,16 @@ const WIN_SPEAK_SCRIPT =
   '$text = [Console]::In.ReadToEnd(); ' +
   'if ($text) { $s.Speak($text) }'
 
+// English Windows has no Arabic voice, and an English voice cannot read Arabic.
+// The spoken phrases are fixed, so recorded clips cover that case offline.
+const WIN_PLAY_SCRIPT = '(New-Object System.Media.SoundPlayer $env:SKYDIVE_TTS_CLIP).PlaySync()'
+const clipFolder = fileURLToPath(new URL('../assets/voice-ar/', import.meta.url))
+
+export function arabicClip(text) {
+  const key = Object.keys(ARABIC_SPOKEN).find((name) => ARABIC_SPOKEN[name] === text)
+  return key ? join(clipFolder, key + '.wav') : null
+}
+
 const SECRET_TOKEN_RE =
   /(?:\bsk-[A-Za-z0-9_-]{8,}\b|\b(?:ghp|gho|ghu|ghs|ghr|github_pat|xoxb|xoxp|AKIA|AIza)[A-Za-z0-9_-]{6,}\b|\bBearer\s+[A-Za-z0-9._-]{8,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]+ PRIVATE KEY-----)/i
 
@@ -61,6 +73,7 @@ const URL_OR_PATH_RE = /(?:\b(?:https?|file|ftp):\/\/|\bwww\.|[a-z]:[\\/]|\\\\|(
 const TYPED_ECHO_RE = /^(?:输入|填入|写入|粘贴|键入|(?:type|enter|paste)\b)/i
 const OCR_DUMP_RE = /(?:\bocrRows\b|"\s*x\s*"\s*:\s*\d+|(?:\[\s*\d+\s*,\s*\d+\s*\].*){3,})/i
 
+const isStopWord = (text) => BARGE_IN_STOP_RE.test(text) || ['stop', 'pause'].includes(arabicControl(text)) || /^(?:اسكت|اسكتي|هس|كفايه كلام)[.! ]*$/.test(normalizeArabic(text))
 const BARGE_IN_STOP_RE =
   /^(?:请?(?:停|停止|停下|暂停|先暂停|取消|别说了|闭嘴|安静)(?:播报|朗读|说话|操作|任务|执行)?|(?:please )?(?:stop|cancel|pause|quiet|be quiet|shut up)(?: speaking| talking| reading| now)?)[。.!！?？,，]*$/i
 
@@ -178,24 +191,33 @@ export function detectTextLanguage(text, fallback = 'en') {
   const portuguese = String(fallback || '').toLowerCase().startsWith('pt')
   if (typeof text === 'string') {
     if (/\p{Script=Han}/u.test(text)) return 'zh'
+    if (/\p{Script=Arabic}/u.test(text)) return 'ar'
     if (portuguese) return 'pt'
     if (/[áéíóúüñ¿¡]/iu.test(text)) return 'es'
     if (/[A-Za-z]/.test(text)) return String(fallback || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
   }
   const fb = String(fallback || 'en').toLowerCase()
-  return fb.startsWith('zh') ? 'zh' : fb.startsWith('es') ? 'es' : portuguese ? 'pt' : 'en'
+  return fb.startsWith('ar') ? 'ar' : fb.startsWith('zh') ? 'zh' : fb.startsWith('es') ? 'es' : portuguese ? 'pt' : 'en'
 }
 
 export function pickOfflineVoice(voices, lang, platform = process.platform) {
   if (!Array.isArray(voices) || !voices.length) return null
   const raw = String(lang || 'en').toLowerCase()
-  const target = ['zh', 'es', 'pt'].find((code) => raw.startsWith(code)) ?? 'en'
+  const target = ['ar', 'zh', 'es', 'pt'].find((code) => raw.startsWith(code)) ?? 'en'
   const matchesLang = voices.filter((v) => v.lang === target && !v.novelty)
   if (target === 'es') {
     for (const pref of ['es-419', 'es-ar', 'es-mx', 'es-us', 'es-es']) {
       const hit = matchesLang.find((v) => v.locale?.toLowerCase() === pref)
       if (hit) return hit
     }
+  }
+  if (target === 'ar') {
+    // Egyptian voices first, then any Arabic voice. Never read Arabic with another language.
+    for (const pref of ['ar-eg', 'ar-sa', 'ar-001']) {
+      const hit = matchesLang.find((v) => v.locale?.toLowerCase().replace('_', '-') === pref)
+      if (hit) return hit
+    }
+    return matchesLang[0] ?? null
   }
   if (target === 'pt') {
     const hit = matchesLang.find((v) => v.locale?.toLowerCase().replace('_', '-') === 'pt-br')
@@ -309,9 +331,9 @@ export function prepareSpeechText(raw, { typedTexts = [], maxChars = MAX_SPOKEN_
   // Reject typed-payload echoes and sensitive content.
   if (TYPED_ECHO_RE.test(trimmed)) return ''
   if (SECRET_TOKEN_RE.test(trimmed)) return ''
-  if (SENSITIVE_FIELD_RE.test(trimmed)) return ''
+  if (SENSITIVE_FIELD_RE.test(trimmed) || isSensitiveArabic(trimmed)) return ''
   if (EMAIL_RE.test(trimmed)) return ''
-  if (LONG_DIGITS_RE.test(trimmed)) return ''
+  if (LONG_DIGITS_RE.test(asciiDigits(trimmed))) return ''
   if (URL_OR_PATH_RE.test(trimmed)) return ''
 
   // Never repeat text the user or assistant recently typed into a form/app.
@@ -350,6 +372,14 @@ export function prepareSpeechText(raw, { typedTexts = [], maxChars = MAX_SPOKEN_
   return clean
 }
 
+export const ARABIC_SPOKEN = Object.freeze({
+  done: 'خلصت.',
+  review: 'راجع الخطوة دي ووافق عليها.',
+  send: 'راجع الرسالة قبل ما أبعتها.',
+  typing: 'وافق على الكتابة.',
+  error: 'المهمة وقفت. جرّب تاني.',
+})
+
 // Model replies and error messages can contain screen or user data.
 // Only speak app-owned phrases, never state.text or review payloads.
 export function summarizeStateForSpeech(state, { lang = 'zh' } = {}) {
@@ -357,6 +387,13 @@ export function summarizeStateForSpeech(state, { lang = 'zh' } = {}) {
   const code = String(lang || 'zh').toLowerCase()
   const en = code.startsWith('en')
   const es = code.startsWith('es')
+  if (code.startsWith('ar')) {
+    if (state.phase === 'review') {
+      if (state.messageReview) return ARABIC_SPOKEN.send
+      return state.taskReview ? ARABIC_SPOKEN.typing : ARABIC_SPOKEN.review
+    }
+    return state.phase === 'done' ? ARABIC_SPOKEN.done : state.phase === 'error' ? ARABIC_SPOKEN.error : ''
+  }
   if (code.startsWith('pt')) {
     if (state.phase === 'review') {
       if (state.messageReview) return 'Confirme antes de enviar a mensagem.'
@@ -484,7 +521,7 @@ export class EchoGuard {
     const trimmed = String(transcript || '').trim()
     if (!trimmed) return false
     // Explicit stop/pause/quiet commands must always be allowed to interrupt.
-    if (BARGE_IN_STOP_RE.test(trimmed)) return false
+    if (isStopWord(trimmed)) return false
     if (!recent) {
       this.prune()
       recent = this.recent
@@ -575,7 +612,7 @@ export class LocalTts {
 
   setLanguage(lang) {
     const code = String(lang || 'zh').toLowerCase()
-    this.language = ['en', 'es', 'pt'].find((prefix) => code.startsWith(prefix)) ?? 'zh'
+    this.language = ['en', 'es', 'pt', 'ar'].find((prefix) => code.startsWith(prefix)) ?? 'zh'
   }
 
   isGatingMic() {
@@ -660,6 +697,16 @@ export class LocalTts {
   buildInvocation(item, info) {
     const cleanEnv = ttsSubprocessEnv(this.env, this.platform)
     const voice = pickOfflineVoice(info.voices, item.lang, this.platform)
+    if (!voice && item.lang === 'ar') {
+      const clip = info.engine === 'sapi' ? arabicClip(item.text) : null
+      if (!clip) return null
+      return {
+        command: info.command || resolvePowerShellCommand({ env: this.env, exists: this.exists }),
+        args: ['-NoProfile', '-NonInteractive', '-Command', WIN_PLAY_SCRIPT],
+        stdin: null,
+        env: ttsSubprocessEnv(this.env, this.platform, { SKYDIVE_TTS_CLIP: clip }),
+      }
+    }
 
     if (info.engine === 'say') {
       // Read text from stdin via `-f -` so text can never be parsed as flags or shell commands.

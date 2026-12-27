@@ -13,7 +13,7 @@ import { launchMacBgFixturePair } from './fixtures/mac-bg/launch.mjs'
 
 const FRONT_PID = process.pid + 701
 const TARGET_PID = process.pid + 702
-const TARGET_BUNDLE = 'org.valenteam.fixture.target'
+const TARGET_BUNDLE = 'app.natta.fixture.target'
 const TARGET_EXEC = '/Applications/FixtureTarget.app/Contents/MacOS/FixtureTarget'
 const AREA = { x: 0, y: 0, width: 1440, height: 900 }
 const WIN_RECT = { x: 200, y: 120, width: 420, height: 300 }

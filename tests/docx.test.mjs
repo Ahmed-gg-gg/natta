@@ -70,7 +70,7 @@ test('word.py inspect reads Chinese headings, paragraphs, tables, links, images,
 })
 
 test('word.py replace performs cross-run replacement, reports paragraph/table counts, preserves links/images/styles, and refuses unmatched lies', () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'open-skydive-docx-'))
+  const tempDir = mkdtempSync(join(tmpdir(), 'natta-docx-'))
   const beforeHash = sha256(FIXTURE)
   try {
     const outPath = join(tempDir, 'replaced.docx')
@@ -135,7 +135,7 @@ test('word.py replace performs cross-run replacement, reports paragraph/table co
 })
 
 test('word.py report generates a weekly report and insert adds sections, tables, and numbered lists cleanly', () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'open-skydive-docx-report-'))
+  const tempDir = mkdtempSync(join(tmpdir(), 'natta-docx-report-'))
   try {
     const reportPath = join(tempDir, 'weekly.docx')
     const reportRes = runWordCli({
@@ -145,8 +145,8 @@ test('word.py report generates a weekly report and insert adds sections, tables,
       options: {
         title: '每周研发进展',
         period: '2026-W52',
-        author: 'Open Skydive 团队',
-        headerText: 'Open Skydive 周报',
+        author: 'Natta 团队',
+        headerText: 'Natta 周报',
         footerText: '内部资料',
         pageNumbers: true,
         sections: [

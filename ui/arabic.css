@@ -1,0 +1,56 @@
+/* Arabic type and right-to-left details. Loaded by style.css and overlay.html. */
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/plex-arabic-400.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 500;
+  font-display: block;
+  src: url('./fonts/plex-arabic-500.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 600;
+  font-display: block;
+  src: url('./fonts/plex-arabic-600.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 700;
+  font-display: block;
+  src: url('./fonts/plex-arabic-700.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+
+/* Segoe UI has its own Arabic glyphs. Prefer one Arabic face on every system. */
+:root[lang^='ar'] {
+  --arabic: 'IBM Plex Sans Arabic';
+}
+:root[lang^='ar'] :is(body, button, input, select, textarea, h1, h2, .skydive-capsule-root) {
+  font-family: var(--arabic), 'Segoe UI Variable', 'Segoe UI', system-ui, Arial, sans-serif;
+  letter-spacing: 0;
+}
+/* Arrows point the way the reader moves. */
+[dir='rtl'] i:is([data-icon='next'], [data-icon='back']) svg {
+  transform: scaleX(-1);
+}
+/* A key, address or English command keeps its own direction inside an Arabic form. */
+[dir='rtl'] :is(input, textarea) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+[dir='rtl'] kbd {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+:root[lang^='ar'] :is(.launchCaption strong, .copy h2, #title) {
+  font-family: var(--arabic), Georgia, serif;
+  font-style: normal;
+  letter-spacing: 0;
+}

@@ -58,11 +58,11 @@ test('literal PTT bypasses command interpretation and performs one non-cascading
   const field = env.bind()
   const words = dictionary([
     ['open', 'bad'],
-    ['open sky dive', 'Open Skydive'],
-    ['Open Skydive', 'other'],
+    ['open sky dive', 'Natta'],
+    ['Natta', 'other'],
     ['c++', 'C++'],
   ])
-  assert.equal(words('Open Sky Dive c++'), 'Open Skydive C++')
+  assert.equal(words('Open Sky Dive c++'), 'Natta C++')
   for (const text of ['点击发送', 'stop', 'run workflow export']) {
     const ptt = new PttSession({ onCommit: assert.fail, onPartial: assert.fail })
     ptt.begin(1, null, (text) => field.insert(words(text)))
@@ -107,14 +107,14 @@ test('dictionary matches alongside other scripts and numbers', () => {
 test('dictionary preserves literal punctuation, Chinese phrases and replacement priority', () => {
   const words = dictionary([
     ['open', 'short'],
-    ['open sky dive', 'Open Skydive'],
+    ['open sky dive', 'Natta'],
     ['sky dive now', 'overlap'],
-    ['Open Skydive', 'cascade'],
+    ['Natta', 'cascade'],
     ['c++', 'C++'],
     ['听写', '語音'],
     ['用ai', '用 AI'],
   ])
-  assert.equal(words('Open Sky Dive now; open sky diver'), 'Open Skydive now; short sky diver')
+  assert.equal(words('Open Sky Dive now; open sky diver'), 'Natta now; short sky diver')
   assert.equal(words('learn c++17; abc++'), 'learn C++17; abc++')
   assert.equal(words('用听写写字，用ai写字'), '用語音写字，用 AI写字')
 })

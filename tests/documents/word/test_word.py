@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 WORD_MODULE_PATH = ROOT / "desktop" / "documents" / "word.py"
 FIXTURE_PATH = ROOT / "tests" / "fixtures" / "docx" / "sample-cn.docx"
 
-_spec = importlib.util.spec_from_file_location("open_skydive_word", WORD_MODULE_PATH)
+_spec = importlib.util.spec_from_file_location("natta_word", WORD_MODULE_PATH)
 assert _spec and _spec.loader
 word = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(word)
@@ -398,12 +398,12 @@ class WordDocumentToolTests(unittest.TestCase):
             out_path,
             {
                 "title": "研发周报",
-                "subtitle": "Open Skydive 文档直编专项",
+                "subtitle": "Natta 文档直编专项",
                 "period": "2026-W52",
                 "author": "文档小组",
                 "date": "2026-12-26",
                 "summary": "本周完成 Word OOXML 直编与跨 run 带格式替换能力。",
-                "headerText": "Open Skydive · 内部周报",
+                "headerText": "Natta · 内部周报",
                 "footerText": "文档工具组",
                 "pageNumbers": True,
                 "sections": [

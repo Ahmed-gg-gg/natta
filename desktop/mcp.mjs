@@ -134,7 +134,7 @@ export async function captureNative(
     exec: run = exec,
     read = readFile,
     remove = unlink,
-    file = join(tmpdir(), `open-skydive-mcp-${randomUUID()}.jpg`),
+    file = join(tmpdir(), `natta-mcp-${randomUUID()}.jpg`),
   } = {},
 ) {
   try {
@@ -323,7 +323,7 @@ export const TOOLS = [
   {
     name: 'skydive_observe',
     description:
-      'Observe the screen or load a supplied local image, with optional local offline Tesseract OCR. When connected to the Open Skydive desktop bridge, captures only the currently shared desktop area (region or screen) and never expands it; in standalone mode (no bridge), captures the full primary display. Refuses to fall back to standalone full-screen capture if a desktop bridge was connected or configured.',
+      'Observe the screen or load a supplied local image, with optional local offline Tesseract OCR. When connected to the Natta desktop bridge, captures only the currently shared desktop area (region or screen) and never expands it; in standalone mode (no bridge), captures the full primary display. Refuses to fall back to standalone full-screen capture if a desktop bridge was connected or configured.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -397,7 +397,7 @@ export const TOOLS = [
           minItems: 1,
           maxItems: 8,
           items: { type: 'object' },
-          description: 'Open Skydive visual actions: mark, arrow, draw, or clear.',
+          description: 'Natta visual actions: mark, arrow, draw, or clear.',
         },
       },
     },
@@ -405,14 +405,14 @@ export const TOOLS = [
   {
     name: 'skydive_act',
     description:
-      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active Open Skydive desktop bridge to execute within the current shared area while strictly obeying Guide-only mode, action approval gates, and pointer takeover.',
+      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active Natta desktop bridge to execute within the current shared area while strictly obeying Guide-only mode, action approval gates, and pointer takeover.',
     inputSchema: {
       type: 'object',
       properties: {
         actions: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object' } },
         command: { type: 'string', description: 'Natural local command in English or Chinese (e.g. "scroll down").' },
         goal: { type: 'string', description: 'Short label shown in the desktop approval bar.' },
-        live: { type: 'boolean', description: 'Set true to dispatch to the running Open Skydive desktop bridge.' },
+        live: { type: 'boolean', description: 'Set true to dispatch to the running Natta desktop bridge.' },
         ocr_lang: { type: 'string' },
         image_path: { type: 'string' },
         image_url: { type: 'string' },
@@ -447,7 +447,7 @@ export const TOOLS = [
   },
   {
     name: 'skydive_stop',
-    description: 'Stop any active Open Skydive desktop task, cancel pending approvals, and optionally clear overlays.',
+    description: 'Stop any active Natta desktop task, cancel pending approvals, and optionally clear overlays.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -669,7 +669,7 @@ export function createMcpServer({
     const requirePrivateIpc = privateOnly || boundTransport === PRIVATE_TRANSPORT
     const offlineMessage = requirePrivateIpc
       ? 'Private desktop IPC bridge is offline or turned off. Refusing to fall back to HTTP or standalone full-screen capture.'
-      : 'Desktop bridge is offline or turned off. Re-enable local MCP auto-discovery in Open Skydive Settings (refusing to fall back to standalone full-screen capture).'
+      : 'Desktop bridge is offline or turned off. Re-enable local MCP auto-discovery in Natta Settings (refusing to fall back to standalone full-screen capture).'
 
     const dir = bridgeDir !== undefined ? bridgeDir : defaultBridgeDir({ env })
     if (!dir) {
@@ -1086,7 +1086,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: list,
                   descriptions: list.map(describe),
-                  note: 'Enable local MCP auto-discovery in Open Skydive Settings (or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN) to draw live annotations on screen.',
+                  note: 'Enable local MCP auto-discovery in Natta Settings (or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN) to draw live annotations on screen.',
                 },
                 null,
                 2,
@@ -1123,7 +1123,7 @@ export function createMcpServer({
         if (!resolved.client) {
           throw Error(
             resolved.error ||
-              'Desktop bridge not configured. Enable local MCP auto-discovery in Open Skydive Settings, or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.',
+              'Desktop bridge not configured. Enable local MCP auto-discovery in Natta Settings, or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Natta and the MCP server.',
           )
         }
         // Validate syntax locally first, then hand the command to the desktop Session so
@@ -1182,7 +1182,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: resolvedActions,
                   descriptions: resolvedActions.map(describe),
-                  note: 'Pass live: true with an active Open Skydive desktop bridge to execute with approval and pointer takeover.',
+                  note: 'Pass live: true with an active Natta desktop bridge to execute with approval and pointer takeover.',
                 },
                 null,
                 2,
@@ -1195,7 +1195,7 @@ export function createMcpServer({
       if (!resolved.client) {
         throw Error(
           resolved.error ||
-            'Desktop bridge not configured. Enable local MCP auto-discovery in Open Skydive Settings, or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.',
+            'Desktop bridge not configured. Enable local MCP auto-discovery in Natta Settings, or set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Natta and the MCP server.',
         )
       }
       const res = await resolved.client.act(resolvedActions, args.goal || 'MCP action', signal)
@@ -1329,7 +1329,7 @@ export function createMcpServer({
           result: {
             protocolVersion: PROTOCOL,
             capabilities: { tools: {} },
-            serverInfo: { name: 'open-skydive', version: manifest.version },
+            serverInfo: { name: 'natta', version: manifest.version },
           },
         }
       }
@@ -1717,11 +1717,11 @@ export async function getMcpStatus({
 
   const scopeNotice = bridge.online
     ? desktop?.sharing
-      ? 'Connected to Open Skydive desktop session; capture and actions stay within the active desktop shared area and session permissions.'
-      : 'Connected to Open Skydive desktop bridge, but desktop sharing is currently off; standalone full-screen capture is blocked.'
+      ? 'Connected to Natta desktop session; capture and actions stay within the active desktop shared area and session permissions.'
+      : 'Connected to Natta desktop bridge, but desktop sharing is currently off; standalone full-screen capture is blocked.'
     : bridgeBlocked
       ? 'Desktop bridge is required or private IPC mode is enabled, and no trusted bridge is online; standalone full-screen capture is blocked.'
-      : 'Standalone CLI mode (no desktop bridge): skydive_observe captures the full primary display directly and does not share the Open Skydive desktop region, overlays, or approval gates. Enable the desktop bridge (or set SKYDIVE_MCP_PRIVATE=1) to restrict access to the desktop shared area.'
+      : 'Standalone CLI mode (no desktop bridge): skydive_observe captures the full primary display directly and does not share the Natta desktop region, overlays, or approval gates. Enable the desktop bridge (or set SKYDIVE_MCP_PRIVATE=1) to restrict access to the desktop shared area.'
 
   const privacyScope = bridge.online
     ? desktopPrivacy?.scope ?? legacyBridgeScope(platform, env)
@@ -1766,11 +1766,11 @@ export function formatClientConfig(client, { scriptPath } = {}) {
   const resolved = scriptPath || realpathSync(fileURLToPath(import.meta.url))
   const quoted = shellQuote(resolved)
   const envNote = [
-    '# Bridge discovery: OFF by default in Open Skydive Desktop (v0.6.2 and later).',
+    '# Bridge discovery: OFF by default in Natta Desktop (v0.6.2 and later).',
     '# Enable Settings -> Speech and action options -> Allow local MCP auto-discovery,',
     '# or pass explicit SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN environment variables (env takes priority; required for published v0.6.0-v0.6.1 installers).',
     '# Private local IPC (Unix domain socket on macOS/Linux, named pipe on Windows): set SKYDIVE_MCP_PRIVATE=1 to require private IPC and refuse HTTP or standalone full-screen fallback.',
-    '# Scope note: running desktop/mcp.mjs standalone (without a desktop bridge) captures the full primary display rather than the Open Skydive desktop shared region.',
+    '# Scope note: running desktop/mcp.mjs standalone (without a desktop bridge) captures the full primary display rather than the Natta desktop shared region.',
     '# Packaging note: desktop/mcp.mjs runs from a source checkout (Node.js 22.12+);',
     '# packaged desktop installers built from this revision offer --skydive-mcp for bridge-only operation.',
   ].join('\n')
@@ -1778,7 +1778,7 @@ export function formatClientConfig(client, { scriptPath } = {}) {
   if (key === 'claude') {
     return [
       '# Claude Code',
-      `claude mcp add open-skydive -- node ${quoted}`,
+      `claude mcp add natta -- node ${quoted}`,
       '',
       envNote,
     ].join('\n')
@@ -1786,7 +1786,7 @@ export function formatClientConfig(client, { scriptPath } = {}) {
   if (key === 'codex') {
     return [
       '# Codex (~/.codex/config.toml)',
-      '[mcp_servers.open-skydive]',
+      '[mcp_servers.natta]',
       'command = "node"',
       `args = [${JSON.stringify(resolved)}]`,
       '',
@@ -1797,7 +1797,7 @@ export function formatClientConfig(client, { scriptPath } = {}) {
     const json = JSON.stringify(
       {
         mcpServers: {
-          'open-skydive': {
+          'natta': {
             command: 'node',
             args: [resolved],
           },
@@ -1813,7 +1813,7 @@ export function formatClientConfig(client, { scriptPath } = {}) {
       $schema: 'https://opencode.ai/config.json',
       mcp: {
         servers: {
-          'open-skydive': {
+          'natta': {
             type: 'local',
             command: ['node', resolved],
           },
@@ -1825,7 +1825,7 @@ export function formatClientConfig(client, { scriptPath } = {}) {
   )
   return [
     '# OpenCode (CLI)',
-    `opencode mcp add open-skydive -- node ${quoted}`,
+    `opencode mcp add natta -- node ${quoted}`,
     '# OpenCode 2 saves to the current project (add --global before -- for all projects).',
     '# OpenCode 1.19.6 writes to user config; use opencode.json below for project-only setup.',
     '',

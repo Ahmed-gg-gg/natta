@@ -13,18 +13,18 @@ import { buildReleaseManifest, releaseAssetNames } from '../tools/release-manife
 
 function fixture(t, overrides = {}) {
   const root = mkdtempSync(join(tmpdir(), 'skydive-offer-'))
-  const targetPath = join(root, 'Open Skydive.app')
+  const targetPath = join(root, 'Natta.app')
   const body = Buffer.from('desktop update fixture')
   const key = overrides.installTarget?.assetKey || 'darwin-arm64-dmg'
   const name = {
-    'darwin-arm64-dmg': 'Open-Skydive-0.7.0-mac-arm64.dmg',
-    'win32-x64-installer': 'Open-Skydive-0.7.0-windows-x64.exe',
-    'linux-x64-tar': 'open-skydive-linux-x64.tar.gz',
-    'linux-x64-deb': 'open-skydive_0.7.0_amd64.deb',
+    'darwin-arm64-dmg': 'Natta-0.7.0-mac-arm64.dmg',
+    'win32-x64-installer': 'Natta-0.7.0-windows-x64.exe',
+    'linux-x64-tar': 'natta-linux-x64.tar.gz',
+    'linux-x64-deb': 'natta_0.7.0_amd64.deb',
   }[key]
   const asset = {
     name,
-    url: 'https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/' + name,
+    url: 'https://github.com/Ahmed-gg-gg/natta/releases/download/v0.7.0/' + name,
     sha256: createHash('sha256').update(body).digest('hex'),
   }
   const manifest = { version: '0.7.0', assets: { [key]: asset } }
@@ -40,8 +40,8 @@ function fixture(t, overrides = {}) {
     execFileSyncImpl(cmd, args) {
       calls.push(cmd)
       if (cmd === 'hdiutil' && args[0] === 'attach')
-        mkdirSync(join(args[args.indexOf('-mountpoint') + 1], 'Open Skydive.app'))
-      if (cmd === 'codesign') assert.match(args.join(' '), /org\.valenteam\.open-skydive.*763Q4QSXXM/)
+        mkdirSync(join(args[args.indexOf('-mountpoint') + 1], 'Natta.app'))
+      if (cmd === 'codesign') assert.match(args.join(' '), /app\.natta\.desktop.*763Q4QSXXM/)
       if (cmd === 'plutil') return '0.7.0\n'
     },
     spawnImpl() {
@@ -67,9 +67,9 @@ test('offline picker binds the selected package to the release manifest without 
   for (const [key, name] of Object.entries(names)) writeFileSync(join(dir, name), key)
   const manifest = await buildReleaseManifest({ dir, version })
   for (const [platform, arch, extension, execPath] of [
-    ['darwin', 'arm64', 'dmg', '/Applications/Open Skydive.app/Contents/MacOS/Electron'],
-    ['win32', 'x64', 'exe', 'C:\\Apps\\Open Skydive.exe'],
-    ['linux', 'x64', 'gz', '/home/user/open-skydive/open-skydive'],
+    ['darwin', 'arm64', 'dmg', '/Applications/Natta.app/Contents/MacOS/Electron'],
+    ['win32', 'x64', 'exe', 'C:\\Apps\\Natta.exe'],
+    ['linux', 'x64', 'gz', '/home/user/natta/natta'],
   ]) {
     const installTarget = detectInstallTarget({ platform, arch, execPath, isPackaged: true, access() {} })
     const { updater, options, calls } = fixture(t, { platform, arch, installTarget })
@@ -238,7 +238,7 @@ test('read-only and missing-asset offers only open a trusted release page', asyn
     const state = await updater.check({ notifyOnly: true })
     assert.equal(state.canDownload, false)
     assert.deepEqual(await updater.apply(), {
-      action: 'openExternal', url: 'https://github.com/Valen-Team/open-skydive/releases/tag/v0.7.0',
+      action: 'openExternal', url: 'https://github.com/Ahmed-gg-gg/natta/releases/tag/v0.7.0',
     })
     assert.deepEqual(calls, ['manifest'])
   }
@@ -289,7 +289,7 @@ test('prompt waits for an idle foreground window, deduplicates Later and ignores
   assert.equal(dialogs.length, 4)
 })
 
-const debPath = '/opt/open-skydive/open-skydive'
+const debPath = '/opt/natta/natta'
 function debTarget(overrides = {}) {
   return detectInstallTarget({
     platform: 'linux', arch: 'x64', isPackaged: true, execPath: debPath,
@@ -369,7 +369,7 @@ test('DEB approval uses the opened file, permits cancellation and restarts once 
   assert.equal(updater.status().phase, 'ready')
   assert.equal(existsSync(join(options.directory, 'pending-upgrade.json')), false)
   assert.deepEqual(attempts[0], ['/usr/bin/pkexec', [
-    '--disable-internal-agent', '/usr/lib/open-skydive/install-update', '0.7.0', asset.sha256,
+    '--disable-internal-agent', '/usr/lib/natta/install-update', '0.7.0', asset.sha256,
   ], 'desktop update fixture'])
   assert.equal((await updater.apply()).action, 'deferred')
   assert.equal(updater.status().requiresAuthorization, false)

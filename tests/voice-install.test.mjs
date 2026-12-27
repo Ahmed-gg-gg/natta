@@ -142,8 +142,8 @@ test('desktop CLI cancellation leaves a digest-bound partial for the next proces
       assert.ok(err.stdout.includes('request ' + request))
       return true
     })
-    const files = readdirSync(join(home, '.cache', 'open-skydive'))
-    assert.deepEqual(files, [`.open-skydive-${getSpeechPack('zh-en').sha256}.part`])
+    const files = readdirSync(join(home, '.cache', 'natta'))
+    assert.deepEqual(files, [`.natta-${getSpeechPack('zh-en').sha256}.part`])
   }
 })
 

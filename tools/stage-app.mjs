@@ -153,6 +153,7 @@ const sources = {
   src: [
     'actions.mjs',
     'activity.mjs',
+    'arabic.mjs',
     'background-browser.mjs',
     'calendar-draft.mjs',
     'canvas-state.mjs',
@@ -208,6 +209,9 @@ const sources = {
     'lab.mjs',
     'language.mjs',
     'pt-br.mjs',
+    'ar-eg.mjs',
+    'ar-copy.mjs',
+    'ar-runtime.mjs',
     'live-audio.mjs',
     'media.mjs',
     'overlay.html',
@@ -228,6 +232,7 @@ const sources = {
     'workflow-rehearsal-plan.mjs',
     'workflow-rehearsal-copy.mjs',
     'workflow-rehearsal.css',
+    'arabic.css',
     'style.css',
     'studio.css',
     'studio.mjs',
@@ -236,6 +241,7 @@ const sources = {
     'poster-file.mjs',
     'ptt.mjs',
   ],
+  'ui/fonts': ['plex-arabic-400.woff2', 'plex-arabic-500.woff2', 'plex-arabic-600.woff2', 'plex-arabic-700.woff2', 'OFL.txt'],
   'ui/companion-art': [
     'manifest.json',
     'default-skin.mjs',
@@ -254,6 +260,7 @@ const sources = {
   'tools/document-runtime': ['manifest.json', 'requirements.txt', 'install.mjs'],
   'tools/fixtures': ['schedule.html', 'studio.html', 'studio.js', 'quotes.html', 'decision.html', 'decision.js'],
   assets: ['icon.png'],
+  'assets/voice-ar': ['done.wav', 'review.wav', 'send.wav', 'typing.wav', 'error.wav'],
 }
 
 export async function sha256(file) {
@@ -378,6 +385,7 @@ export function stageApp(target, app, options = {}) {
     }
   }
   add(join(root, 'LICENSE'), 'LICENSE')
+  add(join(root, 'NOTICE'), 'NOTICE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
 

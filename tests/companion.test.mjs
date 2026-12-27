@@ -189,7 +189,7 @@ test('ui/companion.mjs and ui/companion.css bundle cleanly for browser-only buil
   assert.match(cssOut.outputFiles[0].text, /prefers-reduced-motion/)
 })
 
-test('resolveCompanionState maps Open Skydive session and voice phases to all 8 companion states', () => {
+test('resolveCompanionState maps Natta session and voice phases to all 8 companion states', () => {
   assert.equal(resolveCompanionState({ phase: 'idle' }), 'idle')
   assert.equal(resolveCompanionState({ phase: 'idle', micOn: true }), 'listening')
   assert.equal(resolveCompanionState({ phase: 'idle', pttState: 'holding' }), 'listening')

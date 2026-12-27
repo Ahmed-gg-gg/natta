@@ -9,7 +9,7 @@ import { createMcpServer } from '../desktop/mcp.mjs'
 import { detectAppRuntime } from '../desktop/updater.mjs'
 
 test('installed Mac runtime recognizes the Electron launcher without enabling source-mode MCP registration', () => {
-  const bundle = '/Applications/Open Skydive.app'
+  const bundle = '/Applications/Natta.app'
   const runtime = {
     platform: 'darwin',
     resourcesPath: bundle + '/Contents/Resources',
@@ -23,7 +23,7 @@ test('installed Mac runtime recognizes the Electron launcher without enabling so
 })
 
 test('a mounted AppImage registers its stable launcher', () => {
-  const env = { APPDIR: '/tmp/mount', APPIMAGE: '/apps/Open Skydive.AppImage' }
+  const env = { APPDIR: '/tmp/mount', APPIMAGE: '/apps/Natta.AppImage' }
   assert.equal(clientCommand('/tmp/mount/usr/bin/skydive', env), env.APPIMAGE)
   assert.equal(clientCommand('/opt/skydive', env), '/opt/skydive')
 })
@@ -32,14 +32,14 @@ for (const client of ['cursor', 'codex']) {
   test(client + ' previews only its entry, rejects concurrent edits and round-trips other servers', (t) => {
     const home = mkdtempSync(join(tmpdir(), 'client-'))
     t.after(() => rmSync(home, { recursive: true, force: true }))
-    const change = () => registration(client, 'C:\\Apps\\Open Skydive.exe', { home, codexHome: join(home, 'custom') })
+    const change = () => registration(client, 'C:\\Apps\\Natta.exe', { home, codexHome: join(home, 'custom') })
     const { path } = change()
     assert.equal(existsSync(path), false)
     mkdirSync(dirname(path))
     const original =
       client === 'cursor'
         ? '{"mcpServers": {"other":{"token":"private"}},"another":9007199254740993}'
-        : '[projects."/path/open-skydive"]\ntrust_level = "trusted"\n[mcp_servers.other]\ncommand = "private"'
+        : '[projects."/path/natta"]\ntrust_level = "trusted"\n[mcp_servers.other]\ncommand = "private"'
     writeFileSync(path, original)
     const add = change()
     assert.equal(add.remove, false)
@@ -55,19 +55,19 @@ for (const client of ['cursor', 'codex']) {
     writeFileSync(
       path,
       client === 'cursor'
-        ? '{"mcpServers":{"open-skydive":{"command":"other"}}}'
-        : '[mcp_servers."open-skydive"]\ncommand = "other"',
+        ? '{"mcpServers":{"natta":{"command":"other"}}}'
+        : '[mcp_servers."natta"]\ncommand = "other"',
     )
     assert.throws(change)
     if (client === 'codex') {
-      writeFileSync(path, '[mcp_servers]\nopen-skydive = { command = "custom" }')
+      writeFileSync(path, '[mcp_servers]\nnatta = { command = "custom" }')
       assert.throws(change)
     }
   })
   test(client + ' creates and removes a fresh registration', (t) => {
     const home = mkdtempSync(join(tmpdir(), 'client-'))
     t.after(() => rmSync(home, { recursive: true, force: true }))
-    const change = () => registration(client, '/Volumes/Apps/Open Skydive', { home, codexHome: home })
+    const change = () => registration(client, '/Volumes/Apps/Natta', { home, codexHome: home })
     change().apply()
     const remove = change()
     assert.ok(remove.remove)

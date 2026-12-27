@@ -1,4 +1,4 @@
-"""Excel (.xlsx) and CSV (.csv) spreadsheet tool for Open Skydive.
+"""Excel (.xlsx) and CSV (.csv) spreadsheet tool for Natta.
 
 Implements the shared document tool contract:
     def run(operation, inputs, output, options) -> dict

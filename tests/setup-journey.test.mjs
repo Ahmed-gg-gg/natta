@@ -420,7 +420,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
 
   const primaryBase = 'https://primary.example/releases'
   const mirrorBase = 'https://mirror.example/releases'
-  const assetName = 'Open-Skydive-0.7.0-mac-arm64.dmg'
+  const assetName = 'Natta-0.7.0-mac-arm64.dmg'
   const manifestFor = (base) =>
     JSON.stringify({
       version: '0.7.0',
@@ -444,7 +444,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
     installTarget: {
       assetKey: 'darwin-arm64-dmg',
       canInstallInPlace: true,
-      targetPath: join(dir, 'Open Skydive.app'),
+      targetPath: join(dir, 'Natta.app'),
       installRoot: dir,
     },
     fetchImpl: async () => { throw Error('network must not be called') },
@@ -490,7 +490,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
     installTarget: {
       assetKey: 'darwin-arm64-dmg',
       canInstallInPlace: true,
-      targetPath: join(dir, 'Open Skydive.app'),
+      targetPath: join(dir, 'Natta.app'),
       installRoot: dir,
     },
     fetchImpl: async (url) => {
@@ -526,7 +526,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
     installTarget: {
       assetKey: 'darwin-arm64-dmg',
       canInstallInPlace: true,
-      targetPath: join(dir, 'Open Skydive.app'),
+      targetPath: join(dir, 'Natta.app'),
       installRoot: dir,
     },
     onStatus(s) {
@@ -552,7 +552,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
       if (cmd === 'plutil') return '0.7.0'
       if (cmd === 'hdiutil' && args[0] === 'attach') {
         const mp = args[args.indexOf('-mountpoint') + 1]
-        mkdirSync(join(mp, 'Open Skydive.app'), { recursive: true })
+        mkdirSync(join(mp, 'Natta.app'), { recursive: true })
       }
     },
     spawnImpl() { return { unref() {} } },
@@ -588,7 +588,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
     installTarget: {
       assetKey: 'darwin-arm64-dmg',
       canInstallInPlace: true,
-      targetPath: join(dir, 'Open Skydive.app'),
+      targetPath: join(dir, 'Natta.app'),
       installRoot: dir,
     },
     fetchImpl: async (url) => {
@@ -598,7 +598,7 @@ test('updater supports cancel, breakpoint resume, source switching, offline impo
     execFileSyncImpl(cmd, args) {
       if (cmd === 'hdiutil' && args[0] === 'attach') {
         const mp = args[args.indexOf('-mountpoint') + 1]
-        mkdirSync(join(mp, 'Open Skydive.app'), { recursive: true })
+        mkdirSync(join(mp, 'Natta.app'), { recursive: true })
       }
       if (cmd === 'codesign') throw Error('invalid signature')
     },
@@ -770,7 +770,7 @@ test('setup-journey UI is skippable, resumable, requests permissions only on dem
     importOfflineComponent: async (id) => { calls.push(['import-offline', id]); return { voice: true } },
     runDiagnostics: async () => {
       calls.push(['run-diagnostics'])
-      return { redacted: true, summary: 'Open Skydive 本地诊断（已脱敏）' }
+      return { redacted: true, summary: 'Natta 本地诊断（已脱敏）' }
     },
     exportDiagnostics: async (bundle) => { calls.push(['export-diagnostics', bundle.redacted]) },
   })

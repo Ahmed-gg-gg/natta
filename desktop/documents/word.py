@@ -1846,7 +1846,7 @@ def generate_report(output_path: Path | None, options: dict[str, Any], template_
         _sub(core, qn(DCTERMS_NS, "modified"), {qn(XSI_NS, "type"): "dcterms:W3CDTF"}, now_iso)
 
         app = _el(qn(EP_NS, "Properties"))
-        _sub(app, qn(EP_NS, "Application"), text="Open Skydive Word Tool")
+        _sub(app, qn(EP_NS, "Application"), text="Natta Word Tool")
 
         parts: dict[str, bytes] = {
             "[Content_Types].xml": _serialize_xml(ct_root, default_ns=CT_NS),
@@ -1948,7 +1948,7 @@ def run(operation: str, inputs: Sequence[Path | str], output: Path | str | None,
 
 
 def _cli(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Open Skydive Word (.docx) document tool")
+    parser = argparse.ArgumentParser(description="Natta Word (.docx) document tool")
     parser.add_argument("--operation", choices=("inspect", "replace", "insert", "report"))
     parser.add_argument("--input", action="append", default=[], dest="inputs")
     parser.add_argument("--output", default=None)

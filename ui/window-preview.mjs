@@ -1,6 +1,7 @@
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 export async function openWindowPreview(call, handoff = false) {
   const zh = document.documentElement.lang.startsWith('zh')
-  const t = (cn, en) => (zh ? cn : en)
+  const t = (cn, en) => (zh ? cn : isArabic(document.documentElement.lang) ? arabicCopy(en) : en)
   const dialog = document.createElement('dialog')
   dialog.id = 'windowPreview'
   dialog.style.cssText = 'width:min(90vw,850px);border:1px solid #b7c6d0;border-radius:18px;padding:20px;color:#183443'

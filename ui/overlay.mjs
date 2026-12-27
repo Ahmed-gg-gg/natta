@@ -259,7 +259,7 @@ export function applyOverlayAction(
 
 if (typeof window !== 'undefined' && window.overlay?.listen) {
   // The caption is announced as a status, so a screen reader needs its language.
-  document.documentElement.lang = { zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' }[lang] ?? 'en'
+  document.documentElement.lang = { ar: 'ar-EG', zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' }[lang] ?? 'en'
   window.overlay.listen((a) =>
     applyOverlayAction(document.getElementById('ink'), document.getElementById('vpointer'), a, {
       numbersLayer: document.getElementById('control-numbers'),

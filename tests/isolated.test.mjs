@@ -385,7 +385,7 @@ test('Windows app-interface backend enforces approval reuse, Save=1, Stop=0, sta
 })
 
 test('real Electron temporary login-free windows verify agenda & quotes, Save=1, Stop=0, lost=unknown, duplicate=2, all 4 disruption classes, and network isolation', { timeout: 120000 }, async () => {
-  const userData = await mkdtemp(join(tmpdir(), 'open-skydive-isolated-'))
+  const userData = await mkdtemp(join(tmpdir(), 'natta-isolated-'))
   const runnerPath = join(process.cwd(), 'tests', 'fixtures', 'isolated', 'electron-isolated-runner.mjs')
   const flags = [
     '--user-data-dir=' + userData,

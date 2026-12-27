@@ -1,4 +1,4 @@
-/* Scoped styles for Open Skydive original companion & standalone state preview. */
+/* Scoped styles for Natta original companion & standalone state preview. */
 
 .sd-companion {
   --sd-size: 56px;
@@ -140,7 +140,7 @@
 }
 
 .sd-companion-label {
-  padding-right: 6px;
+  padding-inline-end: 6px;
   white-space: nowrap;
   font-weight: 600;
   color: var(--sd-text);
@@ -158,7 +158,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  margin-right: 2px;
+  margin-inline-end: 2px;
   padding: 0;
 }
 
@@ -337,7 +337,7 @@
   color: var(--sd-p-text);
   cursor: pointer;
   font: inherit;
-  text-align: left;
+  text-align: start;
 }
 
 .sd-companion-state-btn[aria-pressed='true'] {

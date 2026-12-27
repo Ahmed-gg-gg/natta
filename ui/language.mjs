@@ -1,37 +1,27 @@
+import { dictionaryTranslator } from './ar-copy.mjs'
+import { arEG } from './ar-eg.mjs'
+import { arabicRuntimeText } from './ar-runtime.mjs'
 import { ptBR } from './pt-br.mjs'
 
 const requested =
   (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('lang') : '') ||
   (typeof localStorage !== 'undefined' ? localStorage.getItem('language') : '') ||
-  globalThis.navigator?.language ||
+  // The desktop app is Arabic first. The browser demo follows the browser.
+  (globalThis.window?.sky ? 'ar' : globalThis.navigator?.language) ||
   'en'
 const normalized = String(requested || '').toLowerCase()
-export const lang = ['zh', 'es', 'pt'].find((code) => normalized.startsWith(code)) ?? 'en'
+export const lang = ['ar', 'zh', 'es', 'pt'].find((code) => normalized.startsWith(code)) ?? 'en'
 export const en = lang !== 'zh'
 export const es = lang === 'es'
 export const pick = (english, chinese, spanish = english) =>
-  lang === 'zh' ? chinese : lang === 'es' ? spanish : lang === 'pt' ? portuguese(english) : english
+  lang === 'zh' ? chinese : lang === 'es' ? spanish : lang === 'pt' || lang === 'ar' ? translated(english) : english
 
-// Some copy reaches pick() already formatted, such as "Step 3" or "Display 2".
-const portuguesePatterns = Object.keys(ptBR)
-  .filter((key) => /(?<!\{)\{\w+\}(?!\})/.test(key))
-  .map((key) => {
-    const source = key
-      .replace(/[.*+?^$()|[\]\\]/g, '\\$&')
-      .replace(/\{(\w+)\}/g, (_, name) => (name === 'n' ? '(?<n>\\d+)' : `(?<${name}>.*?)`))
-    return [new RegExp('^' + source + '$', 's'), ptBR[key]]
-  })
-
-function portuguese(english) {
-  if (Object.hasOwn(ptBR, english)) return ptBR[english]
-  for (const [pattern, translation] of portuguesePatterns) {
-    const values = pattern.exec(english)?.groups
-    if (values) return translation.replace(/\{(\w+)\}/g, (_, name) => (name === 'label' ? portuguese(values.label) : values[name]))
-  }
-  return english
-}
+const dictionary = lang === 'ar' ? arEG : ptBR
+const translated = dictionaryTranslator(dictionary)
 
 const translations = {
+  "阿拉伯语高精度 · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)": "Arabic, high accuracy · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)",
+  "缺少阿拉伯语高精度语音包 (Cohere)，请在设置中下载或导入": "The Arabic speech pack (Cohere) is missing. Download or import it in Settings.",
   "无法复核所选控件，请重新运行工作流。": "Could not verify the selected control. Run the workflow again.",
   "Qwen Live 实时地址无效或与业务空间冲突": "The Qwen Live endpoint is invalid or conflicts with the workspace.",
   "百炼业务空间 ID 无效": "Invalid Model Studio workspace ID.",
@@ -292,9 +282,9 @@ const translations = {
   'OpenAI 兼容服务地址': 'OpenAI-compatible endpoint',
   '连接已有本机服务（Ollama / LM Studio）': 'Connect existing local service (Ollama / LM Studio)',
   '仅只读探测本机 127.0.0.1:11434 与 127.0.0.1:1234（禁用代理与重定向），不会代你下载模型或拉起/停止推理服务。选用时会用内置蓝方块图片测试；兼容性测试通过只表示能处理测试请求。':
-    'Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Open Skydive never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.',
+    'Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Natta never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.',
   '未检测到运行中的本机服务，或尚未拉取模型。本应用不会代你下载模型或启动本机服务；可手动填写地址、重新选择连接方式，或返回免密钥试用。':
-    'No running local service or models found. Open Skydive does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.',
+    'No running local service or models found. Natta does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.',
   返回免密钥试用: 'Return to keyless trial',
   重新选择: 'Choose again',
   保留原连接: 'Keep current connection',
@@ -325,8 +315,8 @@ const translations = {
     'Remember local connection in encrypted system storage (unchecked: session only, preserves saved connection)',
   '使用系统加密存储记住此连接（不勾选仅本次生效，保留原已保存连接）':
     'Remember this connection in encrypted system storage (unchecked: session only, preserves saved connection)',
-  '下载或导入组件时会校验 SHA-256。登录状态由本机 Codex 保存，其他应用也可能使用。“仅本次”只适用于 Open Skydive 的连接设置。':
-    'Downloads and imports are verified with SHA-256. Codex saves your sign-in on this device and other apps may use it. “This session only” applies only to the Open Skydive connection.',
+  '下载或导入组件时会校验 SHA-256。登录状态由本机 Codex 保存，其他应用也可能使用。“仅本次”只适用于 Natta 的连接设置。':
+    'Downloads and imports are verified with SHA-256. Codex saves your sign-in on this device and other apps may use it. “This session only” applies only to the Natta connection.',
   '本机 Codex CLI 会读取现有配置并保存 ChatGPT 登录状态，即使不记住连接也会保留登录。执行任务时会向 OpenAI 发送指令、近期操作和所选屏幕的截图。':
     'The local Codex CLI reads its configuration and saves your ChatGPT sign-in even if you leave Remember unchecked. Tasks send instructions, recent actions and screenshots of the selected display to OpenAI.',
   '登录会更新本机 Codex 的共享账号，可能影响终端和其他应用。如果原有 Codex 配置无法使用，则只登录本应用。即使选择“仅本次”或取消切换，登录状态仍会保留。继续登录吗？':
@@ -418,10 +408,10 @@ const translations = {
   'Wayland Portal 授权已撤销或连接已断开，已停止采集与输入':
     'Wayland Portal authorization was revoked or disconnected; capture and input have stopped.',
   'Wayland Portal 授权的屏幕与所选区域或显示器不一致，请重新选择':
-    'Choose the same monitor in Open Skydive and the system sharing dialog. Share the whole monitor there, even for a cropped area.',
+    'Choose the same monitor in Natta and the system sharing dialog. Share the whole monitor there, even for a cropped area.',
   'Wayland Portal 未授予指针控制权限，已降级为仅查看与标注（Guide-only）模式':
     'Pointer access was not granted. Guide only is active.',
-  '请让 Open Skydive 与目标应用使用相同的权限级别。': 'Run Open Skydive and the target app at the same privilege level.',
+  '请让 Natta 与目标应用使用相同的权限级别。': 'Run Natta and the target app at the same privilege level.',
   辅助功能: 'Accessibility',
   屏幕录制: 'Screen Recording',
   '请在系统设置中授权，按提示重启应用。': 'Allow access in System Settings. Restart the app if prompted.',
@@ -1013,7 +1003,7 @@ const translations = {
   '当前平台无法检测该按键的物理松开状态，请换用其他按键组合':
     'Physical key release cannot be detected for this key on this platform. Choose another combination.',
   '与其他快捷操作快捷键冲突，请选择不同按键组合':
-    'Conflicts with another Open Skydive shortcut. Choose a different combination.',
+    'Conflicts with another Natta shortcut. Choose a different combination.',
   '与面板唤出快捷键冲突，请选择其他按键组合':
     'Conflicts with the show/hide panel shortcut. Choose another combination.',
   '快捷键设置未能保存到磁盘，重启后可能恢复默认值':
@@ -1046,8 +1036,8 @@ const translations = {
     'The test sends a built-in blue square and a fixed prompt to OpenAI and uses your Codex quota.',
   '本机 Codex CLI 会读取现有配置和登录状态。仅支持通过 ChatGPT 账号连接 OpenAI。执行任务时会发送指令、近期操作和所选屏幕的截图。':
     'The local Codex CLI reads its configuration and sign-in state. Only ChatGPT sign-in with OpenAI is supported. Tasks send instructions, recent actions and screenshots of the selected display to OpenAI.',
-  '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Open Skydive。':
-    'Open Skydive could not run Codex CLI. If it works in your terminal, relaunch Open Skydive with the same PATH.',
+  '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Natta。':
+    'Natta could not run Codex CLI. If it works in your terminal, relaunch Natta with the same PATH.',
   'Codex 账号尚未登录，请先在设置中点击登录': 'Codex account is not signed in. Click Sign in with Codex in Settings.',
   '当前 Codex 账号或套餐不可用，请检查账号状态': 'This Codex account or plan is unavailable. Check your account status.',
   'Codex 账号已达到用量或频率限制，请稍后重试': 'Codex account usage or rate limit reached. Try again later.',
@@ -1683,6 +1673,8 @@ const translations = {
   "可用本地命令：向下滚动、向上滚动、圈出 500,500、按键或输入文字。": "Local commands still work: \"scroll down\", \"scroll up\", \"circle 500,500\", pressing keys or typing text.",
 }
 const spanishTranslations = {
+  'Arabic, high accuracy · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)': 'Árabe, alta precisión · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)',
+  'The Arabic speech pack (Cohere) is missing. Download or import it in Settings.': 'Falta el paquete de voz en árabe (Cohere). Descárgalo o impórtalo en Ajustes.',
   "Could not verify the selected control. Run the workflow again.": "No se pudo verificar el control seleccionado. Vuelve a ejecutar el flujo de trabajo.",
   "The Qwen Live endpoint is invalid or conflicts with the workspace.": "El servidor de Qwen Live no es válido o entra en conflicto con el espacio de trabajo.",
   "Invalid Model Studio workspace ID.": "El ID del espacio de trabajo de Model Studio no es válido.",
@@ -1943,9 +1935,9 @@ const spanishTranslations = {
   "Wayland cannot read global physical pointer coordinates; pointer borrow-return and movement takeover detection are disabled.": "Wayland no puede leer coordenadas globales del puntero físico; se deshabilitan el retorno del cursor y la toma de control por movimiento.",
   "Emergency stop cannot be guaranteed on this Wayland session; downgraded to view and guide-only mode.": "No se puede garantizar la parada de emergencia en esta sesión Wayland; se cambió a modo solo ver y guiar.",
   "Wayland Portal authorization was revoked or disconnected; capture and input have stopped.": "Se revocó o desconectó la autorización de Wayland Portal; se detuvieron la captura y la entrada.",
-  "Choose the same monitor in Open Skydive and the system sharing dialog. Share the whole monitor there, even for a cropped area.": "Elige el mismo monitor en Open Skydive y en el diálogo del sistema. Comparte el monitor completo allí, aunque hayas seleccionado un área.",
+  "Choose the same monitor in Natta and the system sharing dialog. Share the whole monitor there, even for a cropped area.": "Elige el mismo monitor en Natta y en el diálogo del sistema. Comparte el monitor completo allí, aunque hayas seleccionado un área.",
   "Pointer access was not granted. Guide only is active.": "No se concedió acceso al puntero. El modo Solo guía está activo.",
-  "Run Open Skydive and the target app at the same privilege level.": "Ejecuta Open Skydive y la app objetivo con el mismo nivel de permisos.",
+  "Run Natta and the target app at the same privilege level.": "Ejecuta Natta y la app objetivo con el mismo nivel de permisos.",
   "Accessibility": "Accesibilidad",
   "Screen Recording": "Grabación de pantalla",
   "Allow access in System Settings. Restart the app if prompted.": "Permite el acceso en Configuración del sistema. Reinicia la app si se solicita.",
@@ -2425,7 +2417,7 @@ const spanishTranslations = {
   "Optional (leave blank for Codex default vision model)": "Opcional (deja en blanco para usar el modelo visual predeterminado de Codex)",
   "The test sends a built-in blue square and a fixed prompt to OpenAI and uses your Codex quota.": "La prueba envía un cuadrado azul integrado y un texto fijo a OpenAI y usa tu cuota de Codex.",
   "The local Codex CLI reads its configuration and sign-in state. Only ChatGPT sign-in with OpenAI is supported. Tasks send instructions, recent actions and screenshots of the selected display to OpenAI.": "El Codex CLI local lee su configuración y sesión. Solo admite inicio de sesión con ChatGPT en OpenAI. Las tareas envían instrucciones, acciones recientes y capturas de la pantalla seleccionada a OpenAI.",
-  "Open Skydive could not run Codex CLI. If it works in your terminal, relaunch Open Skydive with the same PATH.": "Open Skydive no pudo ejecutar Codex CLI. Si funciona en la terminal, vuelve a abrir Open Skydive con el mismo valor de PATH.",
+  "Natta could not run Codex CLI. If it works in your terminal, relaunch Natta with the same PATH.": "Natta no pudo ejecutar Codex CLI. Si funciona en la terminal, vuelve a abrir Natta con el mismo valor de PATH.",
   "Codex account is not signed in. Click Sign in with Codex in Settings.": "No hay sesión iniciada en Codex. Haz clic en Iniciar sesión con Codex en Configuración.",
   "This Codex account or plan is unavailable. Check your account status.": "Esta cuenta o plan de Codex no está disponible. Revisa tu cuenta.",
   "Codex account usage or rate limit reached. Try again later.": "Se alcanzó el límite de uso o frecuencia de tu cuenta Codex. Intenta más tarde.",
@@ -2645,8 +2637,8 @@ const spanishTranslations = {
   "Read-only Ollama / LM Studio discovery": "Detección de solo lectura de Ollama / LM Studio",
   "OpenAI-compatible endpoint": "Endpoint compatible con OpenAI",
   "Connect existing local service (Ollama / LM Studio)": "Conectar servicio local existente (Ollama / LM Studio)",
-  "Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Open Skydive never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.": "Sondeo de solo lectura en 127.0.0.1:11434 y 127.0.0.1:1234 (sin proxies ni redirecciones). Open Skydive nunca descarga modelos ni inicia o detiene servicios locales. Al elegir un modelo se ejecuta una prueba integrada del cuadrado azul; aprobarla solo indica que el modelo respondió a la prueba.",
-  "No running local service or models found. Open Skydive does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.": "No se encontró ningún servicio local ni modelos en ejecución. Open Skydive no descarga modelos ni inicia servicios por ti. Ingresa un endpoint manualmente, elige otro método o vuelve a la prueba sin clave.",
+  "Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Natta never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.": "Sondeo de solo lectura en 127.0.0.1:11434 y 127.0.0.1:1234 (sin proxies ni redirecciones). Natta nunca descarga modelos ni inicia o detiene servicios locales. Al elegir un modelo se ejecuta una prueba integrada del cuadrado azul; aprobarla solo indica que el modelo respondió a la prueba.",
+  "No running local service or models found. Natta does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.": "No se encontró ningún servicio local ni modelos en ejecución. Natta no descarga modelos ni inicia servicios por ti. Ingresa un endpoint manualmente, elige otro método o vuelve a la prueba sin clave.",
   "Return to keyless trial": "Volver a la prueba sin clave",
   "Choose again": "Elegir de nuevo",
   "Keep current connection": "Mantener conexión actual",
@@ -2667,7 +2659,7 @@ const spanishTranslations = {
   "Remember key in encrypted system storage (unchecked: session only, preserves saved connection)": "Recordar clave en almacenamiento cifrado del sistema (sin marcar: solo esta sesión, conserva la conexión guardada)",
   "Remember local connection in encrypted system storage (unchecked: session only, preserves saved connection)": "Recordar conexión local en almacenamiento cifrado del sistema (sin marcar: solo esta sesión, conserva la conexión guardada)",
   "Remember this connection in encrypted system storage (unchecked: session only, preserves saved connection)": "Recordar esta conexión en almacenamiento cifrado del sistema (sin marcar: solo esta sesión, conserva la conexión guardada)",
-  "Downloads and imports are verified with SHA-256. Codex saves your sign-in on this device and other apps may use it. “This session only” applies only to the Open Skydive connection.": "Las descargas e importaciones se verifican con SHA-256. Codex guarda tu sesión en este dispositivo y otras apps pueden usarla. “Solo esta sesión” aplica solo a la conexión de Open Skydive.",
+  "Downloads and imports are verified with SHA-256. Codex saves your sign-in on this device and other apps may use it. “This session only” applies only to the Natta connection.": "Las descargas e importaciones se verifican con SHA-256. Codex guarda tu sesión en este dispositivo y otras apps pueden usarla. “Solo esta sesión” aplica solo a la conexión de Natta.",
   "The local Codex CLI reads its configuration and saves your ChatGPT sign-in even if you leave Remember unchecked. Tasks send instructions, recent actions and screenshots of the selected display to OpenAI.": "El CLI local de Codex lee su configuración y guarda tu sesión de ChatGPT aunque dejes Recordar sin marcar. Las tareas envían instrucciones, acciones recientes y capturas de la pantalla elegida a OpenAI.",
   "Signing in updates the shared Codex account on this device and may affect your terminal and other apps. If your Codex config can’t be used here, you sign in to this app only. You stay signed in even if you select “This session only” or cancel the connection switch. Continue signing in?": "Iniciar sesión actualiza la cuenta compartida de Codex en este dispositivo y puede afectar tu terminal y otras apps. Si tu configuración de Codex no se puede usar aquí, solo inicias sesión en esta app. La sesión seguirá abierta aunque elijas “Solo esta sesión” o canceles el cambio. ¿Continuar?",
   "Existing ChatGPT sign-in detected on this machine. Reuse it?": "Se detectó una sesión existente de ChatGPT en este equipo. ¿Reutilizarla?",
@@ -2748,7 +2740,7 @@ const spanishTranslations = {
   "Shift-only shortcuts interfere with typing. Include Alt, Ctrl, or Cmd.": "Los atajos solo con Shift interfieren al escribir. Incluye Alt, Ctrl o Cmd.",
   "System and clipboard shortcuts are reserved and cannot be used.": "Los atajos del sistema y del portapapeles están reservados y no se pueden usar.",
   "Physical key release cannot be detected for this key on this platform. Choose another combination.": "No se puede detectar la liberación física de esta tecla en esta plataforma. Elige otra combinación.",
-  "Conflicts with another Open Skydive shortcut. Choose a different combination.": "Entra en conflicto con otro atajo de Open Skydive. Elige otra combinación.",
+  "Conflicts with another Natta shortcut. Choose a different combination.": "Entra en conflicto con otro atajo de Natta. Elige otra combinación.",
   "Conflicts with the show/hide panel shortcut. Choose another combination.": "Entra en conflicto con el atajo para mostrar u ocultar el panel. Elige otra combinación.",
   "Shortcut settings could not be saved to disk and may reset on restart.": "No se pudieron guardar los atajos en disco y podrían restablecerse al reiniciar.",
   "Offline speech pack is not installed. Download it in Settings (text input still works normally).": "El paquete de voz sin conexión no está instalado. Descárgalo en Configuración (el texto sigue funcionando con normalidad).",
@@ -3201,7 +3193,7 @@ const probeMessages = {
   network: '无法连接，请检查网络和服务地址。',
   busy: '请等待上一次测试完成。',
   cancelled: '已取消操作。',
-  codexMissing: '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Open Skydive。',
+  codexMissing: '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Natta。',
   codexUnauthenticated: '本机 Codex 尚未登录。请点击“登录 Codex 账号”完成官方登录流程。',
   codexAccountUnavailable: '当前 Codex 账号或套餐暂不可用，请核对账号状态或改用其他模型连接。',
   codexQuota: 'Codex 账号已达到当前用量或频率限制，请稍后再试。',
@@ -3457,9 +3449,10 @@ export function t(text) {
     return translateSpanish(text, english)
   }
   const english = translateEnglish(text)
-  if (lang !== 'pt') return english
+  if (lang !== 'pt' && lang !== 'ar') return english
   // Unknown text can come from a model, so only copy we translated is matched against patterns.
-  return english === text ? (Object.hasOwn(ptBR, text) ? ptBR[text] : text) : portuguese(english)
+  const result = english === text ? (Object.hasOwn(dictionary, text) ? dictionary[text] : text) : translated(english)
+  return lang === 'ar' && /\p{Script=Han}/u.test(result) ? (arabicRuntimeText(text) ?? result) : result
 }
 
 function translateEnglish(text) {
@@ -3520,12 +3513,13 @@ function translateEnglish(text) {
   }
   return text.replace(
     /^(点击|双击|右击|移动|标注|绘制|拖动|按下|输入|画箭头|等待|滚动|向上向左滚动|向上向右滚动|向下向左滚动|向下向右滚动|向上滚动|向下滚动|向左滚动|向右滚动)(?= |$)/,
-    (v) => (lang === 'pt' ? portuguese(verbs[v]) : verbs[v]),
+    (v) => (lang === 'pt' || lang === 'ar' ? translated(verbs[v]) : verbs[v]),
   )
 }
 
 export function localize() {
-  document.documentElement.lang = { zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' }[lang] ?? 'en'
+  document.documentElement.lang = { ar: 'ar-EG', zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' }[lang] ?? 'en'
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
   if (lang !== 'zh') {
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     while (it.nextNode()) {
@@ -3539,11 +3533,11 @@ export function localize() {
     }
   }
   const language = document.getElementById('language')
-  language.ariaLabel = { zh: '语言', en: 'Language', es: 'Idioma', pt: 'Idioma' }[lang]
+  language.ariaLabel = { ar: 'اللغة', zh: '语言', en: 'Language', es: 'Idioma', pt: 'Idioma' }[lang]
   language.value = lang
   language.onchange = () => {
     const next = language.value
-    if (next === lang || !['en', 'es', 'pt', 'zh'].includes(next)) return
+    if (next === lang || !['ar', 'en', 'es', 'pt', 'zh'].includes(next)) return
     localStorage.setItem('language', next)
     if (window.sky) {
       window.sky.call('reloadLanguage')

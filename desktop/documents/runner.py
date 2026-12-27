@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structured subprocess runner for Open Skydive local document modules.
+"""Structured subprocess runner for Natta local document modules.
 
 Dispatches allowlisted operations to desktop/documents/{sheet,word,slides,pdf}.py
 using the shared contract:
@@ -341,7 +341,7 @@ def execute_request(payload: dict[str, Any], modules_dir: Path) -> dict[str, Any
 
 
 def main(argv: list[str] | None = None) -> int:
-  parser = argparse.ArgumentParser(description='Open Skydive structured document runner')
+  parser = argparse.ArgumentParser(description='Natta structured document runner')
   parser.add_argument('--probe', action='store_true', help='Probe Python runtime and module availability')
   parser.add_argument('--modules-dir', default=str(HERE), help='Directory containing sheet.py/word.py/slides.py/pdf.py')
   parser.add_argument('--manifest', default=None, help='Path to tools/document-runtime/manifest.json')

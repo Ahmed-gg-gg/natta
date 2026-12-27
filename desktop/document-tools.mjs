@@ -79,7 +79,7 @@ export function documentRuntimePaths({ home, env = process.env, platform = proce
       : (typeof env?.HOME === 'string' && env.HOME.trim()) ||
         (typeof env?.USERPROFILE === 'string' && env.USERPROFILE.trim()) ||
         homedir()
-  const rootDir = resolve(explicit || join(baseHome, '.cache', 'open-skydive', 'document-runtime'))
+  const rootDir = resolve(explicit || join(baseHome, '.cache', 'natta', 'document-runtime'))
   const venvDir = join(rootDir, 'venv')
   const pythonPath = platform === 'win32' ? join(venvDir, 'Scripts', 'python.exe') : join(venvDir, 'bin', 'python')
   return {

@@ -101,7 +101,7 @@ test('Qwen3 pack metadata, aliases, hotwords sanitization, and file validation',
 
 test('resolveSpeechSelection keeps supported Qwen3 languages and routes Bengali to Whisper', async (t) => {
   const root = tempDir(t)
-  const qwenDir = makeQwen3Dir(join(root, '.cache', 'open-skydive', QWEN3_ASR_MODEL_NAME))
+  const qwenDir = makeQwen3Dir(join(root, '.cache', 'natta', QWEN3_ASR_MODEL_NAME))
   const packs = listSpeechPacks({ env: { HOME: root }, resourcesPath: '', appRoot: root })
   const byId = Object.fromEntries(packs.map((p) => [p.id, p]))
   assert.equal(byId.qwen3.installed, true)
@@ -380,7 +380,7 @@ test('applySpeechHotwords fixes CJK homophones, polyphones, mixed CJK+ASCII, and
   assert.deepEqual(cjkPinyin('吕'), ['lv'])
   assert.deepEqual(cjkPinyin('鲁'), ['lu'])
 
-  const hw = '京me, 飞书, 张智雄, 韩枫, 丁晟元, PR, Turbo, Open Skydive'
+  const hw = '京me, 飞书, 张智雄, 韩枫, 丁晟元, PR, Turbo, Natta'
   // Exact CJK homophones (2-char & 3-char) and polyphones.
   assert.equal(applySpeechHotwords('给张志雄发个你好', hw), '给张智雄发个你好')
   assert.equal(applySpeechHotwords('给韩峰和韩风发个非书消息', hw), '给韩枫和韩枫发个飞书消息')
@@ -392,7 +392,7 @@ test('applySpeechHotwords fixes CJK homophones, polyphones, mixed CJK+ASCII, and
   assert.equal(applySpeechHotwords('打开京末和京ME看看', hw), '打开京me和京me看看')
   assert.equal(applySpeechHotwords('精密仪器不能误改', hw), '精密仪器不能误改')
   // ASCII casing with word boundaries (does not touch "print").
-  assert.equal(applySpeechHotwords('在open skydive开turbo提个pr，不要print', hw), '在Open Skydive开Turbo提个PR，不要print')
+  assert.equal(applySpeechHotwords('在natta开turbo提个pr，不要print', hw), '在Natta开Turbo提个PR，不要print')
   // 1-char CJK hotword never runs phonetic replacement; 2-char words do not use fuzzy matching.
   assert.equal(applySpeechHotwords('这里很冷', '张, 韩枫'), '这里很冷')
 })

@@ -498,6 +498,7 @@ test('each selected adapter receives only its own credential', () => {
     DEEPSEEK_API_KEY: 'deep-secret',
     ANTHROPIC_API_KEY: 'anthropic-secret',
     OPENROUTER_API_KEY: 'chat-secret',
+    VALEN_API_URL: 'https://valen.invalid',
     VALEN_API_KEY: 'valen-secret',
     TYPESAFE_API_KEY: 'verifier-secret',
     GEMINI_API_KEY: 'gemini-secret',

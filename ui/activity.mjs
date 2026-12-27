@@ -10,6 +10,11 @@ export const byLocale = (locale, enText, zhText, esText = enText) => {
 
 export function formatDuration(ms) {
   const safe = Math.max(0, Math.round(Number(ms) || 0))
+  // Arabic units keep the number and its unit in reading order.
+  if (lang === 'ar') {
+    if (safe < 60_000) return (safe / 1000).toFixed(safe < 1000 ? 2 : 1) + ' ث'
+    return `${Math.floor(safe / 60_000)} د ${Math.floor((safe % 60_000) / 1000)} ث`
+  }
   if (safe < 1000) return safe + ' ms'
   if (safe < 60_000) return (safe / 1000).toFixed(2) + ' s'
   const mins = Math.floor(safe / 60_000)
@@ -98,7 +103,7 @@ export function renderWorkflowContent(container, report, options = {}) {
   const requests = Array.isArray(report.requests) ? report.requests : []
   const reported = Number(report.reported) || 0
   const tokens = report.tokens ?? null
-  const numLocale = ({ zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' })[locale] ?? 'en'
+  const numLocale = ({ ar: 'ar-EG-u-nu-latn', zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' })[locale] ?? 'en'
   const number = (val) => Number(val || 0).toLocaleString(numLocale)
 
   function row(labelText, valueText, ms) {
@@ -200,7 +205,7 @@ export function showReport(report, options = {}) {
   if (!report) return
 
   const { actions = 0, elapsedMs = 0, reported = 0, requests = [], tokens = null } = report
-  const numLocale = ({ zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' })[locale] ?? 'en'
+  const numLocale = ({ ar: 'ar-EG-u-nu-latn', zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' })[locale] ?? 'en'
   const number = (val) => Number(val || 0).toLocaleString(numLocale)
   const parts = [
     actions + byLocale(locale, actions === 1 ? ' action' : ' actions', ' 步', actions === 1 ? ' acción' : ' acciones'),

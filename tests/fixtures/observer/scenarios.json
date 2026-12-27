@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Synthetic replay scenarios for Open Skydive #334 optional screen-change observer",
+  "description": "Synthetic replay scenarios for Natta #334 optional screen-change observer",
   "scenarios": [
     {
       "id": "menu_open_close",

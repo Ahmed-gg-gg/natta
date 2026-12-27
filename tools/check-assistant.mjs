@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Cross-feature end-to-end verification CLI for Open Skydive (Tasks 01-31).
+ * Cross-feature end-to-end verification CLI for Natta (Tasks 01-31).
  *
  * Runs:
  *   1. Cross-feature 9-scenario & 27-capability integration suite (tests/assistant-integration.test.mjs)
@@ -65,15 +65,15 @@ const checks = [
   ]),
 ]
 
-const demoHtmlPath = join(ROOT, 'out', 'open-skydive.html')
+const demoHtmlPath = join(ROOT, 'out', 'natta.html')
 checks.push({
   name: 'offline-demo-html',
   kind: 'static-artifact',
   ok: existsSync(demoHtmlPath) && statSync(demoHtmlPath).size > 100_000,
   durationMs: 0,
   summary: existsSync(demoHtmlPath)
-    ? `out/open-skydive.html (${statSync(demoHtmlPath).size} bytes)`
-    : 'out/open-skydive.html missing (run npm run build:demo)',
+    ? `out/natta.html (${statSync(demoHtmlPath).size} bytes)`
+    : 'out/natta.html missing (run npm run build:demo)',
 })
 
 const allOk = checks.every((c) => c.ok)

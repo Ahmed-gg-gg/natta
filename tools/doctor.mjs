@@ -6,7 +6,7 @@ import { runDoctor } from '../desktop/doctor.mjs'
 
 const usage = `Usage: node tools/doctor.mjs [--json]
 
-Checks this machine for what Open Skydive needs: permissions, Tesseract, the voice pack and model keys.
+Checks this machine for what Natta needs: permissions, Tesseract, the voice pack and model keys.
 
   (no option)  Print one line per check, with a fix when something is missing.
   --json       Print only the platform, the overall result and each check's id and status.
@@ -28,7 +28,7 @@ if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ platform: report.platform, ok: report.ok, checks }, null, 2))
 } else {
   const badges = { ok: '[OK]     ', warn: '[WARN]   ', missing: '[MISSING]' }
-  console.log(`Open Skydive Doctor (${report.platform})\n`)
+  console.log(`Natta Doctor (${report.platform})\n`)
   for (const item of report.checks) {
     console.log(`${badges[item.status]} ${item.label}: ${item.detail}`)
     if (item.fix) console.log(`          -> ${item.fix}`)

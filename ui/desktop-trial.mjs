@@ -37,12 +37,12 @@ export function permissionRecoverySteps(platform, detail = '', isEn = en) {
   if (platform === 'darwin') {
     return isEn
       ? `Grant Accessibility (and Screen Recording for visual verification) in System Settings → Privacy & Security, then restart or recheck${extra}. You can keep using Dry-run mode or switch to the offline practice canvas right away.`
-      : `请打开「系统设置 → 隐私与安全性 → 辅助功能」（如需画面核验，同时开启「屏幕录制」），勾选 Open Skydive 后重启或点击重新检测${extra}。现在也可继续使用「预演模式」或回到「离线练习画布」。`
+      : `请打开「系统设置 → 隐私与安全性 → 辅助功能」（如需画面核验，同时开启「屏幕录制」），勾选 Natta 后重启或点击重新检测${extra}。现在也可继续使用「预演模式」或回到「离线练习画布」。`
   }
   if (platform === 'win32') {
     return isEn
-      ? `Make sure Open Skydive runs at the same privilege level as the target window and the screen is unlocked${extra}. You can continue in Dry-run mode or switch to the offline practice canvas.`
-      : `请确认 Open Skydive 与目标窗口使用相同权限级别并保持屏幕已解锁${extra}。你也可以继续使用「预演模式」或回到「离线练习画布」。`
+      ? `Make sure Natta runs at the same privilege level as the target window and the screen is unlocked${extra}. You can continue in Dry-run mode or switch to the offline practice canvas.`
+      : `请确认 Natta 与目标窗口使用相同权限级别并保持屏幕已解锁${extra}。你也可以继续使用「预演模式」或回到「离线练习画布」。`
   }
   return isEn
     ? `Real desktop control on Linux requires an X11 session (or a Wayland session with desktop input and emergency stop enabled)${extra}. You can continue in Dry-run mode or open the offline practice canvas.`
@@ -102,9 +102,7 @@ export function createDesktopTrial({
     const text = $('trialUnsupportedText')
     const list = $('trialSupportedExamples')
     if (!box || !text || !list) return
-    text.textContent = en
-      ? `“${rawCommand}” is outside offline local commands. Keyless mode runs fixed local commands with zero network requests. Try one below, or connect a vision model for natural language:`
-      : `「${rawCommand}」超出离线本地指令范围。免 Key 模式仅在本地运行以下固定指令（零联网）；如需自然语言操作任意界面，可点击下方「连接视觉模型」：`
+    text.textContent = pick(`“${rawCommand}” is outside offline local commands. Keyless mode runs fixed local commands with zero network requests. Try one below, or connect a vision model for natural language:`, `「${rawCommand}」超出离线本地指令范围。免 Key 模式仅在本地运行以下固定指令（零联网）；如需自然语言操作任意界面，可点击下方「连接视觉模型」：`)
     list.replaceChildren(
       ...SUPPORTED_LOCAL_COMMANDS.map((item) => {
         const btn = document.createElement('button')
@@ -204,22 +202,22 @@ export function createDesktopTrial({
     if (badge) {
       if (stage === 'permission-denied') {
         badge.dataset.mode = 'warn'
-        badge.textContent = en ? 'Permission needed' : '需要权限'
+        badge.textContent = pick('Permission needed', '需要权限')
       } else if (stage === 'target-lost') {
         badge.dataset.mode = 'warn'
-        badge.textContent = en ? 'Reselect window' : '需重选区域'
+        badge.textContent = pick('Reselect window', '需重选区域')
       } else if (stage === 'real-succeeded' || (effectiveDesktop && !cfg.dryRun && realExecuted)) {
         badge.dataset.mode = 'real-done'
-        badge.textContent = en ? 'Real scroll sent' : '已发送真实滚动'
+        badge.textContent = pick('Real scroll sent', '已发送真实滚动')
       } else if (effectiveDesktop && !cfg.dryRun) {
         badge.dataset.mode = 'real'
-        badge.textContent = en ? 'Real desktop · Local' : '真实执行 · 本地'
+        badge.textContent = pick('Real desktop · Local', '真实执行 · 本地')
       } else if (effectiveDesktop && cfg.dryRun) {
         badge.dataset.mode = 'dry-run'
-        badge.textContent = en ? 'Dry-run · Zero OS input' : '预演中 · 零系统输入'
+        badge.textContent = pick('Dry-run · Zero OS input', '预演中 · 零系统输入')
       } else {
         badge.dataset.mode = 'setup'
-        badge.textContent = en ? 'Ready to preview' : '预演准备'
+        badge.textContent = pick('Ready to preview', '预演准备')
       }
     }
 
@@ -244,7 +242,7 @@ export function createDesktopTrial({
       btn.disabled = busy || missingDisplay
     }
     if (missingDisplay && active) {
-      setStatus(en ? 'Select a display to continue.' : '请重新选择要共享的屏幕。', 'error')
+      setStatus(pick('Select a display to continue.', '请重新选择要共享的屏幕。'), 'error')
     }
     if (unsupportedInput && $('trialUnsupportedHelp') && !$('trialUnsupportedHelp').hidden) {
       showUnsupported(unsupportedInput)
@@ -257,7 +255,7 @@ export function createDesktopTrial({
   async function startDryRun(initialCommand = trialExampleCommand('scroll-down')) {
     if (busy) return false
     if (selectedDisplayId === '') {
-      setStatus(en ? 'Select a display first.' : '请先选择共享屏幕。', 'error')
+      setStatus(pick('Select a display first.', '请先选择共享屏幕。'), 'error')
       return false
     }
     const seq = ++runSeq
@@ -265,7 +263,7 @@ export function createDesktopTrial({
     realExecuted = false
     hidePermissionHelp()
     hideUnsupported()
-    setStatus(en ? 'Starting dry-run overlay preview (zero OS input)…' : '正在开启透明覆盖层预演（零系统输入）…')
+    setStatus(pick('Starting dry-run overlay preview (zero OS input)…', '正在开启透明覆盖层预演（零系统输入）…'))
     update()
     try {
       if (pendingTeardown) {
@@ -280,9 +278,7 @@ export function createDesktopTrial({
       stage = 'dry-run'
       previewDy = initialCommand ? verticalScroll(planLocal(initialCommand)) ?? DEFAULT_SCROLL : DEFAULT_SCROLL
       setStatus(
-        en
-          ? `Dry-run active (zero OS input): previewing “${initialCommand}” on the transparent overlay.`
-          : `预演已开启（零系统输入）：正在屏幕覆盖层预演「${initialCommand}」。`,
+        pick(`Dry-run active (zero OS input): previewing “${initialCommand}” on the transparent overlay.`, `预演已开启（零系统输入）：正在屏幕覆盖层预演「${initialCommand}」。`),
         'normal',
       )
       update()
@@ -318,12 +314,8 @@ export function createDesktopTrial({
     hideUnsupported()
     setStatus(
       undo
-        ? en
-          ? 'Reversing the last scroll…'
-          : '正在原窗口反向滚动…'
-        : en
-          ? 'Checking the target window before scrolling…'
-          : '正在复核目标窗口并实际执行滚动…',
+        ? pick('Reversing the last scroll…', '正在原窗口反向滚动…')
+        : pick('Checking the target window before scrolling…', '正在复核目标窗口并实际执行滚动…'),
     )
     update()
     try {
@@ -334,34 +326,26 @@ export function createDesktopTrial({
         realExecuted = !undo
         stage = 'real-succeeded'
         const targetLabel = result.targetName
-          ? en
-            ? ` in ${result.targetName}`
-            : `（目标窗口：${result.targetName}）`
+          ? pick(` in ${result.targetName}`, `（目标窗口：${result.targetName}）`)
           : ''
         if (undo) {
           setStatus(
-            en
-              ? `Sent the reverse scroll${targetLabel}.`
-              : `已发送反向滚动${targetLabel}。`,
+            pick(`Sent the reverse scroll${targetLabel}.`, `已发送反向滚动${targetLabel}。`),
             'ok',
           )
         } else {
           const verifiedNote =
             result.observedChange === true
-              ? en
-                ? ' The screen changed.'
-                : ' 已观测到画面变化。'
+              ? pick(' The screen changed.', ' 已观测到画面变化。')
               : ''
           setStatus(
-            en
-              ? `Sent a scroll ${result.dy < 0 ? 'up' : 'down'}${targetLabel}.${verifiedNote} Use “Reverse scroll” to undo.`
-              : `已发送向${result.dy < 0 ? '上' : '下'}滚动${targetLabel}。${verifiedNote}点击「反向滚动」可撤回。`,
+            pick(`Sent a scroll ${result.dy < 0 ? 'up' : 'down'}${targetLabel}.${verifiedNote} Use “Reverse scroll” to undo.`, `已发送向${result.dy < 0 ? '上' : '下'}滚动${targetLabel}。${verifiedNote}点击「反向滚动」可撤回。`),
             'ok',
           )
         }
         return true
       }
-      const message = result?.message || (en ? 'Scroll did not complete.' : '未完成真实滚动，请检查目标窗口后重试。')
+      const message = result?.message || (pick('Scroll did not complete.', '未完成真实滚动，请检查目标窗口后重试。'))
       if (isTargetAreaErrorMessage(message) || result?.reason === 'no_visible_change') stage = 'target-lost'
       setStatus(t(message), 'error')
       return false
@@ -389,7 +373,7 @@ export function createDesktopTrial({
   async function executeForReal() {
     if (busy) return false
     if (selectedDisplayId === '') {
-      setStatus(en ? 'Select a display first.' : '请先选择共享屏幕。', 'error')
+      setStatus(pick('Select a display first.', '请先选择共享屏幕。'), 'error')
       return false
     }
     const seq = ++runSeq
@@ -397,7 +381,7 @@ export function createDesktopTrial({
     realExecuted = false
     hidePermissionHelp()
     hideUnsupported()
-    setStatus(en ? 'Checking desktop control permission and target window…' : '正在检查系统控制权限与目标窗口…')
+    setStatus(pick('Checking desktop control permission and target window…', '正在检查系统控制权限与目标窗口…'))
     update()
     try {
       if (pendingTeardown) {
@@ -412,14 +396,10 @@ export function createDesktopTrial({
       const nextCfg = getCfg() || defaults
       if (nextCfg.guide || nextCfg.dryRun || !nextCfg.desktop) {
         showPermissionHelp(
-          en
-            ? 'Desktop input control is unavailable in this session.'
-            : '当前会话无法启用真实桌面输入控制。',
+          pick('Desktop input control is unavailable in this session.', '当前会话无法启用真实桌面输入控制。'),
         )
         setStatus(
-          en
-            ? 'Real desktop input is unavailable; you can continue in Dry-run mode or use the practice canvas.'
-            : '无法启用真实桌面输入控制，可继续使用预演模式或回到离线练习画布。',
+          pick('Real desktop input is unavailable; you can continue in Dry-run mode or use the practice canvas.', '无法启用真实桌面输入控制，可继续使用预演模式或回到离线练习画布。'),
           'error',
         )
         return false
@@ -453,9 +433,7 @@ export function createDesktopTrial({
     } catch {
       showUnsupported(text)
       setStatus(
-        en
-          ? 'Unsupported offline command. Pick a supported local command below or connect a vision model.'
-          : '该指令超出离线本地命令范围，请试用下方固定指令或连接视觉模型。',
+        pick('Unsupported offline command. Pick a supported local command below or connect a vision model.', '该指令超出离线本地命令范围，请试用下方固定指令或连接视觉模型。'),
         'error',
       )
       return false
@@ -463,9 +441,7 @@ export function createDesktopTrial({
     if (planned.some((step) => step.name === 'locate')) {
       showUnsupported(text)
       setStatus(
-        en
-          ? 'Label targeting needs OCR or a vision model. Try a fixed local command below.'
-          : '按控件文字定位需要 OCR 或视觉模型，请先试用下方固定本地指令。',
+        pick('Label targeting needs OCR or a vision model. Try a fixed local command below.', '按控件文字定位需要 OCR 或视觉模型，请先试用下方固定本地指令。'),
         'error',
       )
       return false
@@ -487,9 +463,7 @@ export function createDesktopTrial({
       if (seq !== runSeq) return false
       if (cfg.dryRun) {
         setStatus(
-          en
-            ? `Dry-run preview (zero OS input): ${text}`
-            : `预演（零系统输入）：${text}`,
+          pick(`Dry-run preview (zero OS input): ${text}`, `预演（零系统输入）：${text}`),
           'normal',
         )
       }
@@ -516,7 +490,7 @@ export function createDesktopTrial({
     try {
       await call('stop')
     } catch {}
-    setStatus(en ? 'Stopped. No further actions will run.' : '已停止，无后续动作。', 'normal')
+    setStatus(pick('Stopped. No further actions will run.', '已停止，无后续动作。'), 'normal')
     update()
   }
 
@@ -541,9 +515,7 @@ export function createDesktopTrial({
           await configureTrial(cfg.dryRun)
         }
         setStatus(
-          en
-            ? `Selected area ${selected.width} × ${selected.height}.`
-            : `已选择区域 ${selected.width} × ${selected.height}。`,
+          pick(`Selected area ${selected.width} × ${selected.height}.`, `已选择区域 ${selected.width} × ${selected.height}。`),
         )
       }
     } catch (e) {

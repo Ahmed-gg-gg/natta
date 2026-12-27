@@ -1,6 +1,7 @@
 // The launch page checks a short phrase locally, outside the command session.
 // Never plans actions or injects desktop input.
 export const testPhrase = Object.freeze({
+  ar: 'افتح المتصفح',
   zh: '打开浏览器',
   en: 'open the browser',
   bn: 'নিচে স্ক্রোল করুন',
@@ -20,6 +21,9 @@ export function testPhraseFor(language = 'zh', uiEn = false) {
 export function normalizeTranscript(text) {
   return String(text ?? '')
     .normalize('NFC')
+    .replace(/[\u064b-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
     .toLowerCase()
     .replace(/[\s\p{P}\p{S}]/gu, '')
 }

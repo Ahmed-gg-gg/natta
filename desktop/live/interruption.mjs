@@ -1,4 +1,4 @@
-import { goalCorrection, newTask } from '../../src/session.mjs'
+import { goalCorrection, newTaskGoal } from '../../src/session.mjs'
 import { questionKind } from '../../src/paused-questions.mjs'
 import { isSensitiveLabel } from '../../src/safety-floor.mjs'
 import { containsSecretOrSensitive } from '../../src/workflows.mjs'
@@ -130,10 +130,10 @@ export class LiveGoal {
     text = text.trim()
     if (this.paused) {
       this.readyToContinue = false
-      const replacement = newTask.exec(text)
-      if (replacement && explicitRequest(replacement[1])) {
+      const replacement = newTaskGoal(text)
+      if (replacement && explicitRequest(replacement)) {
         this.clear()
-        this.goal = summary(replacement[1])
+        this.goal = summary(replacement)
         return true
       }
       if (!continuation.test(text)) {

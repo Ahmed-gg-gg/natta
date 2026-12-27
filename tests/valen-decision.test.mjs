@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
+import { loadConfig, modelMenu, selectModel } from './helpers/valen-config.mjs'
 import { askValen, locateWithValen, planValen, queryValen } from '../desktop/valen-decision.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { Activity, TaskBudget } from '../src/activity.mjs'

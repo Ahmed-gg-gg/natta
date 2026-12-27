@@ -66,7 +66,7 @@ function normBbox(box, width, height) {
         clamp01((box.y + box.height) / height),
       ]
     }
-    // Open Skydive OCR boxes use 0..1000 center (x, y) and extents (width, height).
+    // Natta OCR boxes use 0..1000 center (x, y) and extents (width, height).
     const x1 = (box.x - box.width / 2) / 1000
     const y1 = (box.y - box.height / 2) / 1000
     const x2 = (box.x + box.width / 2) / 1000

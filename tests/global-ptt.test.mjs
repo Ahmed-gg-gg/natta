@@ -950,7 +950,7 @@ test('normalizeShortcutConfig resolves cascading default conflicts across all pl
 })
 
 test('createShortcutManager registers emergencyStop and controlNumbers cleanly from conflicting persisted shortcuts.json', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-shortcuts-cascade-'))
+  const dir = mkdtempSync(join(tmpdir(), 'natta-shortcuts-cascade-'))
   try {
     const makeRegistry = () => {
       const active = new Map()
@@ -1019,7 +1019,7 @@ test('createShortcutManager registers emergencyStop and controlNumbers cleanly f
 })
 
 test('saving shortcuts repairs active conflicts but preserves an inactive control-number binding', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-slot-save-'))
+  const dir = mkdtempSync(join(tmpdir(), 'natta-slot-save-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const platform = 'darwin'
   const defaults = defaultShortcuts(platform)

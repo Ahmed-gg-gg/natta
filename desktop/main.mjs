@@ -1436,7 +1436,7 @@ async function manageMcp(client) {
   const change = registration(client, clientCommand(process.execPath, process.env))
   const verb = change.remove ? 'Remove' : 'Register'
   const { response } = await dialog.showMessageBox(win, {
-    message: verb + ' · Open Skydive MCP · ' + client,
+    message: verb + ' · Natta MCP · ' + client,
     detail: change.path + '\n\n' + change.diff + '\n\n仅通过桌面共享桥接。视觉验证可发送图片到配置的模型服务。请重启客户端使配置生效。',
     buttons: ['Cancel', verb], defaultId: 0, cancelId: 0,
   })
@@ -3572,7 +3572,7 @@ async function chooseRegion(options) {
   picker.targetDisplay = display
   picker.setBounds(display.bounds)
   picker.setAlwaysOnTop(true, 'screen-saver')
-  const lang = request.language === 'zh' ? 'zh' : request.language === 'es' ? 'es' : 'en'
+  const lang = ['ar', 'zh', 'es'].includes(request.language) ? request.language : 'en'
   const result = Promise.withResolvers()
   function onSelect(event, region) {
     if (event.sender !== picker.webContents || event.senderFrame !== picker.webContents.mainFrame) return
@@ -3668,7 +3668,7 @@ function makePanel() {
   const currentOverlay = overlay
   overlayReady = false
   pendingOverlayMarks = []
-  currentOverlay.loadFile(join(root, 'ui/overlay.html')).then(() => {
+  currentOverlay.loadFile(join(root, 'ui/overlay.html'), { query: { lang: String(updateLanguage || '') } }).then(() => {
     if (overlay === currentOverlay && !currentOverlay.isDestroyed()) {
       currentOverlay.setBounds(control.area)
       currentOverlay.showInactive()
@@ -4375,7 +4375,7 @@ function register() {
           // The tray rebuilds its menu at once, so the starters need their language first.
           quickActionStore?.setLanguage(data)
           trayController?.setLanguage(data)
-          if (!speechPrefsInitialized) speechLanguage = data === 'zh' ? 'zh' : 'en'
+          if (!speechPrefsInitialized) speechLanguage = ['ar', 'zh'].includes(data) ? data : 'en'
           return capabilities()
         case 'expand':
           if (standby) makeStudio()
@@ -4490,7 +4490,7 @@ function register() {
                 )
           const picked = await dialog.showSaveDialog(win, {
             title: '导出脱敏诊断报告',
-            defaultPath: 'open-skydive-diagnostics.json',
+            defaultPath: 'natta-diagnostics.json',
             filters: [{ name: 'JSON', extensions: ['json'] }],
           })
           if (picked.canceled || !picked.filePath) return { saved: false }
@@ -4805,7 +4805,7 @@ function register() {
               })
               check()
               const body = { success: '选区出现成功文字', failure: '选区出现失败文字', timeout: '选区提醒已超时' }[result]
-              if (electron.Notification.isSupported()) new electron.Notification({ title: 'Open Skydive', body }).show()
+              if (electron.Notification.isSupported()) new electron.Notification({ title: 'Natta', body }).show()
               return body
             })
           }
@@ -5914,7 +5914,7 @@ else app.whenReady().then(async () => {
       const literal = dictation ? startDictation() : null
       const sampleRate = await startMic({ ptt: true, pttId, global: true, literal })
       if (!sampleRate) return false
-      // Never focus or activate the Open Skydive window during Global PTT.
+      // Never focus or activate the Natta window during Global PTT.
       send('globalPttStart', { pttId, sampleRate })
       return true
     },
@@ -6132,7 +6132,7 @@ else app.whenReady().then(async () => {
   try {
     await bridge.startFromEnv()
   } catch (e) {
-    console.error('[open-skydive] MCP bridge failed to start:', e?.message || e)
+    console.error('[natta] MCP bridge failed to start:', e?.message || e)
   }
   await win.loadFile(index)
   trayController.handleStartupShow()

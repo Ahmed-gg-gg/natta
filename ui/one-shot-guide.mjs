@@ -192,6 +192,26 @@ const STYLES = `
 
 export function guideText(language = 'zh') {
   const lower = String(language || 'zh').toLowerCase()
+  if (lower.startsWith('ar')) {
+    return {
+      regionLabel: 'إرشاد سريع للقراءة بس',
+      badgeReadOnly: 'قراءة بس · من غير تحكم',
+      badgeGuiding: 'بعلّمك · من غير تحكم',
+      teachNext: 'وريني الخطوة الجاية',
+      suggestWindow: 'ممكن أعمل إيه؟',
+      fromSelection: 'من النص المتحدد',
+      stop: 'وقّف',
+      resume: 'راجع تاني',
+      dismiss: 'إغلاق',
+      goalPlaceholder: 'عايز تتعلم إيه خطوة بخطوة؟',
+      goalSubmit: 'علّمني',
+      stepPrefix: (n) => `الخطوة ${n}`,
+      noControlNote: 'الماوس والكيبورد معاك، والتحكم هيفضل مقفول لما نخلص.',
+      sourceWindow: 'المنطقة المسموح بيها',
+      sourceSelection: 'النص المتحدد',
+      noSelectionHint: 'حدد نص الأول',
+    }
+  }
   if (lower.startsWith('pt')) {
     return {
       regionLabel: 'Guia de um passo (somente leitura)',

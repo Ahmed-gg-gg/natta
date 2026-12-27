@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Direct PowerPoint (.pptx) inspection, template filling, creation, and reordering.
 
-Implements the Open Skydive local document module contract:
+Implements the Natta local document module contract:
     def run(operation, inputs, output, options) -> dict
 
 Inputs are strictly read-only. Write operations always save to a new temporary
@@ -260,10 +260,10 @@ def _apply_default_theme(prs: Presentation) -> None:
     try:
         theme_part = prs.slide_master.part.part_related_by(RT.THEME)
         root = etree.fromstring(theme_part.blob)
-        root.set('name', 'Open Skydive Clean Theme')
+        root.set('name', 'Natta Clean Theme')
         clr_scheme = root.find('.//a:clrScheme', NS)
         if clr_scheme is not None:
-            clr_scheme.set('name', 'Open Skydive Clean')
+            clr_scheme.set('name', 'Natta Clean')
             for slot, hexval in DEFAULT_THEME_PALETTE.items():
                 el = clr_scheme.find(f'a:{slot}', NS)
                 if el is not None:
@@ -1868,7 +1868,7 @@ def _run_reorder(
 
 
 def run(operation: str, inputs: list[Path] | tuple[Path, ...], output: Path | None, options: dict[str, Any] | None) -> dict[str, Any]:
-    """Unified Open Skydive document module entrypoint."""
+    """Unified Natta document module entrypoint."""
     if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
         raise ValueError(f'不支持的操作：{operation}（允许：{", ".join(ALLOWED_OPERATIONS)}）')
     opts = dict(options) if isinstance(options, dict) else {}
@@ -1889,7 +1889,7 @@ def run(operation: str, inputs: list[Path] | tuple[Path, ...], output: Path | No
 
 
 def _cli(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description='Open Skydive slides module CLI')
+    parser = argparse.ArgumentParser(description='Natta slides module CLI')
     parser.add_argument('--operation', required=True, choices=ALLOWED_OPERATIONS)
     parser.add_argument('--input', dest='inputs', action='append', default=[])
     parser.add_argument('--output', default=None)

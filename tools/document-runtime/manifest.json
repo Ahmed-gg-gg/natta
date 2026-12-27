@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "runtimeId": "open-skydive-document-runtime",
+  "runtimeId": "natta-document-runtime",
   "runtimeVersion": "0.1.0",
   "python": {
     "minVersion": "3.10",

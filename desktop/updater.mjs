@@ -22,9 +22,9 @@ import {
 import { lstat, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-const DEB_HELPER = '/usr/lib/open-skydive/install-update'
+const DEB_HELPER = '/usr/lib/natta/install-update'
 const PKEXEC = '/usr/bin/pkexec'
-const DEFAULT_REPO = 'Valen-Team/open-skydive'
+const DEFAULT_REPO = 'Ahmed-gg-gg/natta'
 const DEFAULT_BASE_URL = `https://github.com/${DEFAULT_REPO}/releases`
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 const DIGEST_RE = /^[0-9a-f]{64}$/
@@ -35,9 +35,10 @@ const CHECK_TIMEOUT_MS = 15000
 const IDLE_TIMEOUT_MS = 30000
 const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const STARTUP_DELAY_MS = 15000
-const USER_AGENT = 'open-skydive-updater'
+const USER_AGENT = 'natta-updater'
 // Match our notarized Developer ID app, not just any valid (or ad hoc) signature.
-const MAC_REQUIREMENT = 'identifier "org.valenteam.open-skydive" and anchor apple generic' +
+// Natta has no Apple Developer ID yet, so no build passes this check and macOS updates stay manual.
+const MAC_REQUIREMENT = 'identifier "app.natta.desktop" and anchor apple generic' +
   ' and certificate leaf[subject.OU] = "763Q4QSXXM" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
 
 export function compareVersions(left, right) {
@@ -126,7 +127,7 @@ export function detectInstallTarget({
   }
   if (platform === 'linux' && arch === 'x64') {
     const installRoot = dirname(execPath)
-    if (isPackaged && execPath === '/opt/open-skydive/open-skydive') {
+    if (isPackaged && execPath === '/opt/natta/natta') {
       // The DEB owns this directory. Never replace it with a portable archive.
       let canInstallInPlace = false
       try {
@@ -163,10 +164,10 @@ export function detectInstallTarget({
 }
 
 function canonicalAssetName(assetKey, version) {
-  if (assetKey === 'darwin-arm64-dmg') return `Open-Skydive-${version}-mac-arm64.dmg`
-  if (assetKey === 'win32-x64-installer') return `Open-Skydive-${version}-windows-x64.exe`
-  if (assetKey === 'linux-x64-deb') return `open-skydive_${version}_amd64.deb`
-  if (assetKey === 'linux-x64-tar') return 'open-skydive-linux-x64.tar.gz'
+  if (assetKey === 'darwin-arm64-dmg') return `Natta-${version}-mac-arm64.dmg`
+  if (assetKey === 'win32-x64-installer') return `Natta-${version}-windows-x64.exe`
+  if (assetKey === 'linux-x64-deb') return `natta_${version}_amd64.deb`
+  if (assetKey === 'linux-x64-tar') return 'natta-linux-x64.tar.gz'
   return null
 }
 
@@ -1242,7 +1243,7 @@ export function createUpdater({
     if (systemDeb) return installDeb()
     if (platform === 'darwin') {
       const mountPoint = mkdtempSync(join(updatesDir, 'mount-'))
-      const stagedApp = join(target.installRoot, `.Open Skydive.update-${pid}.app`)
+      const stagedApp = join(target.installRoot, `.Natta.update-${pid}.app`)
       rmSync(stagedApp, { recursive: true, force: true })
       let mounted = false
       try {
@@ -1250,7 +1251,7 @@ export function createUpdater({
           stdio: 'ignore',
         })
         mounted = true
-        const srcApp = join(mountPoint, 'Open Skydive.app')
+        const srcApp = join(mountPoint, 'Natta.app')
         if (!existsSync(srcApp)) throw Error('更新镜像缺少应用包')
         execFileSyncImpl('ditto', [srcApp, stagedApp], { stdio: 'ignore' })
         execFileSyncImpl('hdiutil', ['detach', mountPoint, '-quiet'], { stdio: 'ignore' })
@@ -1323,13 +1324,13 @@ export function createUpdater({
 
     if (platform === 'linux') {
       const parentDir = dirname(target.installRoot)
-      const extractDir = mkdtempSync(join(parentDir, `.open-skydive.extract-${pid}-`))
-      const stagedDir = join(parentDir, `.open-skydive.update-${pid}`)
+      const extractDir = mkdtempSync(join(parentDir, `.natta.extract-${pid}-`))
+      const stagedDir = join(parentDir, `.natta.update-${pid}`)
       rmSync(stagedDir, { recursive: true, force: true })
       try {
         execFileSyncImpl('tar', ['-xzf', downloadedFile, '-C', extractDir], { stdio: 'ignore' })
-        const unpacked = join(extractDir, 'open-skydive-linux-x64')
-        const bin = join(unpacked, 'open-skydive')
+        const unpacked = join(extractDir, 'natta-linux-x64')
+        const bin = join(unpacked, 'natta')
         if (!existsSync(bin)) throw Error('更新归档缺少可执行文件')
         chmodSync(bin, 0o755)
         renameSync(unpacked, stagedDir)
@@ -1354,7 +1355,7 @@ export function createUpdater({
           'if [ -e "$dest_dir" ]; then mv "$dest_dir" "$bak" || exit 1; fi',
           'if mv "$staged_dir" "$dest_dir"; then',
           '  rm -rf "$bak" "$archive_file" "$self_script"',
-          '  nohup "$dest_dir/open-skydive" >/dev/null 2>&1 &',
+          '  nohup "$dest_dir/natta" >/dev/null 2>&1 &',
           'else',
           '  [ -e "$bak" ] && mv "$bak" "$dest_dir"',
           '  rm -f "$self_script"',

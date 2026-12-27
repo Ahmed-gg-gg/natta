@@ -7,24 +7,24 @@ export function clientCommand(exe, { APPIMAGE, APPDIR }) {
   return APPIMAGE && isAbsolute(APPIMAGE) && APPDIR && exe.startsWith(APPDIR + '/') ? APPIMAGE : exe
 }
 
-const name = 'open-skydive'
+const name = 'natta'
 const conflict = () => {
   throw Error('配置已有自定义项目或格式不受支持，请手动检查')
 }
 function codex(text, entry) {
   const block =
-    '\n# Open Skydive MCP\n[mcp_servers.open-skydive]\ncommand = ' +
+    '\n# Natta MCP\n[mcp_servers.natta]\ncommand = ' +
     JSON.stringify(entry.command) +
-    '\nargs = ["--skydive-mcp"]\n# End Open Skydive MCP\n'
+    '\nargs = ["--skydive-mcp"]\n# End Natta MCP\n'
   const start = text.indexOf(block)
   const remove = start !== -1
   const rest = remove ? text.slice(0, start) + text.slice(start + block.length) : text
   // Do not guess at inline tables, escaped table names or multiline strings.
   if (
-    /"""|'''|^\s*["']?mcp_servers["']?\s*[=.]|^\s*\[\[?\s*["']?mcp_servers.*open-skydive|^\s*\[\s*"[^"]*\\/im.test(rest)
+    /"""|'''|^\s*["']?mcp_servers["']?\s*[=.]|^\s*\[\[?\s*["']?mcp_servers.*natta|^\s*\[\s*"[^"]*\\/im.test(rest)
   )
     conflict()
-  if (/^\s*["']?open-skydive["']?\s*[=.]/im.test(rest)) conflict()
+  if (/^\s*["']?natta["']?\s*[=.]/im.test(rest)) conflict()
   if (remove && !/^\s*(?:\[|$)/.test(text.slice(start + block.length))) conflict()
   return { remove, diff: block.trim(), next: remove ? rest : text + block }
 }

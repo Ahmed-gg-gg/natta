@@ -704,11 +704,11 @@ test('removeBridgeDiscovery refuses symlinked parent dirs, disposeSync prevents 
     try {
       const winStatus = await winCtrl.setDiscovery(true)
       assert.equal(winStatus.enabled, true)
-      assert.ok(winStatus.file.includes('open-skydive'))
+      assert.ok(winStatus.file.includes('natta'))
     } finally {
       await winCtrl.close()
       // A simulated Windows path is a single directory name on POSIX.
-      if (process.platform !== 'win32') rmdirSync(win32.join(winRoot, 'open-skydive', 'mcp'))
+      if (process.platform !== 'win32') rmdirSync(win32.join(winRoot, 'natta', 'mcp'))
     }
 
     // 4. Revoking discovery via setDiscovery(false) stops a queued external MCP Session task immediately.

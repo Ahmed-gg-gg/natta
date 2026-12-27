@@ -1,7 +1,9 @@
 import * as local from '../src/local.mjs'
+import { arabicControl, unfinishedArabic, withdrawnArabic } from '../src/arabic.mjs'
 
 export function cancelled(text) {
   return (
+    withdrawnArabic(text) ||
     local.withdrawnCommand(text) ||
     /^(?:撤销录音|撤回录音|discard (?:this |the )?recording)[。.!！]*$/i.test(text) ||
     /(?:^|[，,。.!！?？\s])(?:请?(?:停|停下|停止|暂停|撤回)(?:操作|执行)?|pause|pausa|paus[aá]|pará|det[eé]n(?:lo|te)?|cancela|cancel[aá])[。.!！?？]*$/iu.test(text)
@@ -11,6 +13,8 @@ export function cancelled(text) {
 // Only whole control utterances bypass classification. "Cancel saving" can
 // change one step of an existing task, and "click Stop" can name a button.
 export function localControl(text) {
+  const arabic = arabicControl(text)
+  if (arabic === 'stop' || arabic === 'pause') return arabic
   const command = text.normalize('NFC').trim().replace(/\s+/g, ' ').replace(/[。.!！।॥]+$/u, '').trim()
     .replace(/,? please$/i, '')
   if (/^(?:请?(?:暂停|先暂停|先等一下|停一下|等一下|等等|先停|先别|别动|(?:先别|不要|别)(?:点击?|滚动?|发送))|(?:please )?(?:pause|wait|hold on|(?:do not|don[’']t) (?:click|send|type|scroll)(?: it| that)?)|অপেক্ষা করুন|রুকুন|रुकिए|थोड़ा रुकें)$/iu.test(command))
@@ -47,6 +51,7 @@ export function recordingIntent(text) {
 export function unfinished(text) {
   const phrase = text.trim().replace(/[。.!！]$/, '')
   return (
+    unfinishedArabic(text) ||
     /(?:[，,、…]|\.{3})$/.test(text) ||
     phrase.search(/(?:\bactually|\bcorrection|不对)$/i) > 0 ||
     /(?:帮我把|请把|导出为|保存为|然后再?|随后|接着|并且)$/.test(phrase) ||

@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "description": "Shared desktop task fixtures for comparing serialized fixed-effort vs concurrent multi-slot adaptive-effort dual-brain execution under identical authorization policies.",
-  "calibratedFrom": "Valen-Team/open-skydive#351 (scaled down 1:25 for deterministic offline replay; real local live mode uses actual wall-clock latency)",
+  "calibratedFrom": "Ahmed-gg-gg/natta#351 (scaled down 1:25 for deterministic offline replay; real local live mode uses actual wall-clock latency)",
   "latencyModelMs": {
     "planner": {
       "off": 48,

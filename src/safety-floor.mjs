@@ -1,6 +1,21 @@
 // Shared approval policy, legacy migration, and unwaivable safety-floor rules.
 // Pure browser-compatible ESM so desktop main, Session, and UI share one contract.
 
+import {
+  asciiDigits,
+  composerRecipientArabic,
+  isBulkRecipientArabic,
+  isEditableArabic,
+  isHighRiskArabic,
+  isPlainSendArabic,
+  isRiskySendArabic,
+  isSearchArabic,
+  isSensitiveArabic,
+  isTerminalArabic,
+  mentionsEveryoneArabic,
+  stripSendArabic,
+} from './arabic.mjs'
+
 export const ASK_POLICIES = Object.freeze(['always', 'smart', 'turbo'])
 const ASK_POLICY_SET = new Set(ASK_POLICIES)
 
@@ -115,7 +130,7 @@ export function isTerminalApp(name) {
   const normalized = name.trim().toLowerCase()
   if (!normalized) return false
   if (TERMINAL_EXACT.has(normalized)) return true
-  return TERMINAL_RE.test(normalized)
+  return TERMINAL_RE.test(normalized) || isTerminalArabic(normalized)
 }
 
 export function hasMultilineText(text) {
@@ -158,14 +173,17 @@ export function isSensitiveLabel(text) {
   if (typeof text !== 'string') return false
   const s = text.trim()
   if (!s) return false
-  return SENSITIVE_EN_RE.test(s) || SENSITIVE_ZH_RE.test(s)
+  return SENSITIVE_EN_RE.test(s) || SENSITIVE_ZH_RE.test(s) || isSensitiveArabic(s)
 }
 
 const SECRET_TEXT_RE =
   /\b(?:sk-[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{8,}|sk-or-v1-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|nvapi-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b|\bBearer\s+[A-Za-z0-9._~+/-]{12,}|\b(?:session[_-]?token|auth[_-]?token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|private[_-]?key|password|passwd|passcode|cookie|authorization)\s*[:=]\s*[^\s,;'"`]{4,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|data:image\/[a-z0-9.+-]+;base64,|(?:\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{3,4}\b)/i
 
+// "كلمة السر: abc123" gives away the value itself, not only the field name.
+const SECRET_AR_RE = /(?:كلم[ةه] (?:ال)?(?:سر|مرور)|باسورد|الرقم السري|رمز التحقق)\s*[:=]\s*[^\s،,;]{4,}/
+
 export function looksLikeSecretText(text) {
-  return typeof text === 'string' && SECRET_TEXT_RE.test(text)
+  return typeof text === 'string' && (SECRET_TEXT_RE.test(asciiDigits(text)) || SECRET_AR_RE.test(text))
 }
 
 // High-risk verbs/actions with strict English word boundaries so "Bookmarks" is
@@ -186,22 +204,22 @@ export function isHighRiskText(text) {
   if (typeof text !== 'string') return false
   const s = text.trim()
   if (!s) return false
-  return HIGH_RISK_EN_RE.test(s) || HIGH_RISK_ZH_RE.test(s)
+  return HIGH_RISK_EN_RE.test(s) || HIGH_RISK_ZH_RE.test(s) || isHighRiskArabic(s)
 }
 
 // Only an ordinary messaging control qualifies. "Send money" and "发送红包"
 // still match the high-risk rule, even when a planner supplies messageReview.
 const isPlainSend = (s) =>
-  /^(?:send(?: message)?|发送(?:消息)?)(?:\s*[(（]\s*(?:enter|return|回车|⌘\+?↵|ctrl\+?↵)\s*[)）])?$/i.test(s.trim())
+  /^(?:send(?: message)?|发送(?:消息)?)(?:\s*[(（]\s*(?:enter|return|回车|⌘\+?↵|ctrl\+?↵)\s*[)）])?$/i.test(s.trim()) || isPlainSendArabic(s)
 const RISKY_PROSE_SEND_RE =
   /\bsend\s+(?:money|funds|payment|to\s+(?:all|everyone))\b|发送红包|发送给(?:所有人|全体成员|全员)|发给(?:所有人|全体成员|全员)/i
-const mentionsEveryone = (s) => /@(?:everyone\b|here\b|channel\b|all\b|所有人|全体成员|全员)/i.test(s)
-const bulkRecipient = (s) => mentionsEveryone(s) || /^(?:everyone|all (?:staff|members|employees)|所有人|全体成员|全员)$/i.test(s.trim())
+const mentionsEveryone = (s) => /@(?:everyone\b|here\b|channel\b|all\b|所有人|全体成员|全员)/i.test(s) || mentionsEveryoneArabic(s)
+const bulkRecipient = (s) => mentionsEveryone(s) || /^(?:everyone|all (?:staff|members|employees)|所有人|全体成员|全员)$/i.test(s.trim()) || isBulkRecipientArabic(s)
 const sensitiveText = (s) => looksLikeSecretText(s) || isSensitiveLabel(s)
 
 function isRiskySendProse(text) {
-  if (RISKY_PROSE_SEND_RE.test(text) || /\btransfer\b/i.test(text) || mentionsEveryone(text)) return true
-  const stripped = text.replace(/\bsend(?:ing)?\b/gi, ' ').replace(/发送/g, ' ')
+  if (RISKY_PROSE_SEND_RE.test(text) || isRiskySendArabic(text) || /\btransfer\b/i.test(text) || mentionsEveryone(text)) return true
+  const stripped = stripSendArabic(text).replace(/\bsend(?:ing)?\b/gi, ' ').replace(/发送/g, ' ')
   return isHighRiskText(stripped)
 }
 
@@ -225,10 +243,9 @@ const CHAT_COMPOSER_EN_RE = /^(?:send\s+(?:a\s+)?message\s+to|message)\s+(.+)$/i
 export function isChatComposerPlaceholder(text) {
   if (typeof text !== 'string') return false
   const s = text.trim()
-  if (!s || RISKY_PROSE_SEND_RE.test(s) || mentionsEveryone(s) || sensitiveText(s)) return false
+  if (!s || RISKY_PROSE_SEND_RE.test(s) || isRiskySendArabic(s) || mentionsEveryone(s) || sensitiveText(s)) return false
   const match = CHAT_COMPOSER_ZH_RE.exec(s) || CHAT_COMPOSER_EN_RE.exec(s)
-  if (!match) return false
-  const recipient = (match[1] || match[2] || '').trim()
+  const recipient = (match ? match[1] || match[2] || '' : (composerRecipientArabic(s) ?? '')).trim()
   if (!recipient || bulkRecipient(recipient) || isHighRiskText(recipient) || /\btransfer\b/i.test(recipient)) {
     return false
   }
@@ -268,7 +285,7 @@ export function isEditableLabel(label) {
   if (typeof label !== 'string') return false
   const s = label.trim()
   if (!s) return false
-  return EDITABLE_LABEL_EN_RE.test(s) || EDITABLE_LABEL_ZH_RE.test(s) || isChatComposerPlaceholder(s)
+  return EDITABLE_LABEL_EN_RE.test(s) || EDITABLE_LABEL_ZH_RE.test(s) || isEditableArabic(s) || isChatComposerPlaceholder(s)
 }
 
 export function isSearchControl(control) {
@@ -277,7 +294,7 @@ export function isSearchControl(control) {
   if (role === 'searchbox' || role === 'axsearchfield') return true
   if (!isEditableRole(role)) return false
   const text = control.name || ''
-  return Boolean(text && (SEARCH_LABEL_EN_RE.test(text) || SEARCH_LABEL_ZH_RE.test(text)))
+  return Boolean(text && (SEARCH_LABEL_EN_RE.test(text) || SEARCH_LABEL_ZH_RE.test(text) || isSearchArabic(text)))
 }
 
 export const SAFE_NAV_KEYS = new Set([

@@ -1,4 +1,4 @@
-/* Scoped styles for Open Skydive minimal capsule, reply bubble, and approval slot. */
+/* Scoped styles for Natta minimal capsule, reply bubble, and approval slot. */
 
 .skydive-capsule-root {
   --cap-bg: var(--surface, #ffffff);

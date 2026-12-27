@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { posix } from 'node:path'
 import { promisify } from 'node:util'
 
-const bundleId = 'org.valenteam.open-skydive'
+const bundleId = 'app.natta.desktop'
 const services = { accessibility: 'Accessibility', screen: 'ScreenCapture', microphone: 'Microphone' }
 
 // This requests consent without enumerating windows or acquiring a frame.
@@ -17,22 +17,23 @@ function requestScreen() {
 }
 
 function confirmation(kind, lang) {
-  const pick = (en, zh, es, pt) => lang === 'zh' ? zh : lang === 'es' ? es : lang === 'pt' ? pt : en
+  const pick = (en, zh, es, pt, ar) => lang === 'ar' ? ar : lang === 'zh' ? zh : lang === 'es' ? es : lang === 'pt' ? pt : en
   const name = {
-    accessibility: pick('Accessibility', '辅助功能', 'Accesibilidad', 'Acessibilidade'),
-    screen: pick('Screen Recording', '屏幕录制', 'Grabación de pantalla', 'Gravação de tela'),
-    microphone: pick('Microphone', '麦克风', 'Micrófono', 'Microfone'),
+    accessibility: pick('Accessibility', '辅助功能', 'Accesibilidad', 'Acessibilidade', 'تسهيلات الاستخدام'),
+    screen: pick('Screen Recording', '屏幕录制', 'Grabación de pantalla', 'Gravação de tela', 'تسجيل الشاشة'),
+    microphone: pick('Microphone', '麦克风', 'Micrófono', 'Microfone', 'المايك'),
   }[kind]
   return {
     type: 'warning',
-    message: pick(`Request ${name} again?`, `重新授权「${name}」？`, `¿Volver a solicitar ${name}?`, `Solicitar ${name} novamente?`),
+    message: pick(`Request ${name} again?`, `重新授权「${name}」？`, `¿Volver a solicitar ${name}?`, `Solicitar ${name} novamente?`, `تطلب إذن ${name} تاني؟`),
     detail: pick(
-      'If you replaced Open Skydive with a newer build, macOS may still hold the previous build\'s entry even when the switch looks on. Restart first if you just enabled it; otherwise this clears only this Open Skydive permission and asks macOS again.',
-      '如果你刚刚覆盖更新了 Open Skydive，macOS 可能仍沿用旧版本的授权记录，导致开关已开却不生效。若刚打开开关，请先退出并重开；否则继续将仅清除 Open Skydive 的这一项旧记录并再次弹窗授权，不影响其他权限和配置。',
-      'Si reemplazaste Open Skydive por una versión nueva, macOS puede conservar el registro anterior aunque el interruptor esté activado. Reinicia primero si acabas de activarlo; si no, solo se borrará este permiso de Open Skydive y se solicitará de nuevo.',
-      'Após uma atualização, o macOS pode manter a permissão da versão anterior. Se você acabou de ativá-la, reinicie o aplicativo primeiro. Ao continuar, apenas esta permissão do Open Skydive será redefinida e solicitada novamente.',
+      'If you replaced Natta with a newer build, macOS may still hold the previous build\'s entry even when the switch looks on. Restart first if you just enabled it; otherwise this clears only this Natta permission and asks macOS again.',
+      '如果你刚刚覆盖更新了 Natta，macOS 可能仍沿用旧版本的授权记录，导致开关已开却不生效。若刚打开开关，请先退出并重开；否则继续将仅清除 Natta 的这一项旧记录并再次弹窗授权，不影响其他权限和配置。',
+      'Si reemplazaste Natta por una versión nueva, macOS puede conservar el registro anterior aunque el interruptor esté activado. Reinicia primero si acabas de activarlo; si no, solo se borrará este permiso de Natta y se solicitará de nuevo.',
+      'Após uma atualização, o macOS pode manter a permissão da versão anterior. Se você acabou de ativá-la, reinicie o aplicativo primeiro. Ao continuar, apenas esta permissão do Natta será redefinida e solicitada novamente.',
+      'لو ركّبت نسخة أحدث، macOS ممكن يفضل فاكر إذن النسخة القديمة حتى لو المفتاح شكله شغّال. لو لسه مشغّله، اقفل البرنامج وافتحه الأول. لو كمّلت هنمسح الإذن ده بس ونطلبه تاني.',
     ),
-    buttons: [pick('Cancel', '取消', 'Cancelar', 'Cancelar'), pick('Reset and request', '重置并重新申请', 'Restablecer y solicitar', 'Redefinir e solicitar')],
+    buttons: [pick('Cancel', '取消', 'Cancelar', 'Cancelar', 'إلغاء'), pick('Reset and request', '重置并重新申请', 'Restablecer y solicitar', 'Redefinir e solicitar', 'امسح واطلب تاني')],
     defaultId: 0,
     cancelId: 0,
   }

@@ -926,7 +926,7 @@ test('real Electron dual-window focus isolation, scope/side-effect blocking, 5 s
   assert.deepEqual(report.verifiedStates, ['matched', 'no_results', 'unrelated', 'blocked', 'timeout'])
 })
 
-test('Open Skydive desktop UI exposes default-off experimental toggle, pre-approval card, and verified source card', { timeout: 120000 }, async (t) => {
+test('Natta desktop UI exposes default-off experimental toggle, pre-approval card, and verified source card', { timeout: 120000 }, async (t) => {
   const hits = []
   let port = 0
   const server = http.createServer((req, res) => {
@@ -961,7 +961,7 @@ test('Open Skydive desktop UI exposes default-off experimental toggle, pre-appro
   port = server.address().port
   const origin = `http://127.0.0.1:${port}`
 
-  const userData = await mkdtemp(join(tmpdir(), 'open-skydive-bg-ui-'))
+  const userData = await mkdtemp(join(tmpdir(), 'natta-bg-ui-'))
   t.after(() => rm(userData, { recursive: true, force: true }))
   const flags = [
     '--user-data-dir=' + userData,

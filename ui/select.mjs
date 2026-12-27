@@ -1,13 +1,14 @@
 const params = new URLSearchParams(location.search)
 const langParam = params.get('lang') || ''
-const lang = langParam === 'zh' ? 'zh' : langParam === 'es' ? 'es' : 'en'
-const pick = (en, zh, es) => (lang === 'zh' ? zh : lang === 'es' ? es : en)
+const lang = ['ar', 'zh', 'es'].includes(langParam) ? langParam : 'en'
+const pick = (en, zh, es, ar) => ({ ar, zh, es })[lang] ?? en
+if (lang === 'ar') document.querySelector('p').dir = 'rtl'
 const displayLabel = params.get('display') || ''
 const prefix = displayLabel ? displayLabel + ' · ' : ''
 const hint = document.querySelector('p')
 const box = document.getElementById('box')
 hint.textContent =
-  prefix + pick('Drag to choose a workspace · Esc cancels', '拖动框选工作区 · 按 Esc 取消', 'Arrastra para elegir un área · Esc cancela')
+  prefix + pick('Drag to choose a workspace · Esc cancels', '拖动框选工作区 · 按 Esc 取消', 'Arrastra para elegir un área · Esc cancela', 'اسحب عشان تختار المنطقة · Esc للإلغاء')
 let start
 function point(e) {
   return {
@@ -30,7 +31,7 @@ function draw(e) {
     height: region.height + 'px',
   })
   hint.textContent =
-    region.width + ' × ' + region.height + '    ·    ' + pick('Esc cancels', '按 Esc 取消', 'Esc cancela')
+    region.width + ' × ' + region.height + '    ·    ' + pick('Esc cancels', '按 Esc 取消', 'Esc cancela', 'Esc للإلغاء')
   return region
 }
 document.body.onpointerdown = (e) => {

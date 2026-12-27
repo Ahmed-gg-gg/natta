@@ -1,14 +1,14 @@
 {
-  "name": "open-skydive",
-  "productName": "Open Skydive",
+  "name": "natta",
+  "productName": "Natta",
   "private": true,
-  "version": "0.6.6",
+  "version": "1.0.0",
   "license": "Apache-2.0",
-  "description": "Steer a desktop with speech, text and live annotations.",
+  "description": "Control your computer by voice or text in Arabic.",
   "type": "module",
   "main": "desktop/start.mjs",
   "bin": {
-    "open-skydive-mcp": "./desktop/mcp.mjs"
+    "natta-mcp": "./desktop/mcp.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

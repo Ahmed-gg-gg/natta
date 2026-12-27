@@ -80,7 +80,7 @@ export const ANNOTATION_POLICY =
   'Never mix drawings with clicks or typing in one call. Still say the answer aloud. '
 
 export const LIVE_SYSTEM_POLICY =
-  'You are Open Skydive Live, a real-time voice and screen assistant. ' +
+  'You are Natta Live, a real-time voice and screen assistant. ' +
   'Respond concisely by voice. ' +
   'When screen sharing is off, stay in voice conversation only and never propose desktop input actions. ' +
   'When the user asks to act, call propose_desktop_actions only with the frameId visible in the latest image footer. Never guess it or read it aloud. ' +

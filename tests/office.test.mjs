@@ -292,7 +292,7 @@ test('offline runtime import verifies checksum, rejects tamper/symlinks, support
   mkdirSync(join(payloadDir, 'wheelhouse'), { recursive: true })
   writeFileSync(
     join(payloadDir, 'manifest.json'),
-    JSON.stringify({ runtimeId: 'open-skydive-document-runtime', runtimeVersion: '0.1.0' }),
+    JSON.stringify({ runtimeId: 'natta-document-runtime', runtimeVersion: '0.1.0' }),
   )
   writeFileSync(join(payloadDir, 'requirements.txt'), '# offline test\n')
   writeFileSync(join(payloadDir, 'wheelhouse', 'placeholder.whl'), 'wheel-bytes')

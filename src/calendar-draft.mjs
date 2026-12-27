@@ -1418,12 +1418,12 @@ export function buildIcs(draft, { includeAttendees = false, uid = null, dtstamp 
   if (normalized.errors.length) {
     throw Error(normalized.errors.map((e) => e.message).join('; '))
   }
-  const eventUid = uid || `skydive-${stableHashHex(draftFingerprint(normalized))}@open-skydive.local`
+  const eventUid = uid || `skydive-${stableHashHex(draftFingerprint(normalized))}@natta.local`
   const method = includeAttendees && normalized.attendees.length ? 'REQUEST' : 'PUBLISH'
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Open Skydive//Calendar Preview//EN',
+    'PRODID:-//Natta//Calendar Preview//EN',
     'CALSCALE:GREGORIAN',
     `METHOD:${method}`,
     `X-WR-TIMEZONE:${normalized.timeZone}`,

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Optional CLI for managing the local Open Skydive document runtime:
+// Optional CLI for managing the local Natta document runtime:
 // --check, --install, --archive <path>, --wheelhouse <dir>, --sha256 <hex>,
 // --offline-only, --disable, --enable, --uninstall, --home <dir>
 import { realpathSync } from 'node:fs'

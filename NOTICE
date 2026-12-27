@@ -1,0 +1,22 @@
+Natta (نطّة)
+
+This product is a modified version of Open Skydive v0.6.6
+https://github.com/Valen-Team/open-skydive (commit c5a4c35)
+Copyright the Open Skydive contributors, licensed under the Apache License, Version 2.0.
+
+Main changes made in Natta:
+- Arabic and Egyptian Arabic commands, corrections, questions and stop words.
+- Arabic vocabulary in the safety rules for sending, paying, deleting, publishing and passwords.
+- Arabic interface with a right-to-left layout.
+- Offline Arabic speech recognition with Cohere Transcribe, and recorded Arabic prompts.
+- No hosted third-party decision service unless the person sets its address.
+- New name, application ID, cache folder and update source.
+
+Natta is an independent project. It is not affiliated with OpenAI or with the Open Skydive team.
+
+Bundled assets
+- ui/fonts: IBM Plex Sans Arabic, Copyright 2017 IBM Corp., SIL Open Font License 1.1.
+- assets/voice-ar: speech generated with Supertonic 3 by Supertone Inc. (MIT).
+
+Speech models are downloaded on request and keep their own licenses. Cohere Transcribe and
+Qwen3-ASR are Apache-2.0. Whisper and Silero VAD are MIT.

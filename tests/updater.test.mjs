@@ -33,18 +33,18 @@ test('detectInstallTarget only allows in-place replacement on writable packaged 
     platform: 'darwin',
     arch: 'arm64',
     isPackaged: true,
-    execPath: '/Applications/Open Skydive.app/Contents/MacOS/Electron',
+    execPath: '/Applications/Natta.app/Contents/MacOS/Electron',
     access: () => {},
   })
   assert.equal(macApps.assetKey, 'darwin-arm64-dmg')
   assert.equal(macApps.canInstallInPlace, true)
-  assert.equal(macApps.targetPath, '/Applications/Open Skydive.app')
+  assert.equal(macApps.targetPath, '/Applications/Natta.app')
 
   const macVolume = detectInstallTarget({
     platform: 'darwin',
     arch: 'arm64',
     isPackaged: true,
-    execPath: '/Volumes/Open Skydive/Open Skydive.app/Contents/MacOS/Electron',
+    execPath: '/Volumes/Natta/Natta.app/Contents/MacOS/Electron',
     access: () => {},
   })
   assert.equal(macVolume.canInstallInPlace, false)
@@ -53,7 +53,7 @@ test('detectInstallTarget only allows in-place replacement on writable packaged 
     platform: 'linux',
     arch: 'x64',
     isPackaged: true,
-    execPath: '/opt/open-skydive/open-skydive',
+    execPath: '/opt/natta/natta',
     access: () => {},
     stat: () => ({ mode: 0o104755 }),
   })
@@ -63,7 +63,7 @@ test('detectInstallTarget only allows in-place replacement on writable packaged 
     platform: 'linux',
     arch: 'x64',
     isPackaged: true,
-    execPath: '/home/alice/.local/opt/open-skydive/open-skydive',
+    execPath: '/home/alice/.local/opt/natta/natta',
     access: () => {},
     stat: () => ({ mode: 0o100755 }),
   })
@@ -74,7 +74,7 @@ test('detectInstallTarget only allows in-place replacement on writable packaged 
     platform: 'win32',
     arch: 'x64',
     isPackaged: true,
-    execPath: 'C:\\Users\\alice\\AppData\\Local\\Programs\\Open Skydive\\Open Skydive.exe',
+    execPath: 'C:\\Users\\alice\\AppData\\Local\\Programs\\Natta\\Natta.exe',
     access: () => {},
   })
   assert.equal(winUser.assetKey, 'win32-x64-installer')
@@ -84,7 +84,7 @@ test('detectInstallTarget only allows in-place replacement on writable packaged 
     platform: 'darwin',
     arch: 'arm64',
     isPackaged: false,
-    execPath: '/Applications/Open Skydive.app/Contents/MacOS/Electron',
+    execPath: '/Applications/Natta.app/Contents/MacOS/Electron',
     access: () => {},
   })
   assert.equal(devRun.canInstallInPlace, false)
@@ -113,8 +113,8 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
           releaseUrl: 'https://evil.example/phish',
           assets: {
             'win32-x64-installer': {
-              name: `Open-Skydive-${remoteVersion}-windows-x64.exe`,
-              url: `${base}/download/v${remoteVersion}/Open-Skydive-${remoteVersion}-windows-x64.exe`,
+              name: `Natta-${remoteVersion}-windows-x64.exe`,
+              url: `${base}/download/v${remoteVersion}/Natta-${remoteVersion}-windows-x64.exe`,
               sha256: digest,
             },
           },
@@ -130,7 +130,7 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
       res.writeHead(200).end('ok')
       return
     }
-    if (req.url === `/releases/download/v${remoteVersion}/Open-Skydive-${remoteVersion}-windows-x64.exe`) {
+    if (req.url === `/releases/download/v${remoteVersion}/Natta-${remoteVersion}-windows-x64.exe`) {
       const body = serveCorrupt ? Buffer.from('corrupt-payload') : payload
       res.writeHead(200, { 'content-length': String(body.length) }).end(body)
       return
@@ -146,8 +146,8 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
     const events = []
     let quitCount = 0
     const spawned = []
-    const targetExe = join(dir, 'Programs', 'Open Skydive $1', 'Open Skydive.exe')
-    mkdirSync(join(dir, 'Programs', 'Open Skydive $1'), { recursive: true })
+    const targetExe = join(dir, 'Programs', 'Natta $1', 'Natta.exe')
+    mkdirSync(join(dir, 'Programs', 'Natta $1'), { recursive: true })
 
     // 1. Legacy v0.6.0 fallback without latest.json reports up-to-date cleanly.
     const updater = createUpdater({
@@ -162,7 +162,7 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
         assetKey: 'win32-x64-installer',
         canInstallInPlace: true,
         targetPath: targetExe,
-        installRoot: join(dir, 'Programs', 'Open Skydive $1'),
+        installRoot: join(dir, 'Programs', 'Natta $1'),
       },
       spawnImpl(cmd, args, opts) {
         spawned.push({ cmd, args, opts })
@@ -183,7 +183,7 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
     serveCorrupt = true
     const failed = await updater.check()
     assert.equal(failed.phase, 'error')
-    assert.equal(existsSync(join(dir, 'userData', 'updates', 'Open-Skydive-0.7.0-windows-x64.exe')), false)
+    assert.equal(existsSync(join(dir, 'userData', 'updates', 'Natta-0.7.0-windows-x64.exe')), false)
 
     // 3. Valid download reaches ready state and clamps untrusted releaseUrl to trusted origin.
     serveCorrupt = false
@@ -193,7 +193,7 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
     assert.equal(ready.releaseUrl, `${baseUrl}/tag/v0.7.0`)
 
     // 4. Post-download TOCTOU tampering before apply() is caught and blocked.
-    const stagedExe = join(dir, 'userData', 'updates', 'Open-Skydive-0.7.0-windows-x64.exe')
+    const stagedExe = join(dir, 'userData', 'updates', 'Natta-0.7.0-windows-x64.exe')
     writeFileSync(stagedExe, 'tampered-on-disk')
     await assert.rejects(() => updater.apply(), /校验未通过/)
     assert.equal(quitCount, 0)
@@ -233,12 +233,12 @@ test('createUpdater verifies SHA-256, supports legacy release fallback, blocks T
     assert.equal(quitCount, 1)
     assert.equal(spawned.length, 1)
     assert.equal(spawned[0].cmd, 'powershell.exe')
-    const installRoot = join(dir, 'Programs', 'Open Skydive $1')
+    const installRoot = join(dir, 'Programs', 'Natta $1')
     assert.equal(spawned[0].args.at(-3), targetExe)
     assert.equal(spawned[0].args.at(-2), installRoot)
     assert.equal(spawned[0].args.at(-1), spawned[0].args[7])
     const scriptText = readFileSync(spawned[0].args[7], 'utf8')
-    assert.equal(scriptText.includes('Open Skydive $1'), false)
+    assert.equal(scriptText.includes('Natta $1'), false)
     assert.match(scriptText, /param\(\[int\]\$OldPid, \[string\]\$Installer, \[string\]\$ExpectedSha, \[string\]\$TargetExe, \[string\]\$InstallRoot, \[string\]\$SelfScript, \[switch\]\$Launch\)/)
     assert.match(scriptText, /-replace '\(\\\\\+\)\$', '\$1\$1'/)
     assert.match(scriptText, /-ArgumentList "\/S \/D=\$InstallRoot"/)
@@ -351,7 +351,7 @@ test('createUpdater enforces metadata read timeouts, byte caps, and cancels lega
       res.writeHead(200, { 'content-type': 'text/html' }).end('<html>release</html>')
       return
     }
-    if (req.url === '/releases/download/v0.7.0/open-skydive-linux-x64.tar.gz.sha256') {
+    if (req.url === '/releases/download/v0.7.0/natta-linux-x64.tar.gz.sha256') {
       if (mode === 'legacy-stall-sha') {
         res.writeHead(200, { 'content-type': 'text/plain' })
         res.write('abcd')
@@ -384,8 +384,8 @@ test('createUpdater enforces metadata read timeouts, byte caps, and cancels lega
       installTarget: {
         assetKey: 'linux-x64-tar',
         canInstallInPlace: true,
-        targetPath: join(dir, 'opt', 'open-skydive', 'open-skydive'),
-        installRoot: join(dir, 'opt', 'open-skydive'),
+        targetPath: join(dir, 'opt', 'natta', 'natta'),
+        installRoot: join(dir, 'opt', 'natta'),
       },
     })
 
@@ -465,7 +465,7 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
   const dir = mkdtempSync(join(tmpdir(), 'skydive-updater-linux-'))
   const userDataDir = join(dir, 'userData')
   const installParent = join(dir, 'opt-mount')
-  const installRoot = join(installParent, 'open-skydive')
+  const installRoot = join(installParent, 'natta')
   mkdirSync(installRoot, { recursive: true })
   const payload = Buffer.from('fake-linux-tar-gz-v0.7.0')
   const digest = hexSha(payload)
@@ -480,8 +480,8 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
             tag: 'v0.7.0',
             assets: {
               'linux-x64-tar': {
-                name: 'open-skydive-linux-x64.tar.gz',
-                url: `${baseUrl}/download/v0.7.0/open-skydive-linux-x64.tar.gz`,
+                name: 'natta-linux-x64.tar.gz',
+                url: `${baseUrl}/download/v0.7.0/natta-linux-x64.tar.gz`,
                 sha256: digest,
               },
             },
@@ -489,7 +489,7 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
           { status: 200, headers: { 'content-type': 'application/json' } },
         )
       }
-      if (url.endsWith('/open-skydive-linux-x64.tar.gz')) {
+      if (url.endsWith('/natta-linux-x64.tar.gz')) {
         return new Response(payload, { status: 200, headers: { 'content-length': String(payload.length) } })
       }
       return new Response('not found', { status: 404 })
@@ -511,7 +511,7 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
       installTarget: {
         assetKey: 'linux-x64-tar',
         canInstallInPlace: true,
-        targetPath: join(installRoot, 'open-skydive'),
+        targetPath: join(installRoot, 'natta'),
         installRoot,
       },
       execFileSyncImpl(cmd, args) {
@@ -528,7 +528,7 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
     await assert.rejects(() => failingUpdater.apply(), /缺少可执行文件/)
     assert.equal(existsSync(failedExtractDir), false)
     assert.deepEqual(
-      readdirSync(installParent).filter((name) => name.startsWith('.open-skydive.')),
+      readdirSync(installParent).filter((name) => name.startsWith('.natta.')),
       [],
     )
 
@@ -548,16 +548,16 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
       installTarget: {
         assetKey: 'linux-x64-tar',
         canInstallInPlace: true,
-        targetPath: join(installRoot, 'open-skydive'),
+        targetPath: join(installRoot, 'natta'),
         installRoot,
       },
       execFileSyncImpl(cmd, args) {
         assert.equal(cmd, 'tar')
         extractDirSeen = args[3]
         assert.equal(dirname(extractDirSeen), installParent)
-        const unpacked = join(extractDirSeen, 'open-skydive-linux-x64')
+        const unpacked = join(extractDirSeen, 'natta-linux-x64')
         mkdirSync(unpacked, { recursive: true })
-        writeFileSync(join(unpacked, 'open-skydive'), '#!/bin/sh\n')
+        writeFileSync(join(unpacked, 'natta'), '#!/bin/sh\n')
       },
       spawnImpl(cmd, args, opts) {
         spawned.push({ cmd, args, opts })
@@ -574,8 +574,8 @@ test('createUpdater extracts Linux archive inside installRoot parentDir and clea
     assert.equal(quitCount, 1)
     assert.equal(spawned.length, 1)
     assert.equal(existsSync(extractDirSeen), false)
-    const stagedDir = join(installParent, '.open-skydive.update-7002')
-    assert.equal(existsSync(join(stagedDir, 'open-skydive')), true)
+    const stagedDir = join(installParent, '.natta.update-7002')
+    assert.equal(existsSync(join(stagedDir, 'natta')), true)
     assert.equal(spawned[0].args[2], installRoot)
     assert.equal(spawned[0].args[3], stagedDir)
   } finally {
@@ -599,8 +599,8 @@ test('createUpdater rejects unsafe Windows installRoot and blocks concurrent/pos
           tag: 'v0.8.0',
           assets: {
             'win32-x64-installer': {
-              name: 'Open-Skydive-0.8.0-windows-x64.exe',
-              url: `${baseUrl}/download/v0.8.0/Open-Skydive-0.8.0-windows-x64.exe`,
+              name: 'Natta-0.8.0-windows-x64.exe',
+              url: `${baseUrl}/download/v0.8.0/Natta-0.8.0-windows-x64.exe`,
               sha256: digest,
             },
           },
@@ -608,7 +608,7 @@ test('createUpdater rejects unsafe Windows installRoot and blocks concurrent/pos
         { status: 200, headers: { 'content-type': 'application/json' } },
       )
     }
-    if (url.endsWith('/Open-Skydive-0.8.0-windows-x64.exe')) {
+    if (url.endsWith('/Natta-0.8.0-windows-x64.exe')) {
       return new Response(payload, { status: 200, headers: { 'content-length': String(payload.length) } })
     }
     return new Response('not found', { status: 404 })
@@ -631,7 +631,7 @@ test('createUpdater rejects unsafe Windows installRoot and blocks concurrent/pos
         installTarget: {
           assetKey: 'win32-x64-installer',
           canInstallInPlace: true,
-          targetPath: 'C:\\Custom\\Open Skydive.exe',
+          targetPath: 'C:\\Custom\\Natta.exe',
           installRoot: badRoot,
         },
         spawnImpl() {
@@ -650,8 +650,8 @@ test('createUpdater rejects unsafe Windows installRoot and blocks concurrent/pos
     }
 
     // 2. Concurrent check() during apply() and after apply() is suppressed, and downloaded installer stays intact.
-    const customRoot = join(dir, 'Custom Apps', 'Open Skydive')
-    const customExe = join(customRoot, 'Open Skydive.exe')
+    const customRoot = join(dir, 'Custom Apps', 'Natta')
+    const customExe = join(customRoot, 'Natta.exe')
     const spawned = []
     let quitCount = 0
     const updater = createUpdater({
@@ -679,7 +679,7 @@ test('createUpdater rejects unsafe Windows installRoot and blocks concurrent/pos
     })
 
     assert.equal((await updater.check()).phase, 'ready')
-    const stagedExe = join(dir, 'raceData', 'updates', 'Open-Skydive-0.8.0-windows-x64.exe')
+    const stagedExe = join(dir, 'raceData', 'updates', 'Natta-0.8.0-windows-x64.exe')
     assert.equal(existsSync(stagedExe), true)
     const fetchesBeforeApply = fetchCount
 
@@ -733,7 +733,7 @@ test('createUpdater supports bundled-voice installer sizes above 300 MiB up to M
         installTarget: {
           assetKey: 'darwin-arm64-dmg',
           canInstallInPlace: true,
-          targetPath: join(dir, 'Open Skydive.app'),
+          targetPath: join(dir, 'Natta.app'),
           installRoot: dir,
         },
         async fetchImpl(url) {
@@ -744,8 +744,8 @@ test('createUpdater supports bundled-voice installer sizes above 300 MiB up to M
                 tag: 'v0.6.3',
                 assets: {
                   'darwin-arm64-dmg': {
-                    name: 'Open-Skydive-0.6.3-mac-arm64.dmg',
-                    url: `${baseUrl}/download/v0.6.3/Open-Skydive-0.6.3-mac-arm64.dmg`,
+                    name: 'Natta-0.6.3-mac-arm64.dmg',
+                    url: `${baseUrl}/download/v0.6.3/Natta-0.6.3-mac-arm64.dmg`,
                     sha256: 'a'.repeat(64),
                   },
                 },
@@ -792,8 +792,8 @@ test('createUpdater supports bundled-voice installer sizes above 300 MiB up to M
       installTarget: {
         assetKey: 'linux-x64-tar',
         canInstallInPlace: true,
-        targetPath: join(dir, 'open-skydive', 'open-skydive'),
-        installRoot: join(dir, 'open-skydive'),
+        targetPath: join(dir, 'natta', 'natta'),
+        installRoot: join(dir, 'natta'),
       },
       async fetchImpl(url) {
         if (url.endsWith('/latest.json')) {
@@ -803,8 +803,8 @@ test('createUpdater supports bundled-voice installer sizes above 300 MiB up to M
               tag: 'v0.6.3',
               assets: {
                 'linux-x64-tar': {
-                  name: 'open-skydive-linux-x64.tar.gz',
-                  url: `${baseUrl}/download/v0.6.3/open-skydive-linux-x64.tar.gz`,
+                  name: 'natta-linux-x64.tar.gz',
+                  url: `${baseUrl}/download/v0.6.3/natta-linux-x64.tar.gz`,
                   sha256: smallSha,
                 },
               },
@@ -840,7 +840,7 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
   const linuxTarget = (root) => ({
     assetKey: 'linux-x64-tar',
     canInstallInPlace: true,
-    targetPath: join(root, 'open-skydive'),
+    targetPath: join(root, 'natta'),
     installRoot: root,
   })
   const manifestBody = (base, version) =>
@@ -849,8 +849,8 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
       tag: `v${version}`,
       assets: {
         'linux-x64-tar': {
-          name: 'open-skydive-linux-x64.tar.gz',
-          url: `${base}/download/v${version}/open-skydive-linux-x64.tar.gz`,
+          name: 'natta-linux-x64.tar.gz',
+          url: `${base}/download/v${version}/natta-linux-x64.tar.gz`,
           sha256: digest,
         },
       },
@@ -870,7 +870,7 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
       arch: 'x64',
       idleTimeoutMs: 60,
       env: { SKYDIVE_UPDATE_URL: baseUrl },
-      installTarget: linuxTarget(join(dir, 'open-skydive')),
+      installTarget: linuxTarget(join(dir, 'natta')),
       async fetchImpl(url, init) {
         if (url.endsWith('/latest.json')) {
           return new Response(manifestBody(baseUrl, '0.7.0'), {
@@ -905,7 +905,7 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
     // 2. Subsequent healthy check succeeds without wedged inflight state.
     mode = 'healthy'
     assert.equal((await withGuard(updater.check(), 'recovered download')).phase, 'ready')
-    assert.equal(existsSync(join(dir, 'userData', 'updates', 'open-skydive-linux-x64.tar.gz')), true)
+    assert.equal(existsSync(join(dir, 'userData', 'updates', 'natta-linux-x64.tar.gz')), true)
 
     // 3. Real loopback HTTP server stalling mid-body also aborts on idleTimeoutMs and leaves no .part-* file.
     const openSockets = new Set()
@@ -915,7 +915,7 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
         res.writeHead(200, { 'content-type': 'application/json' }).end(manifestBody(srvBase, '0.7.0'))
         return
       }
-      if (req.url === '/releases/download/v0.7.0/open-skydive-linux-x64.tar.gz') {
+      if (req.url === '/releases/download/v0.7.0/natta-linux-x64.tar.gz') {
         res.writeHead(200, { 'content-length': String(payload.length) })
         res.write(payload.subarray(0, 4))
         return
@@ -937,7 +937,7 @@ test('createUpdater aborts stalled download reads on idleTimeoutMs, removes part
         arch: 'x64',
         idleTimeoutMs: 80,
         env: { SKYDIVE_UPDATE_URL: `http://127.0.0.1:${server.address().port}/releases` },
-        installTarget: linuxTarget(join(dir, 'open-skydive')),
+        installTarget: linuxTarget(join(dir, 'natta')),
       })
       assert.equal((await withGuard(httpUpdater.check(), 'loopback HTTP stalled download')).phase, 'error')
       assert.deepEqual(readdirSync(join(dir, 'httpData', 'updates')), [])
@@ -977,8 +977,8 @@ test('createUpdater dispose() aborts in-flight checks and downloads, cleans part
       installTarget: {
         assetKey: 'linux-x64-tar',
         canInstallInPlace: true,
-        targetPath: join(dir, 'open-skydive', 'open-skydive'),
-        installRoot: join(dir, 'open-skydive'),
+        targetPath: join(dir, 'natta', 'natta'),
+        installRoot: join(dir, 'natta'),
       },
       onStatus: (s) => { if (disposed) statusesAfterDispose.push(s) },
       async fetchImpl(url, init) {
@@ -990,8 +990,8 @@ test('createUpdater dispose() aborts in-flight checks and downloads, cleans part
               tag: 'v0.8.0',
               assets: {
                 'linux-x64-tar': {
-                  name: 'open-skydive-linux-x64.tar.gz',
-                  url: `${baseUrl}/download/v0.8.0/open-skydive-linux-x64.tar.gz`,
+                  name: 'natta-linux-x64.tar.gz',
+                  url: `${baseUrl}/download/v0.8.0/natta-linux-x64.tar.gz`,
                   sha256: digest,
                 },
               },

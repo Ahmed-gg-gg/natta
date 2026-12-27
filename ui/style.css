@@ -1,3 +1,4 @@
+@import url('./arabic.css');
 @import url('./workflow-library.css');
 @import url('./workflow-rehearsal.css');
 @import url('./ink.css');
@@ -159,7 +160,7 @@ header {
   font-weight: 660;
   letter-spacing: -0.6px;
   gap: 9px;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .brand i {
   width: 28px;
@@ -206,8 +207,8 @@ header {
   font-weight: 550;
 }
 #connectLabel {
-  margin-left: 4px;
-  padding-left: 11px;
+  margin-inline-start: 4px;
+  padding-inline-start: 11px;
   border-left: 1px solid var(--line);
 }
 footer .shortcuts {
@@ -360,7 +361,7 @@ p {
   gap: 8px;
 }
 .swatches > span {
-  margin-right: 10px;
+  margin-inline-end: 10px;
   color: var(--muted);
 }
 #tools button {
@@ -699,7 +700,7 @@ footer {
   border-radius: 12px;
   background: #f4f7fc;
   border: 1px solid #dce5f4;
-  text-align: left;
+  text-align: start;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -786,7 +787,7 @@ footer {
   border-radius: 8px;
   background: white;
   border: 1px solid #e1e7f0;
-  text-align: left;
+  text-align: start;
   white-space: normal;
 }
 .bgSourceLink:hover {
@@ -829,11 +830,11 @@ footer {
   color: var(--muted);
 }
 #review {
-  text-align: right;
+  text-align: end;
 }
 #messageRecipient,
 #why {
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 #messageRecipient {
@@ -847,13 +848,13 @@ footer {
   overflow-y: auto;
 }
 #review .solid {
-  margin-left: 16px;
+  margin-inline-start: 16px;
 }
 #resume {
   margin: 10px 0 0 auto;
 }
 #pausedLabel {
-  margin-right: auto;
+  margin-inline-end: auto;
   color: #8f4d00;
 }
 #pausedLabel:not([hidden]) ~ #resume {
@@ -991,7 +992,7 @@ input[type='checkbox'] {
 #liveBadge,
 #advancedMode,
 #traySummary {
-  float: right;
+  float: inline-end;
   color: var(--muted);
   font-size: 12px;
 }
@@ -1126,7 +1127,7 @@ input[type='checkbox'] {
 }
 #testConnection,
 #testQwen {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 #testResult,
 #qwenResult,
@@ -1222,7 +1223,7 @@ input[type='checkbox'] {
 }
 .doctorFix {
   margin-top: 2px;
-  padding-left: 14px;
+  padding-inline-start: 14px;
   color: var(--muted);
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1349,7 +1350,7 @@ input[type='checkbox'] {
   color: #ad2b20;
 }
 #erase {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 #grip i {
   display: block;
@@ -1499,7 +1500,7 @@ kbd {
   }
   #compose {
     gap: 3px;
-    padding-left: 9px;
+    padding-inline-start: 9px;
     height: 56px;
   }
   #prompt {
@@ -1852,7 +1853,7 @@ body:not(.desktop) #status {
   display: flex;
   width: 100%;
   padding: 16px 4px;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   border-top: 1px solid var(--line);
   gap: 14px;
@@ -1945,7 +1946,7 @@ body:not(.desktop) #status {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  text-align: left;
+  text-align: start;
   gap: 2px;
   padding: 9px 11px;
   border-radius: 11px;
@@ -2261,7 +2262,7 @@ body:not(.desktop) #status {
 #launchReady::before,
 #launchVoiceState[data-ready='true']::before {
   content: '✓';
-  margin-right: 5px;
+  margin-inline-end: 5px;
   font-weight: 700;
 }
 .launchModes {
@@ -2425,7 +2426,7 @@ body:not(.desktop) #status {
   display: none;
 }
 .standby #launchBack {
-  float: right;
+  float: inline-end;
   margin: 0 0 0 14px;
 }
 .standby #launchConnected {
@@ -2622,7 +2623,7 @@ body:not(.desktop) #status {
   display: none;
 }
 .desktop.trial-floating #launchBack {
-  float: right;
+  float: inline-end;
   margin: 0 0 0 10px;
 }
 .desktop.trial-floating .trialStep {
@@ -2752,7 +2753,7 @@ body:not(.desktop) #status {
   margin: 10px 0;
   padding: 14px 16px;
   border-radius: 16px;
-  text-align: left;
+  text-align: start;
   background: var(--surface);
   box-shadow: 0 1px 3px #18233713;
 }
@@ -2767,7 +2768,7 @@ body:not(.desktop) #status {
 }
 #macAccess div > button:disabled { color: #067556; background: #e4f6ed; opacity: 1; }
 #macAccess > button, #macAccess span button, #macRepairMic { color: var(--blue); font-size: 13px; }
-#macAccess span button { display: block; padding: 0; margin-top: 3px; text-align: left; white-space: normal; line-height: 1.35; }
+#macAccess span button { display: block; padding: 0; margin-top: 3px; text-align: start; white-space: normal; line-height: 1.35; }
 #macRepairMic { display: block; margin: 10px auto; white-space: normal; line-height: 1.35; }
 #macIntro[data-page="access"] #macBody { padding-top: 12px; }
 #macIntro[data-page="access"] #macGlyph { margin-top: 12px; }
@@ -2792,7 +2793,7 @@ body:not(.desktop) #status {
   margin-bottom: 15px;
 }
 .macFoot { padding: 12px 20px 20px; gap: 15px; }
-#macNext { margin-left: auto; min-height: 38px; padding-inline: 22px; }
+#macNext { margin-inline-start: auto; min-height: 38px; padding-inline: 22px; }
 #macBack { background: #e6eaf0; border-radius: 50%; width: 38px; height: 38px; }
 #macMore, #macMenu { color: #58657b; }
 #macTools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -2813,7 +2814,7 @@ body:not(.desktop) #status {
 #macCommand button { width: 30px; height: 34px; }
 #macCommand .solid { width: 34px; border-radius: 50%; padding: 0; }
 #macBar .between { margin: 12px 0 0 2px; font-size: 13px; gap: 16px; }
-#macScope { margin-right: auto; color: var(--muted); }
+#macScope { margin-inline-end: auto; color: var(--muted); }
 #macModels { color: var(--blue); font-weight: 600; }
 #macBarError { margin-top: 8px; color: #b02a24; }
 [data-mac]:not(.trial-floating) .launchPane { flex: 1; padding-block: 8px 22px; }
@@ -2841,7 +2842,7 @@ body:not(.desktop) #status {
 #workflowsPanel {
   position: absolute;
   bottom: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   width: min(440px, 100%);
   max-height: min(68vh, 540px);
   overflow-y: auto;

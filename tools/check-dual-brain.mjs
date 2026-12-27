@@ -295,7 +295,7 @@ const server = createServer(async (req, res) => {
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const endpoint = 'http://127.0.0.1:' + server.address().port
-const profile = await mkdtemp(join(tmpdir(), 'open-skydive-dual-brain-'))
+const profile = await mkdtemp(join(tmpdir(), 'natta-dual-brain-'))
 const flags = ['--user-data-dir=' + profile, '--lang=en-US', '--disable-gpu', '--disable-dev-shm-usage']
 // Fixture evidence and progress assertions use a fixed English interface.
 const localeEnv = process.platform === 'linux' ? { LANG: 'C', LC_ALL: 'C', LANGUAGE: 'en_US:en' } : {}

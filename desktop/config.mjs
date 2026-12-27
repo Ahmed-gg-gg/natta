@@ -77,7 +77,10 @@ export function loadConfig(file, env = process.env) {
     textOnly: isDeepSeekTextModel(name),
     effort: opts.SKYDIVE_EFFORT ?? (OPENAI_MODELS.includes(name) ? 'low' : undefined),
   })
-  const valenEnabled = opts.VALEN_DISABLED !== '1'
+  // Upstream sends screenshots and transcripts to a free hosted service by default. Here a
+  // third party is only contacted after someone sets its address. Dual mode still works
+  // without it: the planner checks each target again in a second, independent request.
+  const valenEnabled = opts.VALEN_DISABLED !== '1' && Boolean(opts.VALEN_API_URL?.trim())
   const valenUrl = valenEnabled
     ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions')
     : null

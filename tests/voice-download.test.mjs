@@ -109,7 +109,7 @@ test('probeSource reads a bounded ranged sample and learns the total size', asyn
   assert.equal(calls.length, 1)
   assert.equal(calls[0].init.headers.range, 'bytes=0-3')
   assert.equal(calls[0].init.redirect, 'manual')
-  assert.match(calls[0].init.headers['user-agent'], /open-skydive/)
+  assert.match(calls[0].init.headers['user-agent'], /natta/)
 
   await assert.rejects(
     probeSource(source, {

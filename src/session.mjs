@@ -46,6 +46,7 @@ import { browserAddress, quickPlan, withdrawnAddress } from './fast.mjs'
 import { formatFollowUpRevision, validateFollowUpDecision } from './follow-up.mjs'
 import { normalizeBackgroundSearchRequest, parseBackgroundSearchRequest } from './background-browser.mjs'
 import { planLocal, withdrawnCommand as withdrawn } from './local.mjs'
+import { arabicControl, arabicCorrection, arabicNewTask, claimsArabicAction, hasArabic } from './arabic.mjs'
 
 export const COUNTDOWN_MS = 2500
 export const REVISION_WAIT_MS = 10_000
@@ -237,6 +238,8 @@ function repeatedClickFeedback(task, a, config) {
 }
 
 export function goalCorrection(text) {
+  const arabic = arabicCorrection(text)
+  if (arabic !== undefined) return arabic
   const marked =
     /^(?:改口\s*[:：,，。…]*\s*|(?:revise|modificar)\s*[:：]\s*|revise the current task\b\s*[:：,]?\s*)([\s\S]*)$/i.exec(text)
   if (marked) return marked[1].trim()
@@ -276,12 +279,13 @@ function keepsInterruptedText(revision) {
     rest.every((part) => /^(?:(?:补充|添加)备注|(?:不要|别)发送|add a note|do not send|don't send|añade una nota|no enviar)$/i.test(part))
 }
 
-export const newTask = /^(?:new task|新任务)\s*[:：]\s*(.+)$/i
+const newTask = /^(?:new task|新任务)\s*[:：]\s*(.+)$/i
+export const newTaskGoal = (text) => newTask.exec(text)?.[1] ?? arabicNewTask(text)
 
 function followUpKind(text) {
   // "Actually, what have you done?" is still a question. A bare
   // correction marker must reach the existing wait-for-revision path.
-  const payload = goalCorrection(text) ?? newTask.exec(text)?.[1] ?? text
+  const payload = goalCorrection(text) ?? newTaskGoal(text) ?? text
   if (!payload) return
   const question = questionKind(payload)
   if (question && question !== 'clarify') return question
@@ -358,6 +362,7 @@ function repeatedInput(history, a, currentFocus = null, pending = null, frameCha
 // An answer, a limitation or a guide annotation can be useful with zero
 // inputs. Only reject affirmative claims about explicit manipulation requests.
 function claimedAction(goal, answer) {
+  if (claimsArabicAction(goal, answer)) return true
   if (/[?？]/.test(goal)) return false
   const request = goal.replace(/^(?:please |请帮我|请|帮我|麻烦你)\s*/i, '')
   const imperative =
@@ -1677,7 +1682,7 @@ export class Session {
       this.#clearRevisionTimer()
       task.awaitingRevision = false
     }
-    const zh = /\p{Script=Han}/u.test(text)
+    const zh = hasArabic(text) ? 'ar' : /\p{Script=Han}/u.test(text)
     const progress = progressOf(task, this.config.dryRun)
     const show = (answer) => {
       // Leave the pause (including checkpoint and workflow controls) intact.
@@ -1697,7 +1702,7 @@ export class Session {
       answer = await untilAbort(explain(provider, progress, signal, zh), signal)
       signal.throwIfAborted()
     } catch {
-      answer = zh ? '暂时无法解释，任务仍已暂停。' : 'Explanation unavailable. The task is still paused.'
+      answer = zh === 'ar' ? 'مش قادر أشرح دلوقتي. المهمة لسه واقفة.' : zh ? '暂时无法解释，任务仍已暂停。' : 'Explanation unavailable. The task is still paused.'
     }
     if (this.#answer !== controller) return
     this.#answer = null
@@ -1740,12 +1745,12 @@ export class Session {
     const paused = !live && this.task && this.state.phase === 'paused'
     if (!text || text.length > 2500)
       return paused ? this.#answerPaused('clarify', text) : this.stop('请输入 1 到 2500 个字符')
-    if (!live && /^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text)) return this.stop()
+    if (!live && (/^(停止|停下|取消|stop|cancel)[。.!！]?$/i.test(text) || arabicControl(text) === 'stop')) return this.stop()
     if (!live && !this.task && !flow) {
       const grid = this.host.gridCommand?.(text)
       if (grid != null) return grid
     }
-    if (paused && /^(继续|resume)[。.!！]?$/i.test(text)) return this.resume()
+    if (paused && (/^(继续|resume)[。.!！]?$/i.test(text) || arabicControl(text) === 'resume')) return this.resume()
     if (!live && this.task) {
       const kind = followUpKind(text)
       if (kind === 'pause') {
@@ -1771,7 +1776,7 @@ export class Session {
     const guideRevision = guide && prev?.walkthrough
       ? (guide.parseRevision?.(text) ?? (route === 'revise' ? text : null))
       : null
-    const replacement = paused && newTask.exec(text)
+    const replacement = paused && newTaskGoal(text)
     const awaitingRevision = Boolean(!live && prev?.awaitingRevision && !replacement)
     // A bare selection can complete a choice, but is ambiguous without one.
     // Never restrict the vocabulary of an explicit revision or a new task.
@@ -1791,7 +1796,7 @@ export class Session {
       Boolean(prev?.voiceBargeIn) &&
       !prev?.awaitingRevision
     if (paused && correction === undefined) {
-      if (replacement) text = replacement[1]
+      if (replacement) text = replacement
       // A switch uses the user's exact words. Classifier text may only revise a task.
       else if (!voiceReplace && decision?.choice !== 'switch') {
         if (decision) {

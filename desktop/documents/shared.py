@@ -1,4 +1,4 @@
-"""Shared contract helpers for Open Skydive local document modules.
+"""Shared contract helpers for Natta local document modules.
 
 Zero third-party dependencies: uses Python standard library only so runner.py and
 modules (sheet.py, word.py, slides.py, pdf.py) can import this safely even when

@@ -1,10 +1,11 @@
+import { arabicQuestion } from './arabic.mjs'
 import { declined, withdrawn } from './local.mjs'
 
 // Keep quoted labels and text values together, including their punctuation.
 export function requestClauses(text, quoted = '""') {
   return text
     .replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, quoted)
-    .split(/[,，。;；!！…]+|\.(?=\s|$)/)
+    .split(/[,，،。;；؛!！…]+|\.(?=\s|$)/)
     .map((part) => part.trim())
     .filter(Boolean)
 }
@@ -24,7 +25,7 @@ export function changeIntent(text) {
 
 // Speech recognizers can omit the punctuation of a spoken question.
 export function hasQuestionEnding(text) {
-  return /[?？]|[吗呢么没不]$|没有$/.test(text)
+  return /[?？؟]|[吗呢么没不]$|没有$/.test(text)
 }
 
 // Keep the outer question visible. Mask only a noun modifier in a target
@@ -52,6 +53,8 @@ function questionClause(text) {
 // Questions are not commands. This runs before withdrawal, correction, URL
 // and workflow parsers, some of which intentionally strip polite questions.
 export function questionKind(text) {
+  const arabic = arabicQuestion(text)
+  if (arabic) return arabic
   if (/[?？]$/.test(text) && /https?:\/\//i.test(text)) return 'clarify'
   const phrase = text.trim()
     .replace(/^(?:pause\b|wait\b|hold on\b|暂停|等一下|等等)[\s,，.。!！:：…]*/i, '')
@@ -109,7 +112,23 @@ export function progressOf(task, dryRun) {
   }
 }
 
+const arabicLabels = {
+  click: 'ضغطة', rightClick: 'كليك يمين', doubleClick: 'ضغطتين', type: 'كتابة', key: 'زرار من الكيبورد', scroll: 'تمرير',
+  drag: 'سحب', move: 'تحريك الماوس', wait: 'انتظار', mark: 'تعليم على الشاشة', send: 'طلب إرسال', other: 'خطوة',
+}
+
+function arabicStatus(p) {
+  const last = p.last ? '، وآخر خطوة كانت ' + arabicLabels[p.last] : ''
+  const next = p.pending ? arabicLabels[p.pending] : 'محتاج أبص على الشاشة تاني'
+  const uncertain = p.uncertain
+    ? 'آخر ' + arabicLabels[p.uncertain] + ' اتقطعت ومش متأكد إنها اتنفذت' + (p.dispatched == null ? '' : ' (اتكتب ' + p.dispatched + ' حرف)')
+    : 'مفيش خطوة اتقطعت في النص'
+  return (p.dryRun ? 'جرّبت من غير تنفيذ ' : 'نفّذت ') + p.steps + ' خطوة' + last + '. اللي جاي: ' + next + '. ' + uncertain + '. لسه ماراجعتش الشاشة دلوقتي.'
+}
+
+// zh is true for Chinese, 'ar' for Arabic and false for every other language.
 function statusText(p, zh) {
+  if (zh === 'ar') return arabicStatus(p)
   const label = (name) => labels[name][zh ? 1 : 0]
   const last = p.last ? (zh ? '，最近一步是' : ', last step: ') + label(p.last) : ''
   const next = p.pending ? label(p.pending) : zh ? '待重新检查' : 'needs a fresh check'
@@ -141,6 +160,17 @@ const explanations = {
     '任务已暂停。记录里没有足够证据说明该决定的原因。'],
 }
 
+const arabicExplanations = {
+  interrupted: 'فيه خطوة كتابة أو ضغط اتقطعت في النص. مش عارف اتنفذت ولا لأ، ولو كررتها ممكن تتعمل مرتين.',
+  checkpoint: 'المهمة وصلت لنقطة مراجعة ومستنية موافقتك عشان تكمل.',
+  draftReview: 'الخطوة الجاية كانت هتبعت الرسالة، فوقفت قبل الإرسال. سؤالك مش هيتحسب موافقة.',
+  review: 'الخطوة الجاية كانت مستنية موافقتك. الطلب ده اتلغى لما وقفنا، ولسه ماراجعتش المكان تاني.',
+  planning: 'كنت بخطط للخطوة الجاية لما وقفتني. الخطة اتلغت والمهمة لسه واقفة.',
+  pending: 'كان فيه خطوة مقترحة ووقفت قبل التنفيذ. مش هقدر أتأكد من مكانها من غير ما أبص على الشاشة.',
+  screen: 'مابصيتش على الشاشة دلوقتي، فمقدرش أأكد إيه الظاهر عليها.',
+  unknown: 'المهمة واقفة، ومفيش سبب مسجل للقرار ده.',
+}
+
 // A host can select a grounded explanation, never supply arbitrary narration.
 // Even a valid stream prefix is not an answer. Reject the entire stream if
 // any event is a tool call, an action, or anything outside this vocabulary.
@@ -168,11 +198,15 @@ export async function explain(provider, progress, signal, zh) {
     } else reason = result
     if (!reasons.includes(reason)) throw Error()
   }
-  return explanations[reason][zh ? 1 : 0]
+  return zh === 'ar' ? arabicExplanations[reason] : explanations[reason][zh ? 1 : 0]
 }
 
 export function localReply(kind, progress, zh, canRevise) {
   if (kind === 'status') return statusText(progress, zh)
+  if (zh === 'ar') {
+    if (kind === 'screen') return arabicExplanations.screen
+    return canRevise ? 'تحب أقولك وصلت لفين، ولا أكمّل، ولا أعدّل المهمة، ولا أوقف؟' : 'تحب أقولك وصلت لفين ولا أوقف المهمة؟'
+  }
   if (kind === 'screen') return explanations.screen[zh ? 1 : 0]
   if (canRevise) return zh ? '你想询问进度、继续、修改还是停止任务？' : 'Ask about progress, resume, revise or stop?'
   return zh ? '你想询问进度还是停止任务？' : 'Ask about progress or stop the task?'

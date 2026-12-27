@@ -152,9 +152,7 @@ export function askPolicyNote(policy, { dual = false, migrated = false } = {}) {
           : '智能审批（推荐）：仅自动执行控件与后果可判定的低风险操作；无标签图标、发送、删除、支付、发布、授权、终端及密码字段始终确认。'
         : '每次询问：每次真实点击、拖动、键入和按键都需明确确认，禁用自动倒计时与合并批准。'
   if (!migrated) return t(base)
-  const prefix = en
-    ? 'Migrated from your previous approval setting. '
-    : '已按原有确认习惯迁移当前档位，可随时切换。'
+  const prefix = pick('Migrated from your previous approval setting. ', '已按原有确认习惯迁移当前档位，可随时切换。')
   return prefix + t(base)
 }
 
@@ -245,41 +243,33 @@ export function axSlotSupported(slot, model) {
 export function axPlatformName(caps) {
   const platform = caps?.axTree?.platform || caps?.platform || 'darwin'
   if (platform === 'win32') {
-    return en ? 'Windows UI Automation' : 'Windows 界面自动化（UIA）'
+    return pick('Windows UI Automation', 'Windows 界面自动化（UIA）')
   }
   if (platform === 'linux') {
     const wayland = Boolean(caps?.axTree?.wayland || caps?.linuxSession?.wayland)
     return wayland
-      ? en
-        ? 'Linux AT-SPI (Wayland, read-only observation)'
-        : 'Linux AT-SPI（Wayland 只读观察）'
+      ? pick('Linux AT-SPI (Wayland, read-only observation)', 'Linux AT-SPI（Wayland 只读观察）')
       : en
         ? 'Linux AT-SPI (X11)'
         : 'Linux AT-SPI（X11）'
   }
-  return en ? 'macOS Accessibility' : 'macOS 辅助功能'
+  return pick('macOS Accessibility', 'macOS 辅助功能')
 }
 
 export function localAxDisclosure(caps, { area } = {}) {
   const backend = axPlatformName(caps)
   const wayland = Boolean(caps?.axTree?.wayland || caps?.linuxSession?.wayland)
   const parts = [
-    en
-      ? `Reads visible control names, roles, states and geometry locally inside ${area} via ${backend} without requiring any vision model. Supports offline control numbers (1–48) and by-name actions. Turning this on never enables model sharing and never sends control text, focus, or screenshots to any remote model. Password fields are excluded; turning this off stops the AX worker and clears cached snapshots.`
-      : `通过 ${backend} 仅在本机读取${area}内可见控件的名称、角色、状态与几何位置，无需配置视觉模型。支持离线控件编号（1–48）和按名称操作。开启本地读取绝不会自动开启向模型共享，也不会将控件文本、焦点信息或截图发往远端模型。密码框始终排除；关闭后立即停止 AX Worker 并清空缓存快照。`,
+    pick(`Reads visible control names, roles, states and geometry locally inside ${area} via ${backend} without requiring any vision model. Supports offline control numbers (1–48) and by-name actions. Turning this on never enables model sharing and never sends control text, focus, or screenshots to any remote model. Password fields are excluded; turning this off stops the AX worker and clears cached snapshots.`, `通过 ${backend} 仅在本机读取${area}内可见控件的名称、角色、状态与几何位置，无需配置视觉模型。支持离线控件编号（1–48）和按名称操作。开启本地读取绝不会自动开启向模型共享，也不会将控件文本、焦点信息或截图发往远端模型。密码框始终排除；关闭后立即停止 AX Worker 并清空缓存快照。`),
   ]
   if (wayland) {
     parts.push(
-      en
-        ? 'On Wayland, top-level window occlusion cannot be reliably verified, so controls stay read-only while preserving password protection.'
-        : 'Wayland 会话无法可靠确认跨顶层窗口遮挡，仅保持只读观察并保留密码区域保护，不作为自动点击目标。',
+      pick('On Wayland, top-level window occlusion cannot be reliably verified, so controls stay read-only while preserving password protection.', 'Wayland 会话无法可靠确认跨顶层窗口遮挡，仅保持只读观察并保留密码区域保护，不作为自动点击目标。'),
     )
   }
   if (caps?.axTree?.trusted === false) {
     parts.push(
-      en
-        ? 'Accessibility permission is currently unavailable; local control reading stops safely and local commands remain available.'
-        : '当前未授予辅助功能权限，本地控件读取将安全停下，仍可使用本地命令。',
+      pick('Accessibility permission is currently unavailable; local control reading stops safely and local commands remain available.', '当前未授予辅助功能权限，本地控件读取将安全停下，仍可使用本地命令。'),
     )
   }
   return parts.join(' ')
@@ -368,7 +358,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
 
   let checkId = 0
   let lastPhraseKey = ''
-  const currentSpeechLanguage = () => caps?.speechLanguage || (en ? 'en' : 'zh')
+  const currentSpeechLanguage = () => caps?.speechLanguage || (['ar', 'zh'].includes(lang) ? lang : 'en')
   const currentSpeechPack = () => caps?.speechPack || 'zh-en'
   const currentPhrase = () => testPhraseFor(currentSpeechLanguage(), en)
   const phraseHint = () => {
@@ -539,7 +529,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
                 ? t('Wayland 指针操作会移动系统光标，无法自动归位，键盘输入已禁用。')
                 : t('Wayland 未确认全局停止快捷键，仅申请屏幕共享用于标注，不申请鼠标或键盘权限。')
             : t('桌面控制需要 X11 会话。Wayland 下仍可使用练习画布。')
-          : t('请让 Open Skydive 与目标应用使用相同的权限级别。')
+          : t('请让 Natta 与目标应用使用相同的权限级别。')
       return
     }
     const current = caps
@@ -570,9 +560,9 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     }
     if (!access.accessibility && access.canRevealApp) {
       box.append(pick(
-        'Already enabled? Quit Open Skydive, remove the old Accessibility entry, add this copy and reopen it.',
-        '若辅助功能已开启，请退出 Open Skydive，移除旧授权项，重新添加当前应用后再打开。',
-        'Si ya está activado, cierra Open Skydive, elimina la entrada anterior de Accesibilidad, añade esta copia y vuelve a abrirla.',
+        'Already enabled? Quit Natta, remove the old Accessibility entry, add this copy and reopen it.',
+        '若辅助功能已开启，请退出 Natta，移除旧授权项，重新添加当前应用后再打开。',
+        'Si ya está activado, cierra Natta, elimina la entrada anterior de Accesibilidad, añade esta copia y vuelve a abrirla.',
       ))
       const reveal = document.createElement('button')
       reveal.textContent = pick('Show this copy in Finder', '在访达中显示当前应用', 'Mostrar esta copia en Finder')
@@ -710,9 +700,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.hidden = false
       box.dataset.state = 'warn'
       const text = document.createElement('p')
-      text.textContent = en
-        ? 'This sk- prefix is shared by multiple providers. Choose a destination before testing or connecting (nothing is sent until you confirm):'
-        : '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：'
+      text.textContent = pick('This sk- prefix is shared by multiple providers. Choose a destination before testing or connecting (nothing is sent until you confirm):', '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：')
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       for (const candidate of det.candidates) {
@@ -751,17 +739,13 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const curLabel = PROVIDER_LABELS[provider] || provider
       const curHost = providerHost(provider).replace(/^https?:\/\//, '')
       const text = document.createElement('p')
-      text.textContent = en
-        ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Confirm destination before sending:`
-        : `本地识别为 ${suggestedLabel} 密钥（将发往 ${suggestedHost}）。请先确认目标服务商：`
+      text.textContent = pick(`Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Confirm destination before sending:`, `本地识别为 ${suggestedLabel} 密钥（将发往 ${suggestedHost}）。请先确认目标服务商：`)
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       const useSuggested = document.createElement('button')
       useSuggested.type = 'button'
       useSuggested.disabled = busy
-      useSuggested.textContent = en
-        ? `Use ${suggestedLabel} (${suggestedHost})`
-        : `使用 ${suggestedLabel}（${suggestedHost}）`
+      useSuggested.textContent = pick(`Use ${suggestedLabel} (${suggestedHost})`, `使用 ${suggestedLabel}（${suggestedHost}）`)
       useSuggested.onclick = () => {
         provider = det.provider
         confirmedKeyProvider = det.provider
@@ -771,9 +755,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const keepCurrent = document.createElement('button')
       keepCurrent.type = 'button'
       keepCurrent.disabled = busy
-      keepCurrent.textContent = en
-        ? `Keep ${curLabel} (${curHost})`
-        : `仍发往 ${curLabel}（${curHost}）`
+      keepCurrent.textContent = pick(`Keep ${curLabel} (${curHost})`, `仍发往 ${curLabel}（${curHost}）`)
       keepCurrent.onclick = () => {
         confirmedKeyProvider = provider
         resetTest()
@@ -788,9 +770,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.dataset.state = 'ok'
       const label = PROVIDER_LABELS[det.provider] || det.provider
       const host = det.endpoint.replace(/^https?:\/\//, '')
-      box.textContent = en
-        ? `Locally recognized as ${label} key · Destination: ${host}`
-        : `本地识别为 ${label} 密钥 · 将发往 ${host}`
+      box.textContent = pick(`Locally recognized as ${label} key · Destination: ${host}`, `本地识别为 ${label} 密钥 · 将发往 ${host}`)
       return false
     }
     if (det.kind === 'ambiguous' && confirmedKeyProvider === provider) {
@@ -798,9 +778,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.dataset.state = 'ok'
       const label = PROVIDER_LABELS[provider] || provider
       const host = providerHost(provider).replace(/^https?:\/\//, '')
-      box.textContent = en
-        ? `Destination confirmed: ${label} (${host})`
-        : `已确认目标服务商：${label}（${host}）`
+      box.textContent = pick(`Destination confirmed: ${label} (${host})`, `已确认目标服务商：${label}（${host}）`)
       return false
     }
     box.hidden = true
@@ -827,20 +805,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const customHost = baseValid ? new URL($('launchCustomBaseUrl').value.trim()).origin : ''
       const text = document.createElement('p')
       text.textContent = customHost
-        ? en
-          ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider or explicitly confirm sending to ${customHost}:`
-          : `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。建议切换至官方服务商，或明确确认发往 ${customHost}：`
-        : en
-          ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider, or enter a valid custom base URL first:`
-          : `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。可一键切换至官方服务商，或先填写自定义服务地址：`
+        ? pick(`Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider or explicitly confirm sending to ${customHost}:`, `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。建议切换至官方服务商，或明确确认发往 ${customHost}：`)
+        : pick(`Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider, or enter a valid custom base URL first:`, `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。可一键切换至官方服务商，或先填写自定义服务地址：`)
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       const useOfficial = document.createElement('button')
       useOfficial.type = 'button'
       useOfficial.disabled = busy
-      useOfficial.textContent = en
-        ? `Use ${suggestedLabel} (${suggestedHost})`
-        : `使用 ${suggestedLabel}（${suggestedHost}）`
+      useOfficial.textContent = pick(`Use ${suggestedLabel} (${suggestedHost})`, `使用 ${suggestedLabel}（${suggestedHost}）`)
       useOfficial.onclick = () => {
         const keyValue = $('launchCustomKey').value
         $('launchCustomKey').value = ''
@@ -858,9 +830,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       keepCustom.type = 'button'
       keepCustom.disabled = busy
       keepCustom.textContent = customHost
-        ? en
-          ? `Keep custom (${customHost})`
-          : `仍发往 ${customHost}`
+        ? pick(`Keep custom (${customHost})`, `仍发往 ${customHost}`)
         : t('服务地址')
       keepCustom.onclick = () => {
         if (!hasValidCustomBaseUrl($('launchCustomBaseUrl').value)) {
@@ -881,21 +851,15 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const host = baseValid ? new URL($('launchCustomBaseUrl').value.trim()).origin : ''
       const text = document.createElement('p')
       text.textContent = baseValid
-        ? en
-          ? `Confirm sending this key to custom endpoint ${host} (nothing is sent until you confirm):`
-          : `请确认将该密钥发往自定义端点 ${host}（确认前不会发送密钥）：`
-        : en
-          ? 'Enter a valid base URL first before confirming this key.'
-          : '请先填写有效的服务地址，再确认发送此密钥。'
+        ? pick(`Confirm sending this key to custom endpoint ${host} (nothing is sent until you confirm):`, `请确认将该密钥发往自定义端点 ${host}（确认前不会发送密钥）：`)
+        : pick('Enter a valid base URL first before confirming this key.', '请先填写有效的服务地址，再确认发送此密钥。')
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
       const confirmBtn = document.createElement('button')
       confirmBtn.type = 'button'
       confirmBtn.disabled = busy
       confirmBtn.textContent = baseValid
-        ? en
-          ? `Send to ${host}`
-          : `确认发往 ${host}`
+        ? pick(`Send to ${host}`, `确认发往 ${host}`)
         : t('服务地址')
       confirmBtn.onclick = () => {
         if (!hasValidCustomBaseUrl($('launchCustomBaseUrl').value)) {
@@ -914,7 +878,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.hidden = false
       box.dataset.state = 'ok'
       const host = new URL($('launchCustomBaseUrl').value.trim()).origin
-      box.textContent = en ? `Destination confirmed: ${host}` : `已确认目标端点：${host}`
+      box.textContent = pick(`Destination confirmed: ${host}`, `已确认目标端点：${host}`)
       return false
     }
     box.hidden = true
@@ -1021,12 +985,10 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       status.textContent = codexLoginNotice.message
     } else if (!info.loggedIn) {
       status.textContent =
-        (en ? `Official component ${info.cliVersion} ready (isolated). ` : `官方登录组件 ${info.cliVersion} 已就绪（只读隔离已验证）。`) +
+        (pick(`Official component ${info.cliVersion} ready (isolated). `, `官方登录组件 ${info.cliVersion} 已就绪（只读隔离已验证）。`)) +
         probeMessage('codexUnauthenticated', 'codex')
     } else {
-      status.textContent = en
-        ? `Official component ${info.cliVersion} ready${plan}.`
-        : `官方登录组件 ${info.cliVersion} 已就绪${plan}。`
+      status.textContent = pick(`Official component ${info.cliVersion} ready${plan}.`, `官方登录组件 ${info.cliVersion} 已就绪${plan}。`)
     }
 
     if (!info.loggedIn) {
@@ -1571,9 +1533,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const modelLabel = ready ? model?.model || recipient : recipient
     const clickFocusNote = wayland
       ? t('Wayland 指针操作会移动系统光标，无法自动归位，键盘输入已禁用。')
-      : en
-        ? 'Actual clicks briefly borrow the cursor and may switch the foreground window.'
-        : '实际点击会短暂借用光标并可能切换目标前台窗口。'
+      : pick('Actual clicks briefly borrow the cursor and may switch the foreground window.', '实际点击会短暂借用光标并可能切换目标前台窗口。')
     const endpointNote = localPlanner
       ? t('请确认该服务在本机推理，服务本身可能转发数据。')
       : slot === 'codex'
@@ -1586,9 +1546,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       `Con el reconocimiento sin conexión, el audio del micrófono se queda en el dispositivo. ${recipient} recibe ${sharesPartials ? 'transcripciones parciales, ' : ''}comandos transcritos y escritos, acciones recientes e imágenes de ${launchArea}. ${endpointNote}`,
     )
     const controlNote = guideEnabled
-      ? en
-        ? 'Open Skydive will only draw annotations on screen without clicking or typing.'
-        : 'Open Skydive 只会在屏幕上绘制标注，不会点击或输入。'
+      ? pick('Natta will only draw annotations on screen without clicking or typing.', 'Natta 只会在屏幕上绘制标注，不会点击或输入。')
       : pick('Steps can run as you speak. ', '边说边执行。', 'Los pasos pueden ejecutarse mientras hablas. ') + clickFocusNote
     $('launchDisclosure').textContent = [
       shared,
@@ -1621,9 +1579,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       (localChat || !!$('launchCustomKey').value.trim()) &&
       !needsCustomConfirm
     if (missingDisplay) {
-      $('launchDisclosure').textContent = en
-        ? 'Select a display to continue. Screen sharing is paused.'
-        : '请重新选择要共享的屏幕。'
+      $('launchDisclosure').textContent = pick('Select a display to continue. Screen sharing is paused.', '请重新选择要共享的屏幕。')
     }
     $('launchStart').disabled =
       busy || choosingModel ||
@@ -1686,8 +1642,13 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       $('checkPhrase').disabled = !caps.voice
       lastPhraseKey = phraseKey
     }
-    const sizeLabel = speechPack === 'qwen3' ? '838 MB' : speechPack === 'multilingual' ? '198 MB' : '134 MB'
-    $('launchSpeechNote').textContent = speechPack === 'qwen3'
+    const sizeLabel = speechPack === 'cohere' ? '1.6 GB' : speechPack === 'qwen3' ? '838 MB' : speechPack === 'multilingual' ? '198 MB' : '134 MB'
+    $('launchSpeechNote').textContent = speechPack === 'cohere'
+      ? pick(
+          'Cohere Transcribe + Silero VAD is the most accurate choice for Arabic, including Egyptian. It needs about 3 GB of disk space and memory. On a smaller computer choose Qwen3-ASR.',
+          'Cohere Transcribe + Silero VAD 对阿拉伯语（含埃及方言）识别最准确，约需 3 GB 磁盘和内存。配置较低的电脑请选择 Qwen3-ASR。',
+        )
+      : speechPack === 'qwen3'
       ? pick(
           'Qwen3-ASR 0.6B + Silero VAD delivers high-accuracy local recognition across 30 languages and 22 Chinese dialects and accents and supports custom hotwords. For offline import, put silero_vad.onnx next to the .tar.bz2 file.',
           'Qwen3-ASR 0.6B + Silero VAD 提供高精度本机语音识别，支持 30 种语言、22 种中文方言和口音、中英混说与自定义热词。离线导入时请将 silero_vad.onnx 与 .tar.bz2 归档放在同一目录。',
@@ -1707,7 +1668,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const failed = voiceState === 'failed' || voiceState === 'importFailed'
     $('launchVoice').hidden = caps.voice || voiceState === 'importing' || !caps.canInstallVoice
     $('launchImportVoice').hidden = caps.voice || loading || !caps.canInstallVoice
-    $('launchVoice').textContent = voiceState === 'loading' ? t('取消') : voiceState === 'failed' ? t('重新下载') : pick('Download', t('下载语音包'), 'Descargar') + ' · ' + sizeLabel
+    $('launchVoice').textContent = voiceState === 'loading' ? t('取消') : voiceState === 'failed' ? t('重新下载') : pick('Download', t('下载语音包'), 'Descargar') + ' · \u2066' + sizeLabel + '\u2069'
     $('launchVoice').title = t(voiceState === 'loading' ? '取消' : '从 GitHub 下载，仅用文字可跳过')
     $('launchImportVoice').title = t('选择本地已下载的 .tar.bz2 语音归档，校验 SHA-256 后离线安装')
     $('launchVoiceState').hidden = !$('launchVoice').hidden && !failed && !loading

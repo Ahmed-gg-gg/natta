@@ -1,4 +1,5 @@
 import { action } from './actions.mjs'
+import { arabicAddress, arabicAppCommand, arabicAppNames, canonicalCommand, hasArabic, normalizeArabic } from './arabic.mjs'
 import { evaluateMath } from './instant-math.mjs'
 import { declined, parseControlNumberCommand, shortcut, withdrawn } from './local.mjs'
 
@@ -13,6 +14,7 @@ const quotedLabel = /^(click |circle |mark |点击|圈出|标注)\s*("[^"\n]*"|�
 const findQuery = /^(?:find then type "([^"“”「」]*)"|查找，然后输入“([^"“”「」]*)”)$/i
 
 const chineseAddress = /^(?:请(?:帮我)?\s*)?(?:(在|用)\s*(?:Microsoft\s+)?Edge(?:\s*浏览器)?\s*(?:里|中)?\s*)?打开\s*(.+)$/i
+const arabicOpenAddress = /^(?:لو سمحت |من فضلك |ممكن )?(?:افتح|افتحلي|تفتح|روح على|ادخل على|خش على)\s+(?:موقع\s+)?(\S+)$/i
 const englishAddress = /^(?:please\s+)?open\s+(.+?)(?:\s+in\s+((?:Microsoft\s+)?Edge)(?:\s+browser)?)?$/i
 
 // URL.parse silently encodes trailing instructions as part of a path. Only
@@ -23,7 +25,7 @@ function addressRequest(text) {
   const command = text.trim().replace(/[。！]$/, '')
   const chinese = chineseAddress.exec(command)
   const english = chinese ? null : englishAddress.exec(command)
-  const address = chinese?.[2] ?? english?.[1] ?? ''
+  const address = chinese?.[2] ?? english?.[1] ?? arabicOpenAddress.exec(command)?.[1] ?? ''
   return { address, edge: Boolean(chinese?.[1] ?? english?.[2]) }
 }
 
@@ -35,6 +37,8 @@ export function withdrawnAddress(text) {
 }
 
 export function browserAddress(text) {
+  const known = arabicAddress(text)
+  if (known) return { url: known, edge: false }
   const { address, edge } = addressRequest(text)
   if (!address || address.length > 2048 || delimiter.test(address)) return null
   if (/%(?![a-f0-9]{2})|%(?:00|0a|0d)|[?]$/i.test(address)) return null
@@ -96,6 +100,11 @@ export function parseAppCommand(text) {
   if (withdrawn(raw) || declined(raw) || APP_NEGATION_RE.test(raw) || APP_CONDITION_OR_CHAIN_RE.test(raw)) return null
   if (browserAddress(raw)) return null
 
+  if (hasArabic(raw)) {
+    const said = arabicAppCommand(raw)
+    return said && said.query.length <= 80 && !APP_UNSAFE_CHARS_RE.test(said.query) ? said : null
+  }
+
   const cleaned = raw.replace(/[。.!！]$/, '').trim()
   if (!cleaned) return null
 
@@ -142,6 +151,11 @@ export function matchKnownAppEntry(knownApps, query) {
     for (const target of aliasTargets) candidates.add(target)
   }
 
+  if (hasArabic(query)) {
+    candidates.add(normalizeArabic(query))
+    for (const target of arabicAppNames(query)) candidates.add(target)
+  }
+
   const matched = []
   const seenPaths = new Set()
   for (const app of list) {
@@ -154,6 +168,8 @@ export function matchKnownAppEntry(knownApps, query) {
         if (norm) names.push(norm)
       }
     }
+    // Arabic Windows lists Calculator as "الآلة الحاسبة". Fold its spelling like the query.
+    for (const name of [...names]) if (hasArabic(name)) names.push(normalizeArabic(name))
     if (names.some((n) => candidates.has(n))) {
       seenPaths.add(app.path)
       matched.push(app)
@@ -167,6 +183,8 @@ export function matchKnownAppEntry(knownApps, query) {
 
 export function quickPlan(text, cfg, previous, now = performance.now(), knownApps = cfg?.knownApps) {
   if (!cfg.desktop || !['vision', 'local'].includes(cfg.mode)) return null
+  const said = text
+  text = canonicalCommand(text) ?? text
   const s = text.trim().replace(/[。.!！]$/, '')
   const done = { name: 'done', text: '已完成' }
   const one = (a) => [action(a), done]
@@ -216,7 +234,7 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
     return [action({ name: 'done', text: `${math.expression} = ${math.formatted}` })]
   }
   if (knownApps) {
-    const appCmd = parseAppCommand(text)
+    const appCmd = parseAppCommand(said)
     if (appCmd) {
       const matched = matchKnownAppEntry(knownApps, appCmd.query)
       if (matched.status === 'ambiguous') {

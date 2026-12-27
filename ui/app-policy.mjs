@@ -1,3 +1,4 @@
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 // Browser-compatible App Privacy Policy UI component.
 // Renders inside a provided container using callbacks (or window.sky.call/listen),
 // never touching local files, child processes, or OS permissions directly.
@@ -17,13 +18,14 @@ function isEnLocale(locale) {
 }
 
 function tr(zh, en, locale) {
+  if (isArabic(typeof locale === 'string' ? locale : globalThis.document?.documentElement?.lang)) return arabicCopy(en)
   return isEnLocale(locale) ? en : zh
 }
 
 export function policyModeLabel(mode, locale) {
   const entry = MODE_LABEL_MAP.get(mode)
   if (!entry) return tr('未知（拦截）', 'Unknown (blocked)', locale)
-  return isEnLocale(locale) ? entry.labelEn : entry.labelZh
+  return tr(entry.labelZh, entry.labelEn, locale)
 }
 
 export function formatRuleIdentifier(item) {
@@ -462,9 +464,7 @@ export function mountAppPolicy(root, callbacks = {}) {
     for (const optDef of POLICY_MODE_OPTIONS) {
       const opt = doc.createElement('option')
       opt.value = optDef.value
-      opt.textContent = isEnLocale(loc)
-        ? `${optDef.labelEn} — ${optDef.hintEn}`
-        : `${optDef.labelZh} — ${optDef.hintZh}`
+      opt.textContent = tr(`${optDef.labelZh} — ${optDef.hintZh}`, `${optDef.labelEn} — ${optDef.hintEn}`, loc)
       if (optDef.value === state.draftMode) opt.selected = true
       modeSelect.appendChild(opt)
     }
@@ -534,7 +534,7 @@ export function mountAppPolicy(root, callbacks = {}) {
       for (const optDef of POLICY_MODE_OPTIONS) {
         const opt = doc.createElement('option')
         opt.value = optDef.value
-        opt.textContent = isEnLocale(loc) ? optDef.labelEn : optDef.labelZh
+        opt.textContent = tr(optDef.labelZh, optDef.labelEn, loc)
         if (optDef.value === rule.mode) opt.selected = true
         inlineSelect.appendChild(opt)
       }

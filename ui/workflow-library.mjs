@@ -43,30 +43,30 @@ export function exportMatchesSelection(json, selection) {
 }
 
 export function workflowLabels(locale) {
-  const tr = (en, zh, es, pt) => ({ en, zh, es, pt })[locale] ?? en
+  const tr = (en, zh, es, pt, ar) => ({ en, zh, es, pt, ar })[locale] ?? en
   return {
-    library: tr('Find and select workflows', '查找并选择工作流', 'Buscar y seleccionar flujos', 'Buscar e selecionar fluxos'),
-    query: tr('Name, description or parameter', '名称、说明或参数', 'Nombre, descripción o parámetro', 'Nome, descrição ou parâmetro'),
-    filter: tr('Filter', '筛选', 'Filtrar', 'Filtrar'),
-    all: tr('All workflows', '全部工作流', 'Todos los flujos', 'Todos os fluxos'),
-    parameters: tr('With parameters', '有参数', 'Con parámetros', 'Com parâmetros'),
-    fixed: tr('No parameters', '无参数', 'Sin parámetros', 'Sem parâmetros'),
-    canvas: tr('Canvas only', '仅画布', 'Solo lienzo', 'Só tela de prática'),
-    desktop: tr('Desktop only', '仅桌面', 'Solo escritorio', 'Só área de trabalho'),
-    any: tr('Both modes', '两种模式', 'Ambos modos', 'Ambos os modos'),
-    order: tr('Sort by', '排序', 'Ordenar por', 'Ordenar por'),
-    original: tr('Original order', '原始顺序', 'Orden original', 'Ordem original'),
-    name: tr('Name (A–Z)', '名称（A–Z）', 'Nombre (A–Z)', 'Nome (A–Z)'),
-    updated: tr('Last updated', '最近更新', 'Actualización reciente', 'Última atualização'),
-    steps: tr('Fewest steps', '步骤最少', 'Menos pasos', 'Menos etapas'),
-    reset: tr('Reset filters', '重置筛选', 'Restablecer filtros', 'Redefinir filtros'),
-    select: tr('Select', '选择', 'Seleccionar', 'Selecionar'),
-    visible: tr('Select visible', '选择可见项', 'Seleccionar visibles', 'Selecionar visíveis'),
-    clear: tr('Clear selection', '清空选择', 'Quitar selección', 'Limpar seleção'),
-    export: tr('Export selected', '导出所选', 'Exportar selección', 'Exportar seleção'),
-    empty: tr('No matches', '无匹配结果', 'Sin resultados', 'Nenhum resultado'),
-    hidden: tr('Outside filter', '筛选外', 'Fuera del filtro', 'Fora do filtro'),
-    stale: tr('The library changed. Reopen the panel and select again.', '工作流库已更改。请重新打开面板并选择。', 'La biblioteca cambió. Vuelve a abrir el panel y selecciona de nuevo.', 'A biblioteca mudou. Reabra o painel e selecione novamente.'),
+    library: tr('Find and select workflows', '查找并选择工作流', 'Buscar y seleccionar flujos', 'Buscar e selecionar fluxos', 'دوّر واختار مهام'),
+    query: tr('Name, description or parameter', '名称、说明或参数', 'Nombre, descripción o parámetro', 'Nome, descrição ou parâmetro', 'اسم أو وصف أو بيان'),
+    filter: tr('Filter', '筛选', 'Filtrar', 'Filtrar', 'فلتر'),
+    all: tr('All workflows', '全部工作流', 'Todos los flujos', 'Todos os fluxos', 'كل المهام'),
+    parameters: tr('With parameters', '有参数', 'Con parámetros', 'Com parâmetros', 'فيها بيانات'),
+    fixed: tr('No parameters', '无参数', 'Sin parámetros', 'Sem parâmetros', 'من غير بيانات'),
+    canvas: tr('Canvas only', '仅画布', 'Solo lienzo', 'Só tela de prática', 'لوحة التدريب بس'),
+    desktop: tr('Desktop only', '仅桌面', 'Solo escritorio', 'Só área de trabalho', 'سطح المكتب بس'),
+    any: tr('Both modes', '两种模式', 'Ambos modos', 'Ambos os modos', 'الاتنين'),
+    order: tr('Sort by', '排序', 'Ordenar por', 'Ordenar por', 'ترتيب حسب'),
+    original: tr('Original order', '原始顺序', 'Orden original', 'Ordem original', 'الترتيب الأصلي'),
+    name: tr('Name (A–Z)', '名称（A–Z）', 'Nombre (A–Z)', 'Nome (A–Z)', 'الاسم (أ–ي)'),
+    updated: tr('Last updated', '最近更新', 'Actualización reciente', 'Última atualização', 'آخر تحديث'),
+    steps: tr('Fewest steps', '步骤最少', 'Menos pasos', 'Menos etapas', 'الأقل خطوات'),
+    reset: tr('Reset filters', '重置筛选', 'Restablecer filtros', 'Redefinir filtros', 'رجّع الفلتر'),
+    select: tr('Select', '选择', 'Seleccionar', 'Selecionar', 'اختار'),
+    visible: tr('Select visible', '选择可见项', 'Seleccionar visibles', 'Selecionar visíveis', 'اختار الظاهر'),
+    clear: tr('Clear selection', '清空选择', 'Quitar selección', 'Limpar seleção', 'شيل الاختيار'),
+    export: tr('Export selected', '导出所选', 'Exportar selección', 'Exportar seleção', 'صدّر المختار'),
+    empty: tr('No matches', '无匹配结果', 'Sin resultados', 'Nenhum resultado', 'مفيش نتايج'),
+    hidden: tr('Outside filter', '筛选外', 'Fuera del filtro', 'Fora do filtro', 'بره الفلتر'),
+    stale: tr('The library changed. Reopen the panel and select again.', '工作流库已更改。请重新打开面板并选择。', 'La biblioteca cambió. Vuelve a abrir el panel y selecciona de nuevo.', 'A biblioteca mudou. Reabra o painel e selecione novamente.', 'المكتبة اتغيرت. اقفل اللوحة وافتحها واختار تاني.'),
   }
 }
 

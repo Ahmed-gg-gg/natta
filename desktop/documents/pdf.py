@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local PDF inspect, extract (with optional local OCR), merge, split, and CJK report export.
 
-Follows the Open Skydive optional document tool contract:
+Follows the Natta optional document tool contract:
     run(operation, inputs, output, options) -> {summary, changes, warnings, preview}
 
 All operations run strictly locally without modifying read-only inputs or uploading originals.
@@ -1768,8 +1768,8 @@ def _write_builtin_pdf(
     objects[catalog_id - 1] = f'<< /Type /Catalog /Pages {pages_id} 0 R >>'.encode('ascii')
     objects[pages_id - 1] = f'<< /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >>'.encode('ascii')
 
-    info_parts = [b'/Creator ' + _pdf_escape_unicode_string('Open Skydive PDF Tool')]
-    info_parts.append(b'/Producer ' + _pdf_escape_unicode_string('Open Skydive Builtin TrueType Writer'))
+    info_parts = [b'/Creator ' + _pdf_escape_unicode_string('Natta PDF Tool')]
+    info_parts.append(b'/Producer ' + _pdf_escape_unicode_string('Natta Builtin TrueType Writer'))
     if doc['title']:
         info_parts.append(b'/Title ' + _pdf_escape_unicode_string(doc['title']))
     if doc['author']:
@@ -1823,7 +1823,7 @@ def _write_reportlab_pdf(
         c.setTitle(doc['title'])
     if doc['author']:
         c.setAuthor(doc['author'])
-    c.setCreator('Open Skydive PDF Tool')
+    c.setCreator('Natta PDF Tool')
 
     for idx, ops in enumerate(pages_ops):
         if idx > 0:
@@ -2583,7 +2583,7 @@ def _op_export(inputs: list[Path], output: Path, options: dict[str, Any]) -> dic
 
 
 def run(operation: str, inputs: Any, output: Any, options: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Uniform Open Skydive document tool entrypoint."""
+    """Uniform Natta document tool entrypoint."""
     opts = dict(options or {}) if isinstance(options, dict) else {}
     if options is not None and not isinstance(options, dict):
         raise DocumentToolError('INVALID_OPTIONS', 'options 必须是普通 JSON 对象')

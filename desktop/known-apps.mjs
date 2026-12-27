@@ -102,7 +102,7 @@ function parseDesktopEntry(content) {
     const val = line.slice(eq + 1).trim()
     if (key === 'Type') type = val
     else if (key === 'Name') name = val
-    else if (key === 'Name[zh_CN]' || key === 'Name[zh]') aliases.push(val)
+    else if (['Name[ar]', 'Name[zh_CN]', 'Name[zh]'].includes(key)) aliases.push(val)
     else if (key === 'Hidden' && val.toLowerCase() === 'true') hidden = true
     else if (key === 'NoDisplay' && val.toLowerCase() === 'true') noDisplay = true
   }

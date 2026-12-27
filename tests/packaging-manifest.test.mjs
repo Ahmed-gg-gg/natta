@@ -38,7 +38,7 @@ test('stageApp includes every runtime file across desktop, src, ui, document-run
   }
 
   // Non-runtime paths must stay excluded from the distributable.
-  for (const excluded of ['tests/stage-app.test.mjs', '.env', '.env.example', 'skills/open-skydive/SKILL.md']) {
+  for (const excluded of ['tests/stage-app.test.mjs', '.env', '.env.example', 'skills/natta/SKILL.md']) {
     assert.equal(staged.has(normalize(excluded)), false, `Unexpected non-runtime file in stageApp: ${excluded}`)
   }
 })

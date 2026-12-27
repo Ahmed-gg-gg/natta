@@ -1,3 +1,4 @@
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 // Browser-compatible reasoning effort & local dual-brain slot indicator.
 // Zero Node.js imports; communicates solely via injected callbacks or window.sky.
 
@@ -159,7 +160,9 @@ const LABELS = {
   },
 }
 
+let arabicLabels
 function copy(locale) {
+  if (isArabic(locale)) return (arabicLabels ??= Object.fromEntries(Object.entries(LABELS.en).map(([key, value]) => [key, arabicCopy(value)])))
   return locale === 'en' ? LABELS.en : LABELS.zh
 }
 

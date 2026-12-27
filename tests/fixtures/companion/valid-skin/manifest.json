@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "alpine-badge",
   "name": "Alpine Badge",
-  "author": "Open Skydive Test Fixture",
+  "author": "Natta Test Fixture",
   "description": "Minimal valid declarative custom skin for testing.",
   "mode": "illustrated",
   "defaultSize": "md",

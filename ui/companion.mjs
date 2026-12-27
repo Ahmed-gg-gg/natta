@@ -1,4 +1,4 @@
-// Original Open Skydive companion widget, placement/avoidance solver, and declarative local skin manager.
+// Original Natta companion widget, placement/avoidance solver, and declarative local skin manager.
 // Browser-compatible ESM: no Node-only imports, safe under strict CSP (img-src 'self' data:).
 
 import { DEFAULT_SKIN_FILES, DEFAULT_SKIN_MANIFEST } from './companion-art/default-skin.mjs'
@@ -139,6 +139,36 @@ const LABELS = {
       sizeLg: 'Large (76px)',
     },
   },
+  ar: {
+    states: {
+      idle: 'مستني', listening: 'سامعك', thinking: 'بفكر', acting: 'بنفّذ', waiting: 'مستني موافقتك', success: 'تم', error: 'حصل خطأ', sleeping: 'نايم',
+    },
+    ui: {
+      title: 'معاينة الرفيق والمظهر',
+      enabled: 'شغّل الرفيق',
+      staticMode: 'صورة ثابتة',
+      size: 'الحجم',
+      theme: 'المظهر',
+      themeSystem: 'حسب النظام',
+      themeLight: 'فاتح',
+      themeDark: 'غامق',
+      clickThrough: 'الضغط يعدّي من خلاله',
+      fullscreen: 'يصغر في الشاشة الكاملة',
+      approval: 'يبعد عن الموافقات',
+      reducedMotion: 'حركة أقل',
+      importSkin: 'استورد شكل من جهازك',
+      applyPreview: 'طبّق المعاينة',
+      cancelPreview: 'الغي المعاينة',
+      restoreDefault: 'رجّع الافتراضي',
+      previewing: 'بعاين الشكل: ',
+      activeSkin: 'الشكل الحالي: ',
+      closeCompanion: 'اخفي الرفيق',
+      hiddenHint: 'الرفيق مخفي',
+      sizeSm: 'صغير (40px)',
+      sizeMd: 'وسط (56px)',
+      sizeLg: 'كبير (76px)',
+    },
+  },
   es: {
     states: {
       idle: 'En espera',
@@ -181,6 +211,7 @@ const LABELS = {
 function normalizeLang(lang) {
   const raw = String(lang || globalThis.document?.documentElement?.lang || 'zh').toLowerCase()
   if (raw.startsWith('es')) return 'es'
+  if (raw.startsWith('ar')) return 'ar'
   return raw.startsWith('zh') ? 'zh' : 'en'
 }
 
@@ -1087,7 +1118,7 @@ export async function readSkinFilesFromBrowser(fileList, customLimits = {}) {
 export function createSkinStore({
   defaultSkin = createDefaultSkin(),
   storage = null,
-  storageKey = 'open-skydive:companion-skin',
+  storageKey = 'natta:companion-skin',
 } = {}) {
   let active = defaultSkin
   let previewSkin = null

@@ -1,5 +1,6 @@
 // Pure follow-up classification, quote-aware parsing, and goal-merging helpers (#332 / #350).
 // Browser-safe: no Node built-ins so src/session.mjs and ui/app.mjs can import it directly.
+import { arabicAddition, arabicControl, arabicCorrection, arabicNewTask, arabicQuestion, hasArabic } from './arabic.mjs'
 import { declined, expectsLabel, withdrawn, withdrawnCommand } from './local.mjs'
 import { changeIntent, hasQuestionEnding, questionKind, requestClauses } from './paused-questions.mjs'
 
@@ -156,6 +157,8 @@ function splitUnquotedClauses(text) {
 // Chinese replacement forms ("改成进行中", "换为进行中", "把筛选改成进行中").
 export function extractCorrectionPayload(text) {
   const trimmed = text.trim()
+  const arabic = arabicCorrection(trimmed)
+  if (arabic !== undefined) return { payload: arabic, explicit: true }
   const masked = maskQuotedSpans(trimmed)
 
   const marked =
@@ -292,6 +295,31 @@ function isNamedControlCommand(masked) {
   return expectsLabel(clause.slice(0, stopTail.index))
 }
 
+// The same priority order as below, for Arabic. null still escalates to the model.
+function classifyArabic(text, masked, title, canRevise) {
+  const local = { mergedText: '', readOnly: true, confidence: 1, source: 'local' }
+  const wait = (reason) => ({ ...local, choice: 'wait', manual: true, reason })
+  const control = arabicControl(text)
+  if (control === 'stop') return { ...local, choice: 'interrupt', reason: 'stop' }
+  if (control === 'pause') return wait('wait')
+  if (control === 'resume') return { choice: 'resume', mergedText: '', confidence: 1, source: 'local', reason: 'resume' }
+  const correction = arabicCorrection(text)
+  const question = arabicQuestion(maskQuotedSpans(correction || masked))
+  if (question)
+    return { ...local, choice: 'progress', questionKind: question, reason: 'question', ...(question === 'clarify' && { manual: true }) }
+  if (declined(masked) || withdrawnCommand(masked)) return wait('withdrawn')
+  const next = arabicNewTask(text)
+  if (next) return { choice: 'switch', mergedText: next, confidence: 0.95, source: 'local', reason: 'switch' }
+  const addition = arabicAddition(text)
+  if (addition === undefined && correction === undefined) return null
+  if (correction === '') return { ...wait('incomplete-revision'), awaitingRevision: true }
+  const choice = correction ? 'revise' : 'append'
+  const payload = correction || addition
+  if (declined(maskQuotedSpans(payload)) || withdrawnCommand(maskQuotedSpans(payload))) return wait('withdrawn')
+  if (!canRevise) return wait('cannot-revise')
+  return { choice, revisionText: payload, mergedText: formatFollowUpRevision(title, choice, payload), confidence: 0.9, source: 'local', reason: choice }
+}
+
 // Local deterministic follow-up rules. Priority order:
 // 1. Invalid / unbalanced quotes / purely quoted or reported text -> wait (manual)
 // 2. Stop / interrupt (never matching button labels like "Click Stop")
@@ -320,6 +348,10 @@ export function classifyFollowUpLocally(
   }
 
   const masked = maskQuotedSpans(text)
+  if (hasArabic(masked)) {
+    const arabic = classifyArabic(text, masked, runningTaskTitle, canRevise)
+    if (arabic) return arabic
+  }
 
   // 1. Stop / interrupt takes highest priority (except button-label commands or questions).
   if (!hasQuestionEnding(masked) && !isNamedControlCommand(masked) && STOP_COMMAND_RE.test(masked)) {

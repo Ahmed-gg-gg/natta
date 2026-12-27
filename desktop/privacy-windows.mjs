@@ -142,9 +142,9 @@ export function describePrivacyScope({
       supported: capability.supported,
       reason: 'standalone_cli_no_gui_policy',
       noticeZh:
-        '独立 CLI 模式直接调用系统截屏命令采集整屏，不会应用 Open Skydive 桌面端 GUI 窗口排除策略；GUI 策略仅对 Open Skydive 桌面共享链路生效，并非系统全局生效。若需敏感窗口遮挡与隔离，请连接 Open Skydive 桌面桥接（可设置 SKYDIVE_MCP_BRIDGE_ONLY=1 禁止回退整屏）。',
+        '独立 CLI 模式直接调用系统截屏命令采集整屏，不会应用 Natta 桌面端 GUI 窗口排除策略；GUI 策略仅对 Natta 桌面共享链路生效，并非系统全局生效。若需敏感窗口遮挡与隔离，请连接 Natta 桌面桥接（可设置 SKYDIVE_MCP_BRIDGE_ONLY=1 禁止回退整屏）。',
       noticeEn:
-        'Standalone CLI mode captures the full screen directly via OS CLI tools and does not enforce Open Skydive Desktop GUI app-exclusion rules. GUI exclusion applies only to Open Skydive Desktop capture pipelines, not system-wide. Connect to the Open Skydive Desktop bridge (with SKYDIVE_MCP_BRIDGE_ONLY=1 to refuse standalone fallback) when window exclusion is required.',
+        'Standalone CLI mode captures the full screen directly via OS CLI tools and does not enforce Natta Desktop GUI app-exclusion rules. GUI exclusion applies only to Natta Desktop capture pipelines, not system-wide. Connect to the Natta Desktop bridge (with SKYDIVE_MCP_BRIDGE_ONLY=1 to refuse standalone fallback) when window exclusion is required.',
     }
   }
   if (mode === 'bridge-mcp') {
@@ -159,12 +159,12 @@ export function describePrivacyScope({
       supported: capability.supported,
       reason: !bridgeOnline ? 'bridge_offline' : capability.reason,
       noticeZh: enforced
-        ? 'MCP 桥接模式复用 Open Skydive 桌面端共享区与敏感窗口排除策略；仅限经由 Open Skydive 发送的帧，并非系统全局生效。'
+        ? 'MCP 桥接模式复用 Natta 桌面端共享区与敏感窗口排除策略；仅限经由 Natta 发送的帧，并非系统全局生效。'
         : bridgeOnline
           ? '当前桌面平台受限，无法可靠校验跨窗口边界；若启用排除规则，共享将自动暂停。'
           : '桌面桥接未在线，已拒绝回退到无排除策略的独立整屏采集。',
       noticeEn: enforced
-        ? 'Bridged MCP inherits Open Skydive Desktop shared-area and excluded-window masking. It applies only to frames sent through Open Skydive, not system-wide.'
+        ? 'Bridged MCP inherits Natta Desktop shared-area and excluded-window masking. It applies only to frames sent through Natta, not system-wide.'
         : bridgeOnline
           ? 'Current desktop platform cannot reliably verify cross-window boundaries; sharing pauses when exclusion rules are active.'
           : 'Desktop bridge is offline; refusing to fall back to unmasked standalone full-screen capture.',
@@ -181,10 +181,10 @@ export function describePrivacyScope({
     reason: capability.reason,
     hasRules: Boolean(hasRules),
     noticeZh: capability.supported
-      ? '敏感窗口遮挡仅对 Open Skydive 桌面端自身的预览、OCR、控件树、模型请求、Live、桥接 MCP 与 /handoff 生效，并非系统全局生效。'
+      ? '敏感窗口遮挡仅对 Natta 桌面端自身的预览、OCR、控件树、模型请求、Live、桥接 MCP 与 /handoff 生效，并非系统全局生效。'
       : '当前平台（如 Wayland）无法可靠获取跨应用窗口几何与身份；配置敏感窗口排除规则时将暂停共享，不会静默放行未校验画面。',
     noticeEn: capability.supported
-      ? 'Window exclusion masking applies only to Open Skydive Desktop pipelines (preview, OCR, AX, model requests, Live, bridged MCP, and /handoff), not system-wide.'
+      ? 'Window exclusion masking applies only to Natta Desktop pipelines (preview, OCR, AX, model requests, Live, bridged MCP, and /handoff), not system-wide.'
       : 'Current platform (such as Wayland) cannot reliably inspect cross-app window geometry and identity; sharing pauses safely when exclusion rules are configured.',
   }
 }

@@ -73,9 +73,9 @@ export function createMacStart({ call, show, getCaps, listen, practice }) {
     }
     next.disabled = !access.accessibility || !access.screen
     notice(next.disabled && rows.some(([kind]) => !access[kind] && tried.has(kind))
-      ? pick('Turn on Open Skydive in System Settings. Restart the app if prompted.',
-          '请在系统设置中打开 Open Skydive 的开关。如提示重启，请选择「退出并重新打开」。',
-          'Activa Open Skydive en Ajustes del Sistema. Si se solicita, reinicia la app.')
+      ? pick('Turn on Natta in System Settings. Restart the app if prompted.',
+          '请在系统设置中打开 Natta 的开关。如提示重启，请选择「退出并重新打开」。',
+          'Activa Natta en Ajustes del Sistema. Si se solicita, reinicia la app.')
       : '')
   }
   async function request(kind, reset = false) {
@@ -87,8 +87,8 @@ export function createMacStart({ call, show, getCaps, listen, practice }) {
       requesting = false
       await check()
     } catch {
-      notice(pick('Could not request access. Quit Open Skydive and try again.',
-        '暂时无法申请权限，请退出并重新打开 Open Skydive 后重试。', 'No se pudo solicitar el permiso. Reinicia Open Skydive e inténtalo de nuevo.'))
+      notice(pick('Could not request access. Quit Natta and try again.',
+        '暂时无法申请权限，请退出并重新打开 Natta 后重试。', 'No se pudo solicitar el permiso. Reinicia Natta e inténtalo de nuevo.'))
     } finally {
       requesting = false
     }
@@ -110,10 +110,10 @@ export function createMacStart({ call, show, getCaps, listen, practice }) {
     if (!finished()) localStorage.setItem(progressKey, page)
     const key = shortcut()
     const content = [
-      ['Open Skydive', pick('Use your Mac with your voice or keyboard. Start locally, without an account.',
+      ['Natta', pick('Use your Mac with your voice or keyboard. Start locally, without an account.',
         '用语音或文字操作 Mac。本地指令无需账号。',
         'Controla tu Mac por voz o texto. Empieza en local sin una cuenta.')],
-      [pick('Set up your Mac', '允许 Open Skydive 操作 Mac', 'Configura tu Mac'),
+      [pick('Set up your Mac', '允许 Natta 操作 Mac', 'Configura tu Mac'),
         pick('Grant both permissions for desktop control. You choose when to share your screen.',
           '需要两项权限。你可以决定何时向模型共享画面。',
           'El control requiere estos dos permisos. Tú decides cuándo compartir la pantalla.')],
@@ -126,7 +126,7 @@ export function createMacStart({ call, show, getCaps, listen, practice }) {
       [pick('All set', '准备好了', 'Todo listo'),
         getCaps().hotkey
           ? pick('Finish closes this window. Press ' + key + ' to start.', '点完成收起窗口。按 ' + key + ' 唤出悬浮栏。', 'Al terminar se cierra esta ventana. Pulsa ' + key + ' para empezar.')
-          : pick('Click Open Skydive in the Dock to start.', '点击程序坞里的 Open Skydive 唤出悬浮栏。', 'Abre Open Skydive desde el Dock.')],
+          : pick('Click Natta in the Dock to start.', '点击程序坞里的 Natta 唤出悬浮栏。', 'Abre Natta desde el Dock.')],
     ]
     intro.dataset.page = page
     $('macTitle').textContent = content[i][0]

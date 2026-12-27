@@ -1,6 +1,7 @@
 // Standalone, browser-compatible preferences & voice-memory confirmation UI.
 // Mount via mountPreferences(root, callbacks) -> { update, setError, dispose }.
 // Never accesses files or OS APIs directly; delegates all actions to callbacks.
+import { arabicCopy, isArabic } from './ar-copy.mjs'
 import { lang as defaultLang } from './language.mjs'
 import {
   MAX_APP_NOTES,
@@ -165,32 +166,32 @@ const COMPONENT_CSS = `
 `
 
 function pickText(lang, en, zh) {
+  if (isArabic(lang)) return arabicCopy(en)
   return lang === 'zh' ? zh : en
 }
 
 function reasonLabel(reason, lang) {
-  const zh = lang === 'zh'
   switch (reason) {
     case 'skipped-once':
-      return zh ? '已选择「这次不用」' : 'Skipped for this request'
+      return pickText(lang, 'Skipped for this request', '已选择「这次不用」')
     case 'local-only':
-      return zh ? '仅本地执行，不发往模型' : 'Local-only task; not sent to a model'
+      return pickText(lang, 'Local-only task; not sent to a model', '仅本地执行，不发往模型')
     case 'sharing-disabled':
-      return zh ? '桌面共享已禁用' : 'Sharing is disabled'
+      return pickText(lang, 'Sharing is disabled', '桌面共享已禁用')
     case 'app-excluded':
-      return zh ? '当前应用在排除列表中' : 'Active app is excluded'
+      return pickText(lang, 'Active app is excluded', '当前应用在排除列表中')
     case 'app-policy-unknown':
-      return zh ? '应用共享策略未确认' : 'App sharing policy is unverified'
+      return pickText(lang, 'App sharing policy is unverified', '应用共享策略未确认')
     case 'recipient-unconsented':
-      return zh ? '当前模型接收方尚未同意' : 'Current model recipient is not consented'
+      return pickText(lang, 'Current model recipient is not consented', '当前模型接收方尚未同意')
     case 'no-recipient':
-      return zh ? '未选择模型接收方' : 'No model recipient selected'
+      return pickText(lang, 'No model recipient selected', '未选择模型接收方')
     case 'task-ineligible':
-      return zh ? '当前任务类型不注入偏好' : 'Preferences are not injected for this task type'
+      return pickText(lang, 'Preferences are not injected for this task type', '当前任务类型不注入偏好')
     case 'corrupt':
-      return zh ? '偏好文件损坏，本次已跳过' : 'Preferences file is corrupt; skipped'
+      return pickText(lang, 'Preferences file is corrupt; skipped', '偏好文件损坏，本次已跳过')
     default:
-      return zh ? '暂无将注入的偏好' : 'No preferences will be injected'
+      return pickText(lang, 'No preferences will be injected', '暂无将注入的偏好')
   }
 }
 

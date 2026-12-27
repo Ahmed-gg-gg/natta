@@ -8,6 +8,7 @@ import {
   MULTILINGUAL_SPEECH_PACK,
   QWEN3_ASR_MODEL_NAME,
   QWEN3_ASR_SHA256,
+  COHERE_SPEECH_PACK,
   QWEN3_SPEECH_PACK,
   SILERO_VAD_FILE,
   SILERO_VAD_SPEC,
@@ -31,6 +32,7 @@ import {
   normalizeSpeechPackId,
   packModelFiles,
   parseSpeechPackId,
+  cohereModelFiles,
   qwen3ModelFiles,
   resolveSpeechSelection,
   resolveVoice,
@@ -46,6 +48,7 @@ export {
   MULTILINGUAL_SPEECH_PACK,
   QWEN3_ASR_MODEL_NAME,
   QWEN3_ASR_SHA256,
+  COHERE_SPEECH_PACK,
   QWEN3_SPEECH_PACK,
   SILERO_VAD_FILE,
   SILERO_VAD_SPEC,
@@ -69,6 +72,7 @@ export {
   normalizeSpeechPackId,
   packModelFiles,
   parseSpeechPackId,
+  cohereModelFiles,
   qwen3ModelFiles,
   resolveSpeechSelection,
   resolveVoice,
@@ -438,9 +442,7 @@ function buildQwen3Config(files, hotwords) {
 
 export class Qwen3Speech {
   constructor(dir, onText, speed = 'normal', options = {}) {
-    const resolvedDir = dir || resolveVoiceDir({ pack: QWEN3_SPEECH_PACK })
-    const files = options.files ?? (resolvedDir ? qwen3ModelFiles(resolvedDir, { vadPath: options.vadPath }) : undefined)
-    if (!files) throw Error('缺少高精度离线语音包 (Qwen3-ASR)，请在设置中下载或导入')
+    const files = this.findFiles(dir, options)
     const sherpa = options.sherpa ?? createRequire(import.meta.url)('sherpa-onnx-node')
     this.sherpa = sherpa
     this.files = files
@@ -467,8 +469,23 @@ export class Qwen3Speech {
       },
       30,
     )
-    this.recognizer = new sherpa.OfflineRecognizer(buildQwen3Config(files, this.hotwords))
+    this.recognizer = this.createRecognizer()
     this.engine = 'qwen3'
+  }
+
+  finish(samples) {
+    return samples
+  }
+
+  findFiles(dir, options) {
+    const resolvedDir = dir || resolveVoiceDir({ pack: QWEN3_SPEECH_PACK })
+    const files = options.files ?? (resolvedDir ? qwen3ModelFiles(resolvedDir, { vadPath: options.vadPath }) : undefined)
+    if (!files) throw Error('缺少高精度离线语音包 (Qwen3-ASR)，请在设置中下载或导入')
+    return files
+  }
+
+  createRecognizer() {
+    return new this.sherpa.OfflineRecognizer(buildQwen3Config(this.files, this.hotwords))
   }
 
   setLookahead() {
@@ -508,7 +525,7 @@ export class Qwen3Speech {
         // Setting Chinese ensures Simplified Chinese output while keeping English
         // code-switching intact; leave auto for other languages to avoid translation.
         if (this.language === 'zh') stream.setOption?.('language', 'Chinese')
-        stream.acceptWaveform({ sampleRate: rate, samples: chunk })
+        stream.acceptWaveform({ sampleRate: rate, samples: this.finish(chunk) })
         this.recognizer.decode(stream)
         const result = this.recognizer.getResult(stream)
         const text = applySpeechHotwords(cleanWhisperTranscript(result?.text), this.hotwords)
@@ -538,6 +555,57 @@ export class Qwen3Speech {
   }
 }
 
+const COHERE_TAIL_SECONDS = 0.6
+
+// Same microphone segmentation as Qwen3-ASR with a different recognizer. The language is
+// fixed when the model loads, so changing it needs a new recognizer.
+export class CohereSpeech extends Qwen3Speech {
+  constructor(dir, onText, speed = 'normal', options = {}) {
+    super(dir, onText, speed, { ...options, language: options.language ?? 'ar' })
+    this.engine = 'cohere'
+  }
+
+  // The model drops the last word when speech runs up to the end of the clip
+  // ("ربع ساعة" became "ربع"), so give it a moment of silence.
+  finish(samples) {
+    const padded = new Float32Array(samples.length + rate * COHERE_TAIL_SECONDS)
+    padded.set(samples)
+    return padded
+  }
+
+  findFiles(dir, options) {
+    const resolvedDir = dir || resolveVoiceDir({ pack: COHERE_SPEECH_PACK })
+    const files = options.files ?? (resolvedDir ? cohereModelFiles(resolvedDir, { vadPath: options.vadPath }) : undefined)
+    if (!files) throw Error('缺少阿拉伯语高精度语音包 (Cohere)，请在设置中下载或导入')
+    return files
+  }
+
+  createRecognizer() {
+    return new this.sherpa.OfflineRecognizer({
+      featConfig: { sampleRate: rate, featureDim: 80 },
+      modelConfig: {
+        cohereTranscribe: {
+          encoder: this.files.encoder,
+          decoder: this.files.decoder,
+          language: this.language === 'auto' ? 'ar' : this.language,
+          usePunct: true,
+          useItn: true,
+        },
+        tokens: this.files.tokens,
+        numThreads: qwen3ThreadCount(),
+        provider: 'cpu',
+        debug: 0,
+      },
+    })
+  }
+
+  setLanguage(language) {
+    if (!super.setLanguage(language)) return false
+    this.recognizer = this.createRecognizer()
+    return true
+  }
+}
+
 export class Speech {
   constructor(dir, onText, speed = 'normal', options = {}) {
     const requestedPack = options?.pack ? normalizeSpeechPackId(options.pack) : null
@@ -547,6 +615,11 @@ export class Speech {
     if (useQwen3) {
       this.impl = new Qwen3Speech(dir, onText, speed, options)
       this.engine = 'qwen3'
+      return
+    }
+    if (requestedPack === COHERE_SPEECH_PACK || (!requestedPack && detected?.engine === 'cohere')) {
+      this.impl = new CohereSpeech(dir, onText, speed, options)
+      this.engine = 'cohere'
       return
     }
     const useWhisper =

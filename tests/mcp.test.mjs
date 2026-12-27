@@ -91,7 +91,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
   })
 
   const init = await server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
-  assert.equal(init.result.serverInfo.name, 'open-skydive')
+  assert.equal(init.result.serverInfo.name, 'natta')
   assert.equal(init.result.serverInfo.version, manifest.version)
   assert.equal(await server.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null)
 
@@ -467,7 +467,7 @@ test('MCP stdio transport parses newline-delimited JSON-RPC frames cleanly', asy
 
 test('captureNative enables Per-Monitor-V2 DPI awareness, windowsHide, escaping and readFile abort on Windows', async () => {
   const ac = new AbortController()
-  const file = "C:\\Users\\O'Brien\\AppData\\Local\\Temp\\open-skydive-mcp-test.jpg"
+  const file = "C:\\Users\\O'Brien\\AppData\\Local\\Temp\\natta-mcp-test.jpg"
   const calls = {}
   const removed = []
   const data = await captureNative(ac.signal, {
@@ -502,7 +502,7 @@ test('captureNative enables Per-Monitor-V2 DPI awareness, windowsHide, escaping 
   assert.ok(dpiEnableIdx > dpiFallbackIdx, 'expected DPI shim to be enabled after Add-Type')
   assert.ok(dpiEnableIdx < formsIdx && formsIdx < boundsIdx, 'expected DPI awareness before WinForms Screen bounds')
   assert.ok(
-    ps.includes("$bmp.Save('C:\\Users\\O''Brien\\AppData\\Local\\Temp\\open-skydive-mcp-test.jpg',[System.Drawing.Imaging.ImageFormat]::Jpeg);"),
+    ps.includes("$bmp.Save('C:\\Users\\O''Brien\\AppData\\Local\\Temp\\natta-mcp-test.jpg',[System.Drawing.Imaging.ImageFormat]::Jpeg);"),
     'expected single quotes in temp path to be escaped',
   )
 
@@ -1043,8 +1043,8 @@ test('CLI --status and --print-config report accurate read-only status and clien
 
     // --print-config for all 4 clients + invalid client error
     for (const client of SUPPORTED_CLIENTS) {
-      const cfg = formatClientConfig(client, { scriptPath: '/opt/open-skydive/desktop/mcp.mjs' })
-      assert.ok(cfg.includes('/opt/open-skydive/desktop/mcp.mjs'))
+      const cfg = formatClientConfig(client, { scriptPath: '/opt/natta/desktop/mcp.mjs' })
+      assert.ok(cfg.includes('/opt/natta/desktop/mcp.mjs'))
       assert.match(cfg, /Speech and action options/)
       assert.match(cfg, /auto-discovery/i)
       assert.match(cfg, /SKYDIVE_MCP_PORT/)

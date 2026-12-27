@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const FIXTURE_SOURCE = join(HERE, 'fixture.swift')
-export const TARGET_BUNDLE_ID = 'org.valenteam.open-skydive.mac-bg-target'
-export const FOREGROUND_BUNDLE_ID = 'org.valenteam.open-skydive.mac-bg-typing'
+export const TARGET_BUNDLE_ID = 'app.natta.desktop.mac-bg-target'
+export const FOREGROUND_BUNDLE_ID = 'app.natta.desktop.mac-bg-typing'
 
 function makeAppBundle(rootDir, appName, bundleId, binaryPath) {
   const macOsDir = join(rootDir, `${appName}.app`, 'Contents', 'MacOS')

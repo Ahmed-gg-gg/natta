@@ -1,4 +1,4 @@
-# Pinned optional Python dependencies for Open Skydive local document tools.
+# Pinned optional Python dependencies for Natta local document tools.
 # Synchronized with tools/document-runtime/manifest.json.
 # Installed only on explicit user action into an isolated venv; never required for normal GUI operation.
 openpyxl==3.1.5

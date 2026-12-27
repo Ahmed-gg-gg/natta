@@ -11,7 +11,7 @@ const PROBE_BYTES = 512 * 1024
 const PROBE_TIMEOUT_MS = 5000
 const MIN_DIRECT_BYTES_PER_SECOND = 1024 * 1024
 const IDLE_TIMEOUT_MS = 30000
-const USER_AGENT = 'open-skydive-voice-install'
+const USER_AGENT = 'natta-voice-install'
 
 export const MIRROR_PREFIXES = [
   'https://gh-proxy.org/',
