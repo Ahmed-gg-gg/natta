@@ -50,15 +50,19 @@ const namedInGoal = (host, goal) => {
 
 /**
  * @returns {{review: boolean, countdownMs?: number, reason?: string}}
- * `local` means the person's own words named exactly this action.
+ * `local` means the person's own words named exactly this action. `front` is the program that
+ * would receive a key.
  */
-export function assessDirect(a, { policy = 'smart', goal = '', local = false } = {}) {
+export function assessDirect(a, { policy = 'smart', goal = '', local = false, front = '' } = {}) {
   if (a.name === 'system') {
     if (isPowerOp(a.op)) {
       if (local && a.delayMs) return { review: false }
       if (local) return { review: true, countdownMs: DISRUPTIVE_OPS.includes(a.op) ? POWER_COUNTDOWN_MS : SLEEP_COUNTDOWN_MS }
       return { review: true, reason: 'Save your work first. Anything unsaved can be lost.' }
     }
+    // Pasting into a terminal or pressing Enter there can run anything.
+    if (a.op === 'press' && ['enter', 'paste'].includes(a.press) && [front].flat().some(isTerminalApp)) return { review: true, reason: 'This program can run commands.' }
+    if (a.op === 'press') return { review: policy === 'always' }
     if (local) return { review: false }
     return { review: policy === 'always' || a.op === 'lock' }
   }

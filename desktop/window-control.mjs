@@ -258,6 +258,15 @@ export function createWindowControl({ platform = process.platform, pid = process
       if (!mine.length) return { message: 'That program is not open.' }
       return { message: (await shut(mine, signal)) ? `Closed · ${name}` : STILL_OPEN }
     },
+    /** What the program in front calls itself. */
+    frontNames() {
+      try {
+        const { title, process } = front()
+        return [process, title]
+      } catch {
+        return []
+      }
+    },
     minimize() {
       const { id } = front()
       native().minimize(id)

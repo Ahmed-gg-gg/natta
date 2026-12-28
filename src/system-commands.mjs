@@ -23,7 +23,9 @@ export const MODEL_SYSTEM_OPS = Object.freeze([
   'window-close', 'window-minimize', 'window-maximize', 'tab-close', 'app-close',
   'lock', 'sleep', 'hibernate', 'logout', 'shutdown', 'restart',
 ])
-const LOCAL_ONLY_OPS = ['window-restore', 'cancel-power', 'autostart-on', 'autostart-off', 'battery', 'clock', 'date']
+// Keys for the program in front. Only the person asks for them this way; a model has its own steps.
+export const PRESSES = Object.freeze(['copy', 'cut', 'paste', 'save', 'enter', 'escape', 'space', 'refresh', 'back', 'forward', 'print', 'zoom-in', 'zoom-out', 'new-tab'])
+const LOCAL_ONLY_OPS = ['press', 'window-restore', 'cancel-power', 'autostart-on', 'autostart-off', 'battery', 'clock', 'date']
 const allOps = new Set([...MODEL_SYSTEM_OPS, ...LOCAL_ONLY_OPS])
 
 export const isPowerOp = (op) => powerOps.has(op)
@@ -46,6 +48,10 @@ export function systemCommand(input, { model = false } = {}) {
     const page = input.page ?? 'home'
     if (!SETTINGS_PAGES.includes(page)) throw Error('动作格式无效')
     command.page = page
+  }
+  if (op === 'press') {
+    if (!PRESSES.includes(input.press)) throw Error('动作格式无效')
+    command.press = input.press
   }
   if (op === 'app-close') {
     const app = typeof input.app === 'string' ? input.app.trim() : ''
@@ -75,7 +81,12 @@ const FOLDER_NAMES = {
   downloads: 'Open the Downloads folder', documents: 'Open the Documents folder', desktop: 'Open the Desktop folder', pictures: 'Open the Pictures folder',
   music: 'Open the Music folder', videos: 'Open the Videos folder', home: 'Open the home folder', trash: 'Open the Recycle Bin',
 }
+const PRESS_NAMES = {
+  copy: 'Copy', cut: 'Cut', paste: 'Paste', save: 'Save', enter: 'Press Enter', escape: 'Press Escape', space: 'Press the space bar', refresh: 'Refresh the page', back: 'Go back', forward: 'Go forward',
+  print: 'Print', 'zoom-in': 'Make the text larger', 'zoom-out': 'Make the text smaller', 'new-tab': 'Open a new tab',
+}
 export function describeSystem(command) {
+  if (command.op === 'press') return PRESS_NAMES[command.press]
   if (command.op === 'folder') return FOLDER_NAMES[command.folder]
   if (command.op === 'settings') return 'Open the computer settings'
   if (command.op === 'app-close') return 'Close · ' + command.app
@@ -100,6 +111,8 @@ const THIS = '(?: (?:ده|دا|دي|اللي (?:مفتوح|مفتوحه|قدام
 const WINDOW = '(?:ال)?(?:نافذه|شباك|ويندو|window)'
 const PROGRAM = '(?:ال)?(?:برنامج|تطبيق|لعبه|فيلم|فيديو)'
 const SHUT = '(?:اقفل|قفل|اغلق|سكر)'
+const PART = '(?: (?:ده|دا|دي|(?:ال)?(?:كلام|نص|تحديد|حته|جزء)(?: (?:ده|دا|دي))?))'
+const PUSH = '(?:دوس|اضغط|اعمل|انقر)(?: ?علي)? (?:زرار |زر )?(?:ال)?'
 
 const ARABIC = [
   [`(?:اقفل|قفل|اطفي|طفي|سكر|اغلق|اعمل شات ?داون ل?|شات ?داون) ?(?:ل )?${DEVICE}`, 'shutdown'],
@@ -132,6 +145,20 @@ const ARABIC = [
   [`(?:افتح|اشتغل|شغل|تفتح|تشتغل|ابدا|قوم)(?: ${ME})?(?: لوحدك)? ${SELF}(?:${DEVICE}|الويندوز)(?: (?:ي|ت)?(?:فتح|يفتح|يشتغل|يقوم|يبدا))?`, 'autostart-on'],
   [`(?:افتح|اشتغل|شغل|تفتح|تشتغل|ابدا)(?: ${ME})?(?: لوحدك)? (?:مع|عند) (?:بدايه|فتح|تشغيل|بدء) (?:تشغيل )?(?:${DEVICE}|الويندوز)`, 'autostart-on'],
   [`(?:م(?:ا ?)?ت(?:فتح|شتغل|بدا)ي?ش|لا ت(?:فتح|عمل|شتغل|بدا)ي?|بطل ت(?:فتح|شتغل)ي?)(?: ${ME})?(?: لوحدك)? (?:${SELF}|مع (?:بدايه|فتح|تشغيل) )(?:${DEVICE}|الويندوز)(?: (?:ي|ت)?(?:فتح|يفتح|يشتغل|يقوم))?`, 'autostart-off'],
+  [`(?:انسخ|كوبي|اعمل (?:كوبي|نسخ))${PART}?`, { op: 'press', press: 'copy' }],
+  [`(?:قص|كات|اعمل (?:كات|قص))${PART}?`, { op: 'press', press: 'cut' }],
+  [`(?:الصق|لزق|بيست|اعمل (?:بيست|لصق))${PART}?(?: هنا)?`, { op: 'press', press: 'paste' }],
+  [`(?:احفظ|سيف|اعمل (?:سيف|حفظ))(?:${PART}| (?:ال)?(?:ملف|شغل|تغييرات|تعديلات))?`, { op: 'press', press: 'save' }],
+  [`${PUSH}(?:انتر|enter|ادخال)`, { op: 'press', press: 'enter' }],
+  [`${PUSH}(?:اسكيب|ايسكيب|esc|escape)`, { op: 'press', press: 'escape' }],
+  [`${PUSH}(?:مسافه|سبيس|space)`, { op: 'press', press: 'space' }],
+  ['(?:اعمل )?(?:ريفرش|رفرش|ريلود|refresh)(?: (?:لل|ل ?ال)?صفحه)?|(?:حدث|اعد تحميل|عيد تحميل) (?:ال)?صفحه(?: (?:دي|تاني))?', { op: 'press', press: 'refresh' }],
+  ['(?:ارجع|رجعني|رجعيني|رجع) (?:لورا|ورا|خطوه لورا|(?:لل|ل ?ال)صفحه (?:اللي (?:قبلها|فاتت|قبل كده)|السابقه))', { op: 'press', press: 'back' }],
+  ['(?:روح|اطلع) (?:لقدام|قدام|(?:لل|ل ?ال)صفحه (?:اللي بعدها|التاليه))', { op: 'press', press: 'forward' }],
+  [`اطبع(?:${PART}| (?:ال)?(?:صفحه|ملف|ورقه))?`, { op: 'press', press: 'print' }],
+  ['(?:كبر|زود) (?:ال)?(?:خط|كلام|زوم|صفحه)(?: شويه)?|(?:اعمل )?زوم ان', { op: 'press', press: 'zoom-in' }],
+  ['(?:صغر|قلل) (?:ال)?(?:خط|كلام|زوم|صفحه)(?: شويه)?|(?:اعمل )?زوم اوت', { op: 'press', press: 'zoom-out' }],
+  ['(?:افتح |اعمل |هات )?(?:تاب|تبويب|صفحه) (?:جديد|جديده)', { op: 'press', press: 'new-tab' }],
   [`${SHUT} (?:(?:ال)?(?:تاب|تابه|صفحه|تبويب|موقع)|علامه التبويب)${THIS}?`, 'tab-close'],
   [`(?:${SHUT}|شيل) (?:${WINDOW}${THIS}?|${PROGRAM}${THIS}|اللي (?:مفتوح|قدامي|قدامك))`, 'window-close'],
   [`(?:صغر|نزل|اخفي) ${WINDOW}${THIS}?|صغر (?:${PROGRAM}${THIS}?|(?:ال)?شاشه)`, 'window-minimize'],

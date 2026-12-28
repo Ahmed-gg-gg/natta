@@ -57,7 +57,7 @@ test('Egyptian commands run instantly without a model', () => {
   assert.ok(first('لو سمحت اطلع فوق شوية').dy < 0)
   assert.equal(first('ممكن تنزل تحت؟').name, 'scroll')
   assert.equal(first('انزل لتحت ٥٠٠').dy, 500)
-  assert.equal(first('افتح تاب جديد').key, 'primary+t')
+  assert.equal(first('افتح تاب جديد').press, 'new-tab')
   assert.equal(first('حدد الكل').key, 'primary+a')
   assert.deepEqual(first('دوس على رقم خمسة وعشرين'), { name: 'controlNumber', gesture: 'click', number: 25 })
   assert.deepEqual(first('دوس على "إرسال"'), { name: 'locate', gesture: 'click', label: 'إرسال' })

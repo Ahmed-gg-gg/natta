@@ -1520,6 +1520,7 @@ const host = {
     if (a.name === 'openApp') return openAppByName(a.app, signal)
     return systemControl.perform(a, { signal })
   },
+  frontProgram: () => systemControl.windows.frontNames(),
   runKnownApp: (cmd, { guide, dryRun, approve, signal }) =>
     executeKnownAppAction(cmd, {
       catalog: () => installedApps(),

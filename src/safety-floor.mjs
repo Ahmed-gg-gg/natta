@@ -130,6 +130,8 @@ export function isTerminalApp(name) {
   if (typeof name !== 'string') return false
   const normalized = name.trim().toLowerCase()
   if (!normalized) return false
+  // Cloudflare WARP is a VPN. Only its name is the one of a terminal.
+  if (normalized.includes('cloudflare')) return false
   if (TERMINAL_EXACT.has(normalized)) return true
   return TERMINAL_RE.test(normalized) || isTerminalArabic(normalized)
 }

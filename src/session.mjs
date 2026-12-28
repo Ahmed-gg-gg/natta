@@ -2273,7 +2273,7 @@ export class Session {
     const local = a[localCommand] === true
     if (!cfg.dryRun) {
       const policy = isValidAskPolicy(cfg.askPolicy) ? cfg.askPolicy : cfg.turbo ? 'turbo' : cfg.autoOrdinary ? 'smart' : 'always'
-      const verdict = assessDirect(a, { policy, goal: [task.goal, ...(task.revisions ?? [])].join('\n'), local })
+      const verdict = assessDirect(a, { policy, goal: [task.goal, ...(task.revisions ?? [])].join('\n'), local, front: a.op === 'press' ? this.host.frontProgram?.() : '' })
       if (verdict.review) {
         await this.ask(a, signal, {
           required: !verdict.countdownMs,

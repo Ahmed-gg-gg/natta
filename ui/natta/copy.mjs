@@ -58,6 +58,7 @@ const NOW = {
   'Shut down the computer': 'بقفل الجهاز…', 'Restart the computer': 'بعمل ريستارت…', 'Put the computer to sleep': 'بنيّم الجهاز…', 'Hibernate the computer': 'بنيّم الجهاز…', 'Sign out of the computer': 'بسجّل خروج…', 'Lock the screen': 'بقفل الشاشة…',
   'Turn the volume up': 'بعلّي الصوت…', 'Turn the volume down': 'بوطّي الصوت…', 'Mute the sound': 'بكتم الصوت…', 'Unmute the sound': 'برجّع الصوت…', 'Turn the brightness up': 'بعلّي الإضاءة…', 'Turn the brightness down': 'بوطّي الإضاءة…',
   'Close the window': 'بقفلها…', 'Minimise the window': 'بصغّرها…', 'Enlarge the window': 'بكبّرها…', 'Bring the window back': 'برجّعها…', 'Close the tab': 'بقفل التاب…',
+  Copy: 'بنسخ…', Cut: 'بقص…', Paste: 'بلصق…', Save: 'بحفظ…', 'Press Enter': 'بدوس إنتر…', 'Press Escape': 'بدوس خروج…', 'Press the space bar': 'بدوس مسافة…', 'Refresh the page': 'بحدّث الصفحة…', 'Go back': 'برجع لورا…', 'Go forward': 'بروح لقدام…', Print: 'بفتح الطباعة…', 'Make the text larger': 'بكبّر الكلام…', 'Make the text smaller': 'بصغّر الكلام…', 'Open a new tab': 'بفتح تاب جديد…',
   'Take a screenshot': 'بصوّر الشاشة…', 'Show the desktop': 'بوريك سطح المكتب…', '正在打开网址': 'بفتح الموقع…', '正在核对目标…': 'بتأكد من المكان…',
 }
 const site = (text) => text.replace(/https?:\/\/(?:www\.)?([^/\s]+)\S*/g, '$1')

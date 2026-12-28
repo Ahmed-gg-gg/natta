@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { executionSettings } from '../desktop/native-route.mjs'
+import { assessDirect } from '../src/direct-actions.mjs'
 import { quickPlan } from '../src/fast.mjs'
 import { evaluateApproval } from '../src/safety-floor.mjs'
 
@@ -31,4 +32,14 @@ test('"قبل كل خطوة" asks before plain commands too, and other programs 
   assert.equal(asks('تراجع', always), true)
   assert.equal(evaluateApproval({ name: 'key', key: 'primary+z' }, settings('turbo'), { external: true, focus: 7 }).requiresReview, true)
   assert.equal(executionSettings({ mode: 'local', desktop: true, askPolicy: 'turbo' }, {}, false, false, { platform: 'win32' }).askPolicy, 'always', 'the original program keeps its own rules')
+})
+
+test('"انسخي" and "دوسي انتر" are done at once, except where they could run a command', () => {
+  const press = (key, policy, front) => assessDirect({ name: 'system', op: 'press', press: key }, { policy, local: true, front }).review
+  assert.equal(press('enter', 'turbo', ['chrome', 'WhatsApp - Google Chrome']), false)
+  assert.equal(press('paste', 'smart', ['notepad', 'Untitled - Notepad']), false)
+  assert.equal(press('paste', 'turbo', ['WindowsTerminal', 'Windows PowerShell']), true)
+  assert.equal(press('enter', 'turbo', ['cmd', 'Command Prompt']), true)
+  assert.equal(press('copy', 'turbo', ['WindowsTerminal', 'Windows PowerShell']), false)
+  assert.equal(press('copy', 'always', ['notepad', 'Untitled - Notepad']), true, 'every single key, as promised')
 })

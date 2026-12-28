@@ -25,6 +25,7 @@ test('known sites and sites the person named open at once, others ask', () => {
   assert.equal(assessDirect({ name: 'openUrl', url: 'https://www.youtube.com/' }, { policy: 'always' }).review, true)
   assert.equal(assessDirect({ name: 'openApp', app: 'PowerShell' }, { policy: 'turbo' }).review, true)
   assert.equal(assessDirect({ name: 'openApp', app: 'Calculator' }, { policy: 'smart' }).review, false)
+  assert.equal(assessDirect({ name: 'openApp', app: 'Cloudflare WARP' }, { policy: 'smart' }).review, false, 'a VPN, not the terminal called Warp')
 })
 
 test('JSON can never claim that a command came from the person', () => {

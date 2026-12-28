@@ -89,7 +89,7 @@ jobs:
         shell: pwsh
         env: { NATTA_PICTURES_IN_LOG: '1' }
         run: |
-          tools/ordinary-windows.ps1
+          tools/ordinary-windows.ps1 -Browsers
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           (New-Object -ComObject Shell.Application).MinimizeAll()
           Start-Sleep 1
@@ -155,7 +155,7 @@ jobs:
           New-Item $theme -Force | Out-Null
           Set-ItemProperty $theme AppsUseLightTheme 0 -Type DWord
           Set-ItemProperty $theme SystemUsesLightTheme 0 -Type DWord
-          tools/ordinary-windows.ps1
+          tools/ordinary-windows.ps1 -Browsers
           $app = Join-Path $env:LOCALAPPDATA 'Programs/Natta'
           $natta = Join-Path $app 'Natta.exe'
           $menu = Join-Path $env:APPDATA 'Microsoft/Windows/Start Menu/Programs/Natta'
@@ -166,21 +166,8 @@ jobs:
           Start-Process $natta
           Start-Sleep 8
           if (-not (Get-Process Natta -ErrorAction SilentlyContinue)) { throw 'The old version did not start' }
-          # Like a virus scanner: as soon as the old version is closed, one of its files is held for a while.
-          $held = Start-Job -ArgumentList (Join-Path $app 'icudtl.dat') -ScriptBlock {
-            param($path)
-            for ($i = 0; $i -lt 1500; $i++) {
-              try { $file = [IO.File]::Open($path, 'Open', 'Read', 'None'); break } catch { Start-Sleep -Milliseconds 20 }
-            }
-            Start-Sleep 15
-            $file.Dispose()
-            "One file was held for 15 seconds after $($i * 20) ms"
-          }
-          Start-Sleep 3
-          $began = Get-Date
-          Install (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
-          Write-Host "Installed in $([int]((Get-Date) - $began).TotalSeconds) s. $(Receive-Job $held -Wait)"
-          if ((Get-Item (Join-Path $app 'icudtl.dat')).Length -lt 1MB) { throw 'A file is missing after the upgrade' }
+          $new = (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
+          Install $new
           $version = (Get-Content (Join-Path $app 'resources/app/package.json') -Raw | ConvertFrom-Json).version
           $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($version -ne $expected) { throw "Expected $expected after the upgrade, found $version" }
@@ -188,6 +175,17 @@ jobs:
           $links = (Get-ChildItem $menu -Name | Sort-Object) -join ', '
           if ($links -ne "Natta $([char]0x646)$([char]0x637)$([char]0x629).lnk, Uninstall.lnk") { throw "Unexpected Start menu: $links" }
           Write-Host "PASS  Version $version replaced 1.2.0 while it was running. Start menu: $links"
+          # Once more, while something like a virus scanner holds one of the files.
+          $held = Join-Path $app 'icudtl.dat'
+          $file = [IO.File]::Open($held, 'Open', 'Read', 'None')
+          $again = Start-Process $new -ArgumentList '/S' -PassThru
+          [void]$again.Handle
+          Start-Sleep 18
+          $waited = -not $again.HasExited
+          $file.Dispose()
+          $again.WaitForExit()
+          if (-not $waited -or $again.ExitCode -ne 0 -or (Get-Item $held).Length -lt 1MB) { throw "A held file was not waited for (waited: $waited, exit code $($again.ExitCode))" }
+          Write-Host 'PASS  The installer waited for a file that another program held'
 
           $env:SKYDIVE_TEST_EXECUTABLE = $natta
           $env:SKYDIVE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'pictures'

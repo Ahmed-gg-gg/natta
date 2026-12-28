@@ -12,6 +12,12 @@ import { resolvePowerShellCommand } from './tts.mjs'
 import { createWindowControl } from './window-control.mjs'
 
 const VK = { mute: 0xad, volumeDown: 0xae, volumeUp: 0xaf, next: 0xb0, previous: 0xb1, playPause: 0xb3, win: 0x5b, d: 0x44, control: 0x11, w: 0x57 }
+// [key, held key] for Windows, and the same for X11.
+const PRESS = {
+  copy: [[0x43, 0x11], 'ctrl+c'], cut: [[0x58, 0x11], 'ctrl+x'], paste: [[0x56, 0x11], 'ctrl+v'], save: [[0x53, 0x11], 'ctrl+s'], enter: [[0x0d], 'Return'], escape: [[0x1b], 'Escape'], space: [[0x20], 'space'],
+  refresh: [[0x74], 'F5'], back: [[0x25, 0x12], 'alt+Left'], forward: [[0x27, 0x12], 'alt+Right'], print: [[0x50, 0x11], 'ctrl+p'], 'zoom-in': [[0xbb, 0x11], 'ctrl+equal'], 'zoom-out': [[0xbd, 0x11], 'ctrl+minus'], 'new-tab': [[0x54, 0x11], 'ctrl+t'],
+}
+const PRESSED = { copy: 'Copied.', cut: 'Cut.', paste: 'Pasted.', save: 'Saved.', 'new-tab': 'A new tab is open.', print: 'The print window is open.' }
 const REPEAT = (code, count) => Array(count).fill(code)
 const UNSUPPORTED = 'This computer does not support that command.'
 
@@ -134,6 +140,7 @@ export function createSystemControl({
     'next-track': (signal) => keys([VK.next], signal),
     'previous-track': (signal) => keys([VK.previous], signal),
     'close-tab': (signal) => keys([VK.w], signal, [VK.control]),
+    press: (signal, { press }) => keys([PRESS[press][0][0]], signal, PRESS[press][0].slice(1)),
     'show-desktop'() {
       if (typeof mediaKeys !== 'function') throw Error(UNSUPPORTED)
       mediaKeys([VK.d], [VK.win])
@@ -195,6 +202,7 @@ export function createSystemControl({
     'previous-track': (signal) => run('playerctl', ['previous'], signal),
     'show-desktop': (signal) => run('wmctrl', ['-k', 'on'], signal),
     'close-tab': (signal) => run('xdotool', ['key', '--clearmodifiers', 'ctrl+w'], signal),
+    press: (signal, { press }) => run('xdotool', ['key', '--clearmodifiers', PRESS[press][1]], signal),
     brightness: (signal, { value, by }) => run('brightnessctl', ['set', value === undefined ? (by > 0 ? by + '%+' : -by + '%-') : value + '%'], signal),
     trash: (signal) => run('gio', ['open', 'trash:///'], signal),
     async battery() {
@@ -327,6 +335,10 @@ export function createSystemControl({
         await windowControl.focusFront(signal)
         await runNative('close-tab', signal)
         return { message: 'The tab is closed.' }
+      case 'press':
+        await windowControl.focusFront(signal)
+        await runNative('press', signal, command)
+        return { message: PRESSED[command.press] ?? 'Done.' }
       case 'lock':
         await runNative('lock', signal)
         return { message: 'The screen is locked.' }

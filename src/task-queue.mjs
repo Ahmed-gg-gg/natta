@@ -2,7 +2,7 @@
 // Splitting is deterministic. When in doubt the sentence stays whole and goes to the planner,
 // which can also work through several steps by itself.
 
-import { arabicAddress, arabicAppCommand, arabicAppNames, commandText, describeAddress, foldedWithOffsets, hasArabic } from './arabic.mjs'
+import { arabicAddress, arabicAppCommand, arabicAppNames, canonicalCommand, commandText, describeAddress, foldedWithOffsets, hasArabic } from './arabic.mjs'
 import { closingApp, isPowerOp, parseSystemCommand } from './system-commands.mjs'
 
 export const MAX_QUEUE = 20
@@ -62,6 +62,8 @@ function plain(clause) {
   if (command) return !isPowerOp(command.op)
   const address = arabicAddress(clause)
   if (address) return describeAddress(address).kind === 'opened'
+  // "حددي الكل وانسخي"
+  if (canonicalCommand(clause)) return true
   const app = arabicAppCommand(clause)
   return app?.op === 'open' && arabicAppNames(app.query).length > 0
 }

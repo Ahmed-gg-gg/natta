@@ -120,3 +120,22 @@ test('a model may close a program but cannot smuggle a path in its name', () => 
   assert.deepEqual(systemCommand({ op: 'app-close', app: 'Chrome' }, { model: true }), { op: 'app-close', app: 'Chrome' })
   for (const app of ['', 'C:\\Windows', '../x', 'a\nb', 'x'.repeat(81), undefined]) assert.throws(() => systemCommand({ op: 'app-close', app }, { model: true }))
 })
+
+test('keys for the program in front are pressed at once and reach that program', async () => {
+  const cases = {
+    'انسخي': 'copy', 'انسخي الكلام ده': 'copy', 'الصقي هنا': 'paste', 'قصي ده': 'cut', 'احفظي الملف': 'save', 'دوسي على زرار الانتر': 'enter', 'دوسي اسكيب': 'escape', 'اعملي ريفرش': 'refresh', 'حدثي الصفحة': 'refresh',
+    'ارجعي لورا': 'back', 'رجعيني ورا': 'back', 'اطبعي': 'print', 'كبري الخط': 'zoom-in', 'صغري الخط شوية': 'zoom-out', 'تاب جديد': 'new-tab',
+  }
+  for (const [text, press] of Object.entries(cases)) assert.deepEqual(parseSystemCommand(text), { op: 'press', press }, text)
+  // Something with an object of its own needs somebody who looks at the screen.
+  for (const text of ['انسخي الملف ده على الفلاشة', 'احفظي رقم أحمد', 'الصقي الصورة في الوورد', 'ارجعي', 'كبري الصورة', 'متنسخيش', 'لو عايزة انسخي']) assert.equal(parseSystemCommand(text), null, text)
+  assert.throws(() => systemCommand({ op: 'press', press: 'delete' }))
+  assert.throws(() => systemCommand({ op: 'press', press: 'enter' }, { model: true }), 'a model has its own steps, with their own questions')
+
+  const { control } = desk([{ pid: ME, title: 'نطّة' }, { title: 'Untitled - Notepad', process: 'notepad' }])
+  const pressed = []
+  const system = createSystemControl({ platform: 'win32', shell: {}, windowControl: control, mediaKeys: (codes, held) => pressed.push([codes, held]) })
+  assert.equal((await system.perform({ op: 'press', press: 'paste' })).message, 'Pasted.')
+  assert.equal((await system.perform({ op: 'press', press: 'enter' })).message, 'Done.')
+  assert.deepEqual(pressed, [[[0x56], [0x11]], [[0x0d], undefined]])
+})

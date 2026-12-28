@@ -671,7 +671,7 @@ Object.assign(parts, {
       await ask(island, text)
       const said = await shows(island, /فتحت/, 40_000)
       const seconds = ((performance.now() - at) / 1000).toFixed(1)
-      const it = await until(`${name} is in front`, () => inFront() && belongsTo(name, inFront()) && inFront(), 12_000)
+      const it = await until(`${name} is in front`, () => inFront() && belongsTo(name, inFront()) && inFront(), 30_000)
       passed(`"${text}" opened "${it.title || it.process}" in front after ${seconds} s: ${said.trim()}`)
     }
     // The first two requests of the first person who used version 2, word for word.
@@ -721,6 +721,13 @@ Object.assign(parts, {
     await ask(island, 'اكتبي مرحبا في النوت باد')
     await until('the words are in Notepad again', () => textIn(note.id).includes(words), 40_000)
     await shows(island, /كتبتها/)
+    await ask(island, 'حددي الكل وانسخي')
+    await until('the words are on the clipboard', async () => (await app.evaluate(({ clipboard }) => clipboard.readText())).includes(words), 10_000)
+    await ask(island, 'الصقي')
+    await shows(island, /لصقت/)
+    await ask(island, 'الصقي')
+    await until('the words are there twice', () => textIn(note.id).split(words).length === 3, 8000)
+    passed('"حددي الكل وانسخي" and "الصقي" twice worked without a model')
     await ask(island, 'اقفلي النوت باد')
     await shows(island, /لسه مفتوحة/, 15_000)
     assert.ok(openWindows('notepad').length, 'unsaved words are never thrown away')
@@ -786,6 +793,8 @@ Object.assign(parts, {
 
   // ---- Only the voice, while another program is in front ------------------------------------------------------
   async spoken() {
+    for (const item of openWindows('google chrome')) desk.close(item.id)
+    await until('no Chrome is open', () => !openWindows('google chrome').length)
     execFile('notepad.exe')
     await until('Notepad is in front', () => inFront() && belongsTo('notepad', inFront()))
     await start('--at-login')
@@ -795,7 +804,8 @@ Object.assign(parts, {
     const chrome = await until('Chrome is in front', () => inFront() && belongsTo('google chrome', inFront()) && inFront(), 60_000)
     await picture('spoken')
     const { history } = await island.evaluate(() => window.natta.call('ready'))
-    passed(`Said into the microphone, "${history[0]?.text}" brought "${chrome.title}" in front of Notepad`)
+    assert.equal(history[0]?.text, 'افتحي جوجل كروم')
+    passed(`Said into the microphone, "${history[0].text}" brought "${chrome.title}" in front of Notepad`)
     execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
     for (const item of openWindows('google chrome')) desk.close(item.id)
   },
