@@ -36,7 +36,8 @@ const apiProviderButtons = {
 
 export const LAUNCH_MODELS = {
   openai: DEFAULT_OPENAI_MODEL,
-  gemini: 'gemini-helium',
+  // The app asks Google which models the key can use and picks one.
+  gemini: 'auto',
   anthropic: 'claude-sonnet-4-6',
   openrouter: DEFAULT_OPENROUTER_MODEL,
   nvidia: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
@@ -621,7 +622,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   $('welcomeVoice').onclick = () => step('voice')
   $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => show(true, 'desktop')
 
-  const presets = { openai: OPENAI_MODELS, gemini: [LAUNCH_MODELS.gemini, 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'], openrouter: OPENROUTER_MODELS }
+  const presets = { openai: OPENAI_MODELS, openrouter: OPENROUTER_MODELS }
   function selectedModel() {
     return (presets[provider] && $('launchModelId').value.trim()) || LAUNCH_MODELS[provider]
   }
@@ -1358,7 +1359,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const keyHints = {
       openai: 'OpenAI · ' + selectedModel() + ' · api.openai.com',
       deepseek: t('默认使用 DeepSeek V4.1 Flash。粘贴 DeepSeek 开放平台创建的 API 密钥。'),
-      gemini: 'Gemini · ' + selectedModel() + ' · generativelanguage.googleapis.com',
+      gemini: pick('Paste the key from Google AI Studio. Natta uses whichever Google model your key allows.', '粘贴 Google AI Studio 的密钥。Natta 会使用该密钥可用的 Google 模型。', 'Pega la clave de Google AI Studio. Natta usa el modelo de Google que tu clave permita.'),
       anthropic: 'Anthropic · ' + LAUNCH_MODELS.anthropic + ' · api.anthropic.com',
       openrouter: 'OpenRouter · ' + selectedModel() + ' · openrouter.ai',
       nvidia: 'NVIDIA NIM · ' + LAUNCH_MODELS.nvidia + ' · integrate.api.nvidia.com',

@@ -2303,5 +2303,6 @@ export const arEG = {
   "Gemini request failed (HTTP 401). Check the API key, access and quota.": "مفتاح Google AI Studio غلط. حط مفتاح جديد من التطبيق.",
   "Gemini request failed (HTTP 403). Check the API key, access and quota.": "مفتاح Google AI Studio مش مسموح له يستخدم النموذج ده.",
   "Gemini request failed (HTTP 404). Check the API key, access and quota.": "النموذج ده مش موجود عند جوجل. اختار واحد تاني.",
-  "Gemini request failed (HTTP 429). Check the API key, access and quota.": "وصلت لحد الاستخدام عند جوجل. استنى شوية أو اختار نموذج تاني.",
+  "Gemini request failed (HTTP 429). Check the API key, access and quota.": "كل نماذج جوجل المتاحة لمفتاحك وصلت لحدها. استنى شوية وجرّب تاني.",
+  "Paste the key from Google AI Studio. Natta uses whichever Google model your key allows.": "الصق المفتاح من Google AI Studio وبس. نطّة هتستخدم نموذج جوجل المتاح لمفتاحك لوحدها.",
 }

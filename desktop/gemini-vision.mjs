@@ -1,5 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
 import { plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { GEMINI_AUTO, autoGeminiSend } from './gemini-auto.mjs'
 import { planDeadline, requestPlan, StreamError } from './action-stream.mjs'
 
 export const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com'
@@ -80,6 +81,7 @@ export async function planGemini(provider, task, image, signal, send = fetch) {
   const key = provider?.geminiKey?.trim()
   if (!key) throw Error('未配置 Gemini API 密钥')
   const model = normalizeGeminiModel(provider.model === undefined ? DEFAULT_GEMINI_MODEL : provider.model, key)
+  if (model === GEMINI_AUTO) send = autoGeminiSend(send)
   const { mimeType, data: imgData } = splitImage(image)
   const shortReview = Boolean(task.reviewing || task.verifyingGoal)
   const effortResolution = task.effortResolution ?? null

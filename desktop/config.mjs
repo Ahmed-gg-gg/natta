@@ -267,7 +267,7 @@ export function modelMenu(config) {
       valen: { ...describe(selectModel(config, 'valen')), endpoint: config.valenUrl.origin },
     }),
     ...(config.geminiKey && {
-      gemini: { ...describe(selectModel(config, 'gemini')), endpoint: GEMINI_ORIGIN },
+      gemini: { ...describe(selectModel(config, 'gemini')), ...(config.geminiModel === 'auto' && { model: 'Gemini' }), endpoint: GEMINI_ORIGIN },
     }),
     ...publicQwenConfig(config.qwenLive),
     ...(config.geminiKey && config.geminiLiveModel && {

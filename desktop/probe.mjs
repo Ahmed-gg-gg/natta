@@ -6,6 +6,7 @@ import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
 import { isDeepSeekVisionModel, isOpenRouter } from './chat-vision.mjs'
 import { probeCodex } from './codex-planner.mjs'
+import { GEMINI_AUTO, autoGeminiSend } from './gemini-auto.mjs'
 import { extractGeminiText, geminiEndpoint, geminiThinkingConfig } from './gemini-vision.mjs'
 
 // A blue square on a light background, generated for the probe.
@@ -195,6 +196,7 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
   }
   const headers = { 'Content-Type': 'application/json' }
   if (isGemini) {
+    if (model === GEMINI_AUTO) send = autoGeminiSend(send)
     headers['x-goog-api-key'] = config.geminiKey
   } else if (anthropic) {
     headers['x-api-key'] = config.anthropicKey
