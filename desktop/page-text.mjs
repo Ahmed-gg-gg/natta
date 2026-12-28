@@ -68,7 +68,7 @@ export function extractPage(doc, base) {
   const nameOf = (box) => {
     const names = [...box.querySelectorAll('h1, h2, h3, h4, h5, a, [class*="title" i], [class*="name" i], img[alt]')]
       .slice(0, 40).map((node) => clean(node.getAttribute('alt') ?? node.getAttribute('title') ?? node.textContent))
-      .filter((text) => text.length >= 8 && text.length <= 260 && !/^[\d\s.,%-]+$/.test(text) && !new RegExp(`^${PRICE.source}`, 'i').test(latin(text)))
+      .filter((text) => text.length >= 8 && text.length <= 260 && !/^[\d\s.,%-]+$|^\(|العروض المستعملة|offers? from|used & new/i.test(text) && !new RegExp(`^${PRICE.source}`, 'i').test(latin(text)))
     // A heading is the name. Failing that, the longest text usually is.
     const heading = [...box.querySelectorAll('h2, h3, h4')].map((node) => clean(node.textContent)).find((text) => text.length >= 8 && text.length <= 260 && !priceIn(text))
     return heading ?? names.sort((a, b) => b.length - a.length).find((text) => !priceIn(text)) ?? ''

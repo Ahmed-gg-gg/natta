@@ -35,6 +35,9 @@ export function usableGeminiModels(list) {
   return everyday.length ? everyday : all
 }
 
+/** Gemma has a free limit of its own on the same key, so it still answers when Gemini has had enough. */
+export const usableGemmaModels = (list) => (Array.isArray(list) ? list : []).map((model) => String(model?.name ?? '').replace(/^models\//, '')).filter((name) => /^gemma-[4-9]-\d+b[\w-]*-it$/.test(name)).sort((a, b) => parseInt(b.split('-')[2]) - parseInt(a.split('-')[2])).slice(0, 2)
+
 // Google counts daily limits from midnight in Los Angeles.
 export function nextQuotaDay(now) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })

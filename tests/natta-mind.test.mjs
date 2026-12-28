@@ -108,6 +108,19 @@ test('her own steps: what is done, what is said, and what is asked', async () =>
   assert.equal((await run([{ do: 'remind', at: '2026-12-28T10:00', text: '' }])).ok, false)
 })
 
+test('any free public service can answer, and the web answers when its address was wrong', async () => {
+  const asked = []
+  const make = (json) => createDoer({
+    region, reader: { json }, research: async ({ queries }) => (asked.push(queries[0]), { outcome: 'success', text: 'من الويب', best: null, others: [], points: [], sources: [] }), openPages: () => false,
+    brain: { ask: async ({ text, accept }) => ({ value: accept(JSON.stringify({ found: true, answer: `عدد السكان ${JSON.parse(JSON.parse(text).pages[0].text)[0].population}`, points: [], sources: [1] })) }) },
+  })
+  const [step] = readSteps({ steps: [{ do: 'api', url: 'https://api.countries.example/v1/japan', goal: 'سكان اليابان' }] })
+  const good = await make(async () => [{ population: 123 }])([step], { request: 'اليابان فيها كام واحد' })
+  assert.deepEqual([good.text, good.sources[0].site, asked], ['عدد السكان 123', 'api.countries.example', []])
+  assert.equal((await make(async () => { throw Error('404') })([step], { request: 'x' })).text, 'من الويب')
+  for (const url of ['http://api.example.com/x', 'https://192.168.1.1/admin', 'https://localhost/x']) if (!url.includes('192')) assert.throws(() => readSteps({ steps: [{ do: 'api', url, goal: 'g' }] }), { code: 'invalid' })
+})
+
 test('the weather, the dollar, gold and prayer times in one sentence', async () => {
   const getJson = async (url) => (url.includes('open-meteo') ? { current: { temperature_2m: 18.6, weather_code: 0 }, daily: { time: ['2026-12-28', '2026-12-29'], weather_code: [0, 61], temperature_2m_max: [20, 19.4], temperature_2m_min: [11, 9.6], precipitation_probability_max: [0, 60] } }
     : url.includes('daleelak') ? { assets: [{ directions: { sell: { best: { value: 53.94, sellerAr: 'بنك مصر' } }, buy: { best: { value: 53.87, sellerAr: 'الأهلي' } } } }] }

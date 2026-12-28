@@ -6,6 +6,7 @@ import { firstVideo } from './facts.mjs'
 import { runsSomething } from './find-files.mjs'
 import { calculate, SEARCH_SITES } from './mind.mjs'
 import { nowText } from './region.mjs'
+import { answerFromData } from './research.mjs'
 
 const enc = encodeURIComponent
 const spaces = (text) => text.replace(/\s+/g, ' ').trim()
@@ -83,6 +84,14 @@ export function createDoer({
         for (const { url } of pages.toReversed()) await openUrl(url, signal).catch(() => signal?.throwIfAborted())
       }
       return { ok: found.outcome === 'success', text: found.text, answer: true, best: found.best, others: found.others, points: found.points, sources: found.sources, items }
+    },
+    async api(step, options) {
+      const { request, signal, tell } = options
+      tell('read', { site: new URL(step.url).hostname.replace(/^(?:www|api)\./, '') })
+      const found = await answerFromData({ reader, brain, region, now: new Date(now()) }, { ...step, request }, { signal }).catch(() => signal?.throwIfAborted())
+      // A model remembers an address wrongly now and then. The web knows the answer as well.
+      if (found?.outcome !== 'success') return run.research({ kind: 'info', goal: step.goal, queries: [step.goal], item: '' }, options)
+      return done(found.text, { answer: true, points: found.points, sources: found.sources })
     },
     async play({ query }, { signal, tell }) {
       tell('play', { name: query })

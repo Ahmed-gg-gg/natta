@@ -254,6 +254,13 @@ test('a decision goes to the quickest service, a failed step to the strongest mo
   assert.equal((await names('quick')).some((id) => id.includes('embed')), false)
 })
 
+test('Gemma answers on the same Google key when Gemini is out of its free limit', async () => {
+  const { brain, bodies } = world((model) => (model.startsWith('gemini') ? refuse(429, { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'RequestsPerDay' }] }] }) : undefined), { keys: { google: KEYS.google }, models: [...MODELS, can('gemma-4-26b-a4b-it'), can('gemma-4-31b-it'), can('gemma-3-4b-it')] })
+  assert.deepEqual((await brain.ask(see)).value, { from: 'gemma-4-31b-it' })
+  const { body } = bodies.at(-1)
+  assert.deepEqual([body.systemInstruction, body.generationConfig.responseMimeType, body.contents[0].parts[0].text], [undefined, undefined, 'JSON\n\ngo'])
+})
+
 test('a service that hangs does not take up every place', async () => {
   const { brain, asked } = world((model, _body, signal) => (model.startsWith('gemini') ? wait(5000, signal) : undefined), { keys: { google: KEYS.google, openrouter: KEYS.openrouter } })
   assert.equal((await brain.ask(see)).provider, 'openrouter')

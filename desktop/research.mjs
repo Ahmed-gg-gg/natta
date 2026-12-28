@@ -175,6 +175,21 @@ export function createResearch({ reader, brain, region, now = () => new Date(), 
   }
 }
 
+/** One answer out of the data of a public service, which nobody should have to read as data. */
+export async function answerFromData({ reader, brain, region, now = new Date() }, { url, goal, request }, { signal } = {}) {
+  const data = JSON.stringify(await reader.json(url, { signal }))
+  const site = siteOf(url)
+  const { value } = await brain.ask({
+    system: FACT_PROMPT(region), text: JSON.stringify({ request, goal, today: nowText(region, now), pages: [{ page: 1, site, text: cut(data, 14_000) }] }), maxTokens: 2048,
+    accept(text) {
+      const answer = parseAnswer(text)
+      if (typeof answer.answer !== 'string' || !answer.answer.trim()) throw new BrainError('invalid')
+      return answer
+    },
+  }, { kind: 'think', signal, budgetMs: 25_000 })
+  return settle(value, { items: new Map(), pages: [{ url: new URL(url).origin, site, title: site }], choosing: false })
+}
+
 const words = (value, most) => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(/\s+/g, ' ').trim().slice(0, most) : '')
 /** Joins what the model chose with what was really read: addresses and prices come from the pages. */
 export function settle(value, { items, pages, choosing }) {

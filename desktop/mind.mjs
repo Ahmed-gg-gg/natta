@@ -42,6 +42,7 @@ export const mindPrompt = (region) => [
   '{"do":"money","from":"USD","to":"EGP","amount":1} Exchange rates. Shares are research.',
   '{"do":"gold","karat":21} The price of a gram of gold in Egypt. karat: 24, 21 or 18.',
   '{"do":"prayer","name":"fajr|dhuhr|asr|maghrib|isha|","place":""} Prayer times. name "" for all of them.',
+  '{"do":"api","url":"https://...","goal":"..."} Reads data from a free public service that needs no key, only when you know its exact GET address for this question: countries, public holidays, crypto prices, books, recipes, space, radio stations, words, earthquakes. goal: what they want to know.',
   '{"do":"remind","minutes":30,"text":"..."} or {"do":"remind","at":"2026-12-28T18:00","text":"..."} A reminder, an alarm or a timer.',
   '{"do":"file","name":"...","also":["..."],"kind":"any|document|pdf|image|video|audio|folder","newest":false} Finds a file of theirs and opens it. also: other names it may have, in Arabic and English. newest is true only for the last one downloaded or saved; then name can be "".',
   '{"do":"install","name":"VLC","id":"VideoLAN.VLC"} Downloads and installs a program. id: its winget package id when you know it, otherwise "".',
@@ -88,6 +89,10 @@ const READ = {
     if (!url || url.username || url.password || !/^[^.]+(?:\.[^.]+)+$/.test(url.hostname) || url.href.length > 600 || url.port) return null
     url.protocol = 'https:'
     return { url: url.href }
+  },
+  api(it) {
+    const address = READ.open(it)
+    return address && /^https:/i.test(it.url) && line(it.goal, 300) ? { ...address, goal: line(it.goal, 300) } : null
   },
   app: (it) => (line(it.name, 80) && !/[/\\]/.test(it.name) ? { name: line(it.name, 80) } : null),
   write: (it) => (text(it.text, 6000) ? { text: String(it.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 6000) } : null),

@@ -534,6 +534,7 @@ const parts = {
     await island.waitForFunction(() => document.getElementById('island').dataset.kind !== 'review')
     assert.equal((await view()).task.phase, 'idle')
     passed('What only a model wanted was asked about once, and a no was a no')
+    decide = (request) => [{ do: 'screen', goal: request }]
   },
   async tasks() {
     const [bin, home, calls] = ['bin', 'home', 'calls.log'].map((name) => join(profile, name))

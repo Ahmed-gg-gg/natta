@@ -162,3 +162,18 @@ test('requests are told from remarks', () => {
   for (const text of ['افتحي النوت باد', 'ممكن تدوري على مطعم', 'اكتبيلي رسالة', 'الساعة كام', 'عايزك تشغلي أغنية']) assert.equal(soundsLikeRequest(text), true, text)
   for (const text of ['مهمة جدا في الموضوع', 'الولد ده شكله تعبان', '']) assert.equal(soundsLikeRequest(text), false, text)
 })
+
+test('"متأكد؟" is answered by voice, without the name and without the mouse', async () => {
+  const answers = []
+  const quiet = []
+  const listener = (context) => createListener({ isKnown: () => false, context: () => context, onAnswer: (yes) => answers.push(yes), onQuiet: () => quiet.push(1), onIgnored: () => answers.push('ignored') })
+  const samples = new Float32Array(8000)
+  for (const text of ['متأكد', 'أيوه متأكد', 'اه متأكدة يا نطة', 'أكيد', 'يا نطة متأكد', 'طبعا', 'اقفليه']) await listener({ asking: true }).heard({ text, samples })
+  assert.deepEqual(answers.splice(0), Array(7).fill(true))
+  for (const text of ['لأ', 'لا مش عايز', 'بلاش', 'مش متأكد', 'لا متقفليش']) await listener({ asking: true }).heard({ text, samples })
+  assert.deepEqual(answers.splice(0), Array(5).fill(false))
+  await listener({}).heard({ text: 'متأكد', samples })
+  assert.deepEqual(answers.splice(0), ['ignored'], 'nobody asked, so it was said to somebody else')
+  await listener({ ringing: true }).heard({ text: 'تمام', samples })
+  assert.deepEqual([answers, quiet], [[], [1]])
+})

@@ -4,7 +4,7 @@
 // did not work. When one is slow, a second one is asked alongside it and the first good answer
 // wins, so one busy model can never block Natta.
 import { createHash } from 'node:crypto'
-import { usableGeminiModels, nextQuotaDay } from './gemini-auto.mjs'
+import { nextQuotaDay, usableGeminiModels, usableGemmaModels } from './gemini-auto.mjs'
 
 export const PROVIDERS = Object.freeze(['google', 'openrouter', 'groq', 'nvidia', 'deepseek', 'orcarouter'])
 export const ORIGINS = Object.freeze({
@@ -41,11 +41,11 @@ const SERVICE = {
  * few dozen times a day, so they are kept for `strong`: a step that has already failed once.
  */
 const ORDER = {
-  quick: { groq: 0, lite: 1, nvidia: 4, deepseek: 5, router: 7, flash: 8, orcarouter: 12, free: 14 },
+  quick: { groq: 0, lite: 1, nvidia: 4, deepseek: 5, router: 7, flash: 8, gemma: 11, orcarouter: 12, free: 14 },
   hear: { lite: 0, flash: 4, router: 8 },
-  see: { lite: 0, flash: 3, groq: 4, nvidia: 5, deepseek: 6, router: 9, orcarouter: 13, free: 14 },
+  see: { lite: 0, flash: 3, groq: 4, nvidia: 5, deepseek: 6, router: 9, gemma: 11, orcarouter: 13, free: 14 },
   strong: { flash: 0, nvidia: 3, deepseek: 5, router: 6, lite: 9, groq: 10, orcarouter: 13, free: 14 },
-  think: { groq: 0, lite: 1, nvidia: 3, flash: 4, deepseek: 5, router: 7, orcarouter: 12, free: 14 },
+  think: { groq: 0, lite: 1, nvidia: 3, flash: 4, deepseek: 5, router: 7, gemma: 9, orcarouter: 12, free: 14 },
 }
 // One minute of a free Groq key is 8,000 tokens. A longer question would only be refused.
 const GROQ_MOST = 18_000
@@ -58,6 +58,7 @@ const MAX_BODY = 4 * 1024 * 1024
 // Used until Google says which models the key can reach.
 const GOOGLE_DEFAULTS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash']
 const isLite = (model) => /lite/.test(model)
+const isGemma = (model) => /^gemma/.test(model)
 // How much a Google model may think, least first. A model that refuses a level gets the next one.
 const LEVELS = ['MINIMAL', 'LOW', null]
 
@@ -166,17 +167,19 @@ const dataUrl = (image) => {
 }
 
 function googleBody(route, ask, level) {
-  const parts = [{ text: ask.text }]
+  // Gemma takes neither a separate instruction nor the JSON setting. Both are in the words.
+  const plain = isGemma(route.model)
+  const parts = [{ text: plain && ask.system ? ask.system + '\n\n' + ask.text : ask.text }]
   if (ask.image) parts.push({ inlineData: dataUrl(ask.image) })
   if (ask.audio) parts.push({ inlineData: { mimeType: 'audio/wav', data: ask.audio } })
-  const thinking = /^gemini-2\.5-flash/.test(route.model) ? { thinkingBudget: 0 } : /^gemini-2/.test(route.model) || !level ? null : { thinkingLevel: level }
+  const thinking = /^gemini-2\.5-flash/.test(route.model) ? { thinkingBudget: 0 } : /^gemini-2/.test(route.model) || plain || !level ? null : { thinkingLevel: level }
   return {
-    ...(ask.system && { systemInstruction: { parts: [{ text: ask.system }] } }),
+    ...(ask.system && !plain && { systemInstruction: { parts: [{ text: ask.system }] } }),
     contents: [{ role: 'user', parts }],
     generationConfig: {
       temperature: 0,
       maxOutputTokens: ask.maxTokens ?? 8192,
-      responseMimeType: 'application/json',
+      ...(!plain && { responseMimeType: 'application/json' }),
       ...(thinking && { thinkingConfig: thinking }),
     },
   }
@@ -336,7 +339,7 @@ export function createBrain({
       } else {
         const found = usableGeminiModels(data?.models)
         if (found.length) {
-          state.models = found.slice(0, 12)
+          state.models = [...found.slice(0, 12), ...usableGemmaModels(data?.models)]
           state.listedAt = now()
           remember()
         }
@@ -393,7 +396,8 @@ export function createBrain({
         const models = await listGoogle(signal)
         models.filter(isLite).forEach((model, i) => add('google', model, 'lite', i))
         // For a quick answer the smaller of the big ones is asked first.
-        const big = models.filter((model) => !isLite(model))
+        const big = models.filter((model) => !isLite(model) && !isGemma(model))
+        models.filter(isGemma).forEach((model, i) => add('google', model, 'gemma', i))
         ;(kind === 'strong' ? big : big.toReversed()).slice(0, 5).forEach((model, i) => add('google', model, 'flash', i))
       } catch (error) {
         signal?.throwIfAborted()
