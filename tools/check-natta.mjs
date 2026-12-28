@@ -507,7 +507,16 @@ const parts = {
       hold = false
       await settled(['done', 'done'])
       await until('the browser was asked for YouTube', () => called().at(-1) === 'xdg-open https://www.youtube.com/')
-      passed('"لما تخلصي ..." waited for the running task')
+      const { history } = await view()
+      assert.deepEqual([history[0].text, history[0].status, history[0].answer], ['راقبي الصفحة لحد ما تخلص', 'done', 'خلصت'])
+      hold = true
+      await ask(island, 'راقبي الصفحة تاني')
+      await until('she is working', async () => (await view()).task.phase === 'running')
+      await ask(island, 'وطي الصوت')
+      await until('the volume went down meanwhile', () => called().at(-1) === 'pactl set-sink-volume @DEFAULT_SINK@ -10%')
+      hold = false
+      await until('the first request went on', async () => (await view()).history.find(({ text }) => text === 'راقبي الصفحة تاني').status === 'done')
+      passed('"لما تخلصي ..." waited for the running task, and "وطي الصوت" did not disturb it')
 
       await ask(island, 'اقفلي الجهاز')
       const asked = await shows(island, /أقفل الجهاز؟.*\d/)

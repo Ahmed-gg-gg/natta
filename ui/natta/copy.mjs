@@ -108,6 +108,7 @@ export const NOTE = {
   'mic-off': 'قفلت المايك. دوس على المايك هنا عشان أسمعك تاني.',
   closed: 'تمام، قفلته.',
   here: 'أنا هنا.',
+  queued: 'تمام، هعملها بعد ما أخلص.',
 }
 
 export const NOTE_TITLE = { 'need-key': 'محتاجة مفتاح', 'mic-off': 'قفلت المايك' }

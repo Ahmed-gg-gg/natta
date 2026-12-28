@@ -6,6 +6,8 @@ import { arabicAddress } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
+import { isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
+import { laterTasks } from '../src/task-queue.mjs'
 import { createBrain, ORIGINS, PROVIDERS } from './brain.mjs'
 import { createEarsHost, findEars } from './ears-host.mjs'
 import { createFullscreenCheck } from './fullscreen.mjs'
@@ -37,6 +39,8 @@ export function testOrigins(value) {
 
 export function createNatta({ electron, app, loginItems = app, root, directory, engine, updater = () => null, legacyKeys = () => ({}), env = process.env, argv = process.argv, platform = process.platform }) {
   const { ipcMain, shell, powerMonitor, globalShortcut } = electron
+  // Otherwise Chromium downloads an English dictionary at every first start. Nothing here needs one.
+  electron.session.defaultSession.setSpellCheckerEnabled(false)
   const settings = createSettings(directory)
   const keys = createKeyStore({ safeStorage: electron.safeStorage, directory, platform, legacy: legacyKeys })
   const memory = join(directory, 'brain.json')
@@ -127,9 +131,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   function end(status, answer = '') {
     if (!running) return
-    history = history.map((item) => (item.id === running.id ? { ...item, status, answer } : item))
+    settle(running, status, answer)
     running = null
   }
+  const settle = ({ id }, status, answer = '') => (history = history.map((item) => (item.id === id ? { ...item, status, answer } : item)))
 
   async function request(text, { spoken = false } = {}) {
     text = String(text ?? '').trim().slice(0, 2500)
@@ -141,7 +146,14 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     else if (own) return self(own)
     if (tray.isLocked()) return
     reveal()
-    if (running) end('stopped')
+    // "لما تخلصي ..." joins the list. "وطي الصوت" is done on the side. Anything else replaces what is running.
+    if (working() && laterTasks(text)) {
+      say('queued')
+      return void engine.submit(text, { voice: spoken }).catch((error) => fromEngine('error', error.message))
+    }
+    const command = working() ? parseSystemCommand(text) : null
+    const goesOn = command && !isPowerOp(command.op) ? running : null
+    if (running && !goesOn) end('stopped')
     begin(text, spoken)
     if (!brain.connected().length && !engine.isLocal(text) && !arabicAddress(text)) {
       end('failed', 'natta:no-key')
@@ -154,11 +166,13 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       const quick = await engine.submit(text, { voice: spoken })
       if (quick?.message) {
         end('done', quick.message)
+        running = goesOn
         task = { phase: 'done', text: quick.message, at: Date.now() }
         changed()
       }
     } catch (error) {
       end('failed', error.message)
+      running = goesOn
       task = { phase: 'error', text: error.message, at: Date.now() }
       changed()
     }

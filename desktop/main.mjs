@@ -2808,7 +2808,11 @@ const engine = {
   brainChanged: () => {
     handsStale = true
   },
-  applyUpdate: () => applyUpdate(),
+  applyUpdate: () => {
+    // Watching the mouse and keyboard is no reason to put an update off. A running task is.
+    if (!session.task && !session.controller) restHands()
+    return applyUpdate()
+  },
 }
 // Automated checks drive the full panel.
 const islandAllowed = !nattaMode && process.env.SKYDIVE_SHELL !== 'panel'

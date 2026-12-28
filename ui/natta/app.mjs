@@ -156,7 +156,15 @@ for (const provider of Object.keys(PROVIDER)) {
   }
   // Pasting is enough. Nobody has to look for a button.
   input.addEventListener('paste', () => setTimeout(() => readKey(input.value).key && void submit()))
-  input.addEventListener('keydown', (event) => event.key === 'Enter' && void submit())
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') return void submit()
+    if (event.key !== 'Escape' || !card.editing) return
+    // Changed their mind: the old key stays.
+    input.value = ''
+    card.editing = false
+    problem.hidden = true
+    renderKeys()
+  })
   input.addEventListener('input', () => {
     problem.hidden = true
     renderKeys()
@@ -247,11 +255,17 @@ function renderSettings() {
   for (const node of [atLogin, hide, policy]) node.update()
   const { update } = view
   const phase = update?.phase
-  const words = { checking: 'بدوّر على نسخة جديدة…', downloading: `بنزّل النسخة الجديدة… ${Math.round(update?.progress ?? 0)}%`, ready: `النسخة ${update?.version ?? ''} جاهزة.`, error: 'مقدرتش أدوّر دلوقتي. جرّب بعد شوية.' }
+  const words = {
+    checking: 'بدوّر على نسخة جديدة…', downloading: `بنزّل النسخة الجديدة… ${Math.round(update?.progress ?? 0)}%`, available: `فيه نسخة جديدة: ${update?.latestVersion ?? ''}.`, ready: `النسخة ${update?.latestVersion ?? ''} جاهزة.`,
+    restarting: 'بحدّث نفسي وراجعة…', 'up-to-date': `عندك أحدث نسخة، ${view.version}.`, error: 'مقدرتش أدوّر دلوقتي. جرّب بعد شوية.',
+  }
   setText(updateText, words[phase] ?? `عندك النسخة ${view.version}، وبدوّر على الجديد لوحدي.`)
-  updateCheck.disabled = ['checking', 'downloading'].includes(phase)
-  updateButton.hidden = phase !== 'ready'
-  setText(updateButton, 'نسخة جديدة جاهزة. حدّث دلوقتي')
+  const busy = ['checking', 'downloading', 'restarting'].includes(phase)
+  updateCheck.hidden = ['available', 'ready'].includes(phase)
+  updateCheck.disabled = busy
+  updateButton.hidden = !['available', 'ready', 'downloading', 'restarting'].includes(phase)
+  updateButton.disabled = busy
+  setText(updateButton, phase === 'downloading' ? words.downloading : phase === 'restarting' ? words.restarting : 'فيه نسخة جديدة. حدّث دلوقتي')
   setText(foot, 'نسخة ' + view.version)
 }
 
