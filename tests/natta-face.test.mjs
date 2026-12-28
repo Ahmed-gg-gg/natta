@@ -97,3 +97,21 @@ test('numbers are said the Egyptian way', () => {
   assert.deepEqual([1, 2, 3, 10, 11].map(secondsText), ['ثانية', 'ثانيتين', '3 ثواني', '10 ثواني', '11 ثانية'])
   for (const text of Object.values(NOTE)) assert.doesNotMatch(text, FOREIGN)
 })
+
+test('a problem in the middle of a job is said in words, after what was done', async () => {
+  const { engineText } = await import('../ui/natta/copy.mjs')
+  for (const code of ['stuck', 'invalid', 'gone', 'offline', 'busy']) {
+    const said = engineText(`فتحت زوم. بس natta:${code}`)
+    assert.match(said, /^فتحت زوم\. بس [\u0600-\u06ff]/, code)
+    assert.doesNotMatch(said, /natta:|undefined/, code)
+  }
+})
+
+test('the question about the microphone is for the voice, with buttons only when nobody can be heard', () => {
+  const task = { phase: 'review', id: 'mine-1', text: '', question: { what: 'devices' } }
+  const view = (mic) => ({ task, queue: null, voice: 'idle', note: null, mic, ringing: null, history: [] })
+  const heard = faceOf({ view: view({ on: true, state: 'on' }) })
+  assert.deepEqual([heard.kind, heard.spoken, heard.title], ['review', true, 'أقفل المايك والكاميرا؟'])
+  const deaf = faceOf({ view: view({ on: false, state: 'off' }) })
+  assert.deepEqual([deaf.spoken, deaf.yes, deaf.no], [undefined, 'اقفليهم', 'سيبيهم'])
+})

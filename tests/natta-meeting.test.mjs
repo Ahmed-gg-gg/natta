@@ -210,6 +210,10 @@ test('the link of a meeting goes into the message after it, and into a later one
   // Without a link nothing is sent, and what was done is said.
   link = ''
   assert.match((await run(quickIntent('افتحي زوم واعملي ميتنج وابعتيه على الواتساب لماما'))).text, /^عملت الميتنج على زوم، بس مقدرتش آخد اللينك/)
+  // Models that are busy do not hide what was done before.
+  const busy = createDoer({ meeting: async () => ({ ok: true, text: 'عملت الميتنج على زوم', link: LINK }), message: async () => { throw new BrainError('busy') } })
+  const half = await busy(quickIntent('افتحي زوم واعملي ميتنج وابعتيه على الواتساب لماما'), { request: 'الطلب' })
+  assert.deepEqual([half.ok, half.text], [false, 'عملت الميتنج على زوم. بس natta:busy'])
   clock = 4 * 3_600_000
   assert.match((await run([{ do: 'message', app: 'whatsapp', to: 'بابا', text: '{link}' }])).text, /مفيش لينك/)
   assert.equal(sent.length, 2)

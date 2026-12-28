@@ -709,8 +709,11 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     if (!current()) return
     if (again.count > MOST_RETURNS) {
       const text = 'natta:stuck'
+      if (job?.screen) {
+        job.screen.finish({ ok: false, text })
+        return engine.stop()
+      }
       engine.stop()
-      if (job?.screen) return job.screen.finish({ ok: false, text })
       end('failed', text)
       task = { phase: 'error', text, at: Date.now() }
       reveal()

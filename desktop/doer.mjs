@@ -392,7 +392,14 @@ export function createDoer({
         i = end - 1
         continue
       }
-      last = await run[step.do](step, { request, signal, tell, ask, before, next: steps[i + 1], only: steps.length === 1 })
+try {
+        last = await run[step.do](step, { request, signal, tell, ask, before, next: steps[i + 1], only: steps.length === 1 })
+      } catch (error) {
+        signal?.throwIfAborted()
+        // The meeting is there even when no model can look at the chat right now, and that is said.
+        if (!said.length || !(error instanceof BrainError)) throw error
+        last = failed('natta:' + error.code)
+      }
       if (last.cancelled) return last
       if (!last.ok) {
         // What was done before the failure stays done, and is said.

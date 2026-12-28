@@ -17,7 +17,6 @@ const REASON = {
   disabled: (who) => `الخدمة مش مفعّلة في حساب ${who}. اعمل مفتاح جديد من موقعهم.`,
   region: (who) => `${who} رافض المكان اللي بتدخل منه. لو فاتح VPN اقفله وجرّب تاني.`,
   credit: (who) => `رصيد ${who} خلص.`,
-  stuck: () => 'مش عارفة أكمّلها لوحدي. بص على الشاشة، وقول لي أعمل إيه بعد كده.',
   offline: () => 'مش قادرة أوصل للنت. راجع الاتصال.',
   'quota-day': (who) => `حد ${who} المجاني لليوم خلص. بيرجع بكرة.`,
   'not-free': (who) => `النماذج دي مش مجانية على مفتاح ${who}.`,
@@ -44,6 +43,7 @@ export function keyState({ connected, checking, checked, state, ms }, provider) 
 
 const HAN = /\p{Script=Han}/u
 const PLAIN = {
+  stuck: 'مش عارفة أكمّلها لوحدي. بص على الشاشة، وقول لي أعمل إيه بعد كده.',
   paint: 'مقدرتش أرسم الصورة دلوقتي. جرّب تاني بعد شوية.', web: 'مش لاقية مواقع أقراها عن ده دلوقتي. جرّب بكلام تاني.',
   length: 'الملف طلع طويل أوي ومكملش. اطلبه أصغر شوية.',
 }
@@ -53,6 +53,9 @@ export function engineText(text, { fromModel = false } = {}) {
   if (!raw) return ''
   const code = /^natta:([\w-]+)$/.exec(raw)?.[1]
   if (code) return code === 'no-key' ? REASON['no-key']() : PLAIN[code] ? PLAIN[code] : code === 'offline' ? REASON.offline() : ['key', 'credit', 'region'].includes(code) ? `${reason(code).replace('المزود', 'النموذج')} شوف صفحة المفاتيح.` : 'النماذج كلها زحمة دلوقتي. استنى شوية وقولي تاني.'
+  // "فتحت زوم. بس natta:busy": what was done before the problem stays in front of it.
+  const [, before, problem] = /^([^]+\S)\s+(natta:[\w-]+)$/.exec(raw) ?? []
+  if (problem) return `${before} ${engineText(problem)}`
   if (fromModel && !HAN.test(raw)) return raw
   const mine = engineArabic(raw)
   if (mine) return mine
