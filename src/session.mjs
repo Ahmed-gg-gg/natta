@@ -2144,6 +2144,22 @@ export class Session {
           this.#setApprovedFocus()
           task.pending = []
           this.host.discardPlan?.(task)
+          // Natta goes on by herself: a program that opens a window of its own, as Zoom does, is no reason to
+          // stop and ask. The next look at the screen shows where things are now.
+          if (error.reason === 'focus' && cfg.goOn && !task.live) {
+            if (progress !== task.history.length) {
+              stale = 0
+              progress = task.history.length
+            }
+            if (++stale <= 12) {
+              task.approvedFocus = undefined
+              task.activity.retry?.()
+              // The new window is still drawing itself.
+              await new Promise((next) => setTimeout(next, 350))
+              if (controller.signal.aborted) return
+              continue
+            }
+          }
           if (error.reason === 'focus') {
             // A recent click or Enter cannot establish which app took focus.
             const acted = !cfg.dryRun && task.history.some(isInput)

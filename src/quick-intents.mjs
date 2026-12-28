@@ -1,7 +1,9 @@
 // Everyday requests that need no model at all: a song, the weather, the dollar, a reminder, a thank
 // you. The whole sentence has to fit one of these forms. Anything else is for the mind to decide.
 import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
-import { arabicDuration } from './system-commands.mjs'
+import { browserAddress, parseAppCommand } from './fast.mjs'
+import { meetingSteps } from './meeting-words.mjs'
+import { arabicDuration, parseSystemCommand } from './system-commands.mjs'
 
 const DAY = '(?<day>النهارده|انهارده|اليوم|دلوقتي|الليله|بكره|بكرا|بكرة|بعد بكره|بعد بكرا)'
 const days = { بكره: 1, بكرا: 1, 'بعد بكره': 2, 'بعد بكرا': 2 }
@@ -133,6 +135,24 @@ const BOARD = new RegExp(`^اكتبي?(?:لي)? ${ON_SCREEN} (?<text>.+)$`, 'du'
 const RADIO = /^(?:شغل|شغللي|افتح|افتحلي|سمعني|هات|هاتلي)(?:لي)? (?<name>(?:ال)?(?:راديو|اذاعه|محطه)(?: .+)?|نجوم اف ام|ميكس اف ام|اون سبورت اف ام)$/du
 const STATIONS = { 'اذاعه القران الكريم': 'Quran Cairo', 'نجوم اف ام': 'Nogoum FM', 'نجوم fm': 'Nogoum FM', 'ميكس اف ام': 'Mix FM', 'راديو 9090': 'Radio 9090', 'اون سبورت': 'On Sport FM' }
 
+// ---- what was open last in a browser ------------------------------------------------------------
+const BROWSER = '(?:(?:ال)?(?:مايكروسوفت )?(?:ايدج|ادج)|(?:جوجل |ال)?كروم|(?:ال)?فاير ?فوكس|بريف|(?:ال)?(?:متصفح|براوزر))'
+const LAST = '(?:اخر|احدث) (?:(?<what>ملف|بي دي اف|pdf|فيديو|صفحه|موقع|حاجه|تاب|لينك)|(?:ال)?(?:صفحات|حاجات))'
+const WAS = '(?: (?:اللي|كان|كانت|كنت|انا|اتفتح|اتفتحت|اتفتحلي|مفتوح|مفتوحه|فتحته|فتحتها|فاتحه|فاتحها|شفته|شفتها|قفلته|قفلتها|اتقفل|اتقفلت|زرته|زرتها|دخلته|دخلتها|دخلت|عليه|عليها|فيه|فيها|عندي|موجود|موجوده))*'
+const PAST = '(?: (?:في|من) (?:ال)?(?:هيستوري|هستوري|هيستورى|هيستري|سجل(?: (?:ال)?تصفح)?|تاريخ (?:ال)?تصفح|history))'
+const REOPEN = [
+  new RegExp(`^(?:افتح|شغل)(?:لي)? (?<on>${BROWSER})(?: (?:علي|و ?(?:هات|افتح)))? ${LAST}${WAS}${PAST}?${WAS}$`, 'u'),
+  new RegExp(`^(?:افتح|رجع|هات)(?:لي)? ${LAST}${WAS}${PAST}${WAS}(?: (?:علي|في|من|بتاع) (?<on>${BROWSER}))?$`, 'u'),
+  new RegExp(`^(?:افتح|رجع|هات)(?:لي)? ${LAST}${WAS} (?:علي|في|من) (?<on>${BROWSER})${WAS}${PAST}?${WAS}$`, 'u'),
+]
+const WHICH = [[/ايدج|ادج/, 'edge'], [/كروم/, 'chrome'], [/فوكس/, 'firefox'], [/بريف/, 'brave']]
+function reopen(said) {
+  const found = REOPEN.map((pattern) => pattern.exec(said)).find(Boolean)
+  if (!found) return null
+  const { on = '', what = '' } = found.groups
+  return [{ do: 'history', browser: WHICH.find(([pattern]) => pattern.test(on))?.[1] ?? '', what: /ملف|بي دي اف|pdf/.test(what) ? 'file' : what === 'فيديو' ? 'video' : 'page', query: '' }]
+}
+
 const ALARMS = '(?:ال)?(?:منبه|منبهات|تايمر|تيمر|مؤقت|تذكير|تذكيرات|تنبيه|تنبيهات)'
 const LIST_ALARMS = new RegExp(`^(?:(?:ايه|وريني|قولي|قوليلي|اعرض|هات|هاتلي|عندي|فيه) )*(?:ايه )?(?:ال)?${ALARMS}(?: (?:ايه|اللي عندي|بتاعتي|عندي|الجايه|كلها))*$`, 'u')
 const DROP_ALARMS = new RegExp(`^(?:الغي|الغيلي|امسح|شيل|وقف|اقفل|بلاش) (?:كل )?${ALARMS}(?: (?:كلها|بتاعتي|بتاعي|ده|دي))?$`, 'u')
@@ -164,6 +184,8 @@ function everyday(text, { now = Date.now(), items = [] }) {
     if (item?.path) return [{ do: 'open-file', path: item.path, name: item.name ?? '' }]
   }
   if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
+  const meeting = meetingSteps(text) ?? reopen(said)
+  if (meeting) return meeting
   for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
   if (!SECOND.test(said)) {
     const board = BOARD.exec(said)
@@ -229,4 +251,28 @@ export function wordNumber(text) {
     else total += arabicNumber(part) ?? NaN
   }
   return total > 0 ? total : undefined
+}
+
+const TOGETHER = /[،, ]+(?:مع بعض|في نفس الوقت|كلهم(?: مع بعض)?|مره واحده|مرة واحدة|سوا)[.!؟ ]*$/u
+/**
+ * "افتحي زوم وكروم وإيدج على آخر صفحة": every part opens something, so they can all open at once.
+ * null when there is only one, or when a part asks for more than that.
+ */
+export function openings(text, split) {
+  const parts = split(String(text ?? '').replace(TOGETHER, ''))
+  // "افتحي إيدج على آخر ملف وافتحي زوم والواتساب" comes in one piece: the first part is no program.
+  const goals = parts.flatMap(({ goal, when }) => (when === 'always' ? goal.split(/\s*[،,]?\s+و\s?(?=افتح)/u).flatMap((piece) => split(piece)).map((piece) => piece.goal) : [null]))
+  if (goals.length < 2 || goals.length > 8) return null
+  const steps = goals.map((goal) => {
+    if (!goal) return null
+    const address = browserAddress(goal)
+    if (address) return { do: 'open', url: address.url }
+    const again = reopen(readCommand(goal).text)
+    if (again) return again[0]
+    const place = parseSystemCommand(goal)
+    if (place) return ['folder', 'settings'].includes(place.op) ? { do: 'place', command: place, name: goal.replace(/^\S+\s+/, '') } : null
+    const app = parseAppCommand(goal)
+    return app?.op === 'open' ? { do: 'app', name: app.query } : null
+  })
+  return steps.every(Boolean) ? steps : null
 }

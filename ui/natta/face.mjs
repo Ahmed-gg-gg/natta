@@ -33,7 +33,11 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   const { ringing } = view
   if (ringing && !seen('ring' + ringing.id) && now - ringing.at < RINGS_MS && task.phase !== 'review')
     return { kind: 'ringing', size: 'card', title: ringing.late ? 'فات ميعاده' : 'تذكير', text: ringing.text || 'الميعاد جه.', key: 'ring' + ringing.id, until: ringing.at + RINGS_MS }
-  if (task.phase === 'review') return { kind: 'review', size: 'card', ...askText(task), key: 'review' + task.id }
+  if (task.phase === 'review') {
+    const { spoken, ...question } = askText(task)
+    // A question for the voice has no buttons, unless nobody can be heard.
+    return { kind: 'review', size: 'card', ...question, ...(spoken && mic?.on && mic.state === 'on' && { spoken }), key: 'review' + task.id + (task.question?.what ?? '') }
+  }
   if (queue?.held) return { kind: 'held', size: 'card', title: 'أكمّل؟', text: HELD[queue.held.reason] ?? HELD.failed, key: 'held' }
   if (task.phase === 'paused') return { kind: 'paused', size: 'card', title: 'وقفت', text: engineText(task.text), key: 'paused' }
   if (open) return { kind: 'open', size: 'card', title: 'أمرك', text: '', key: 'open' }

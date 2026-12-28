@@ -2,7 +2,7 @@
   "name": "natta",
   "productName": "Natta",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "license": "Apache-2.0",
   "description": "Control your computer by voice or text in Arabic.",
   "type": "module",

@@ -60,6 +60,9 @@ const SCRIPTS = [
   [/You draw with a pen/, () => ({ say: 'اتفضل!', items: [{ shape: 'path', d: 'M 100 100 L 900 100 L 900 900 L 100 900 Z', color: 'yellow', fill: 'yellow', width: 20 }] })], [/You work on a text that one person selected/, ({ text }) => ({ result: `بعد التصحيح: ${text.trim()}` })],
   [/You build one complete, polished page/, () => '```html\n<!doctype html><html lang="ar" dir="rtl"><title>لعبة التجربة</title><h1>لعبة التجربة</h1><button onclick="this.textContent=\'شغالة\'">ابدأ</button></html>\n```'], [/You write presentations/, () => '# عرض التجربة\n- سطر\n# شريحة\n- نقطة أولى\n- نقطة تانية'],
 ]
+// Whoever looks at the windows that stand in for Zoom and WhatsApp.
+let eyes = () => ({ missing: 'مش شايفة حاجة' })
+SCRIPTS.push([/You find one thing in the picture|running video meeting|with a chat program/, (question) => eyes(question)])
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -121,8 +124,8 @@ const server = createServer(async (request, response) => {
   if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
   const asks = provider === 'google' ? body.contents[0].parts[0].text : [body.messages.at(-1).content].flat().map((part) => part.text ?? part).join('')
   const script = SCRIPTS.find(([pattern]) => pattern.test(raw))?.[1]
-  const written = script?.(/^\{/.test(asks) ? JSON.parse(asks) : { text: asks })
-  const text = typeof written === 'string' ? written : JSON.stringify(written ? written : probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: plan(probe || audio ? {} : questionOf(body)) })
+  const written = await script?.(/^\{/.test(asks) ? JSON.parse(asks) : { text: asks })
+  const text = typeof written === 'string' ? written : JSON.stringify(written ? written : probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: await plan(probe || audio ? {} : questionOf(body)) })
   if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
   json(response, 200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }] })
 })
@@ -907,6 +910,15 @@ Object.assign(parts, {
     passed('"اقفلي كروم" and "اقفلي ايدج" closed them, one right after the other: ' + closed.slice(0, 2).map(({ answer }) => answer).join(' | '))
     // A browser loses what it is asked to open while it is still ending.
     await site('افتحي جوجل', /فتحت جوجل/)
+    // The last page of its history and two programs, all at once. The browser keeps its history locked while it runs.
+    for (const item of openWindows('calculator')) desk.close(item.id)
+    execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'], { stdio: 'ignore' })
+    const began = performance.now()
+    await ask(island, 'افتحي إيدج على آخر صفحة في الهيستوري وافتحي الحاسبة والمفكرة')
+    await until('Edge, the calculator and Notepad are open', () => ['microsoft edge', 'calculator', 'notepad'].every((name) => openWindows(name).length), 30_000)
+    const together = await shows(island, /على إيدج/, 20_000)
+    assert.match(together, /فتحت «.+» على إيدج و/)
+    passed(`"${together.trim()}", all in ${((performance.now() - began) / 1000).toFixed(1)} s`)
     const questions = seen.length
     await ask(island, 'اقفلي ايدج وافتحي كروم والحاسبة')
     await until('Edge is closed, Chrome and the calculator are open', () => !openWindows('microsoft edge').length && openWindows('google chrome').length && openWindows('calculator').length, 30_000)
@@ -1128,6 +1140,120 @@ Object.assign(parts, {
     await until('the page with everything opens', async () => (await page.locator('[data-page=can]').getAttribute('data-open')) === 'yes')
     decide = (request) => [{ do: 'screen', goal: request }]
     passed('The radio played inside Natta, and "بتعرفي تعملي إيه؟" listed everything and led to its page')
+  },
+})
+
+// ---- stand-ins for Zoom and WhatsApp, with the names, keys and places of the real ones ------------------------
+const ZOOM = `<title>Zoom Workplace</title><style>body{margin:0;font:15px sans-serif}button{font:15px sans-serif}#meet{display:none;position:fixed;inset:0;background:#1a1a1a;color:#fff}#bar{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:26px;padding:16px;background:#242424}#people,#invite{display:none;position:absolute;background:#fff;color:#222}#people{top:0;right:0;bottom:70px;width:230px}#invite{left:12%;top:12%;width:56%;height:56%}</style>
+<div id=home style="padding:70px;text-align:center"><button id=new aria-label="New meeting" style="width:110px;height:110px;background:#ff742e">New meeting</button> <button>Join</button> <button>Schedule</button></div>
+<div id=meet><p style="padding:0 16px">Zoom Meeting</p><div id=people><p>Participants (1)</p><button id=ask style="position:absolute;bottom:12px;left:16px">Invite</button></div><div id=bar><button id=mic></button><button id=cam></button><button id=par>Participants</button><button>End</button></div><div id=invite><p>Invite people to join meeting 812 3456 7890</p><button id=copy style="position:absolute;bottom:14px;left:16px">Copy Invite Link</button></div></div>
+<script>const $=(i)=>document.getElementById(i);window.on={mic:true,camera:true};const paint=()=>{$('mic').textContent=on.mic?'Mute':'Unmute';$('mic').setAttribute('aria-label',on.mic?'Mute, currently unmuted, Alt+A':'Unmute, currently muted, Alt+A');$('cam').textContent=on.camera?'Stop Video':'Start Video'};paint();
+$('new').onclick=()=>{$('home').style.display='none';$('meet').style.display='block';document.title='Zoom Meeting'};$('mic').onclick=()=>{on.mic=!on.mic;paint()};$('cam').onclick=()=>{on.camera=!on.camera;paint()};$('par').onclick=()=>$('people').style.display='block';const invite=(open)=>$('invite').style.display=open?'block':'none';$('ask').onclick=()=>invite(true);
+$('copy').onclick=()=>{const t=document.body.appendChild(document.createElement('textarea'));t.value='https://us05web.zoom.us/j/81234567890?pwd=Qm9vS1';t.select();document.execCommand('copy');t.remove()};
+document.addEventListener('keydown',(e)=>{if($('meet').style.display!=='block')return;if(e.altKey&&e.code==='KeyA')$('mic').click();if(e.altKey&&e.code==='KeyV')$('cam').click();if(e.altKey&&e.code==='KeyI')invite(true);if(e.code==='Escape')invite(false)})</script>`
+const WHATSAPP = `<title>WhatsApp</title><style>body{margin:0;font:16px sans-serif;display:flex;height:100vh}#l{width:300px;border-right:1px solid #ccc}.c{padding:14px;border-bottom:1px solid #eee}#r{flex:1;display:flex;flex-direction:column;background:#efe7de}#h{padding:16px;background:#f0f2f5;min-height:20px}#m{flex:1;padding:14px}#b{display:none;padding:10px}#b input{width:90%;padding:12px}</style>
+<div id=l><h3 style="margin:12px">WhatsApp</h3><input id=s placeholder="Search or start a new chat" style="margin:10px;width:250px;padding:9px"><div id=k></div></div><div id=r><div id=h></div><div id=m></div><div id=b><input id=t placeholder="Type a message"></div></div>
+<script>const $=(i)=>document.getElementById(i),n=['محمد الشغل','بابا','جروب العيلة','ماما','منى'];window.sent=[];window.who='';const go=(x)=>{who=x;$('h').textContent=x;$('b').style.display='block';$('t').focus()};const show=()=>$('k').replaceChildren(...n.filter((x)=>x.includes($('s').value.trim())).map((x)=>{const d=document.createElement('div');d.className='c';d.textContent=x;d.onclick=()=>go(x);return d}));
+$('s').oninput=show;$('s').onkeydown=(e)=>{if(e.key==='Enter'&&$('k').firstChild)$('k').firstChild.click()};$('t').onkeydown=(e)=>{if(e.key==='Enter'&&$('t').value.trim()){sent.push([who,$('t').value]);const d=document.createElement('div');d.textContent=$('t').value;$('m').append(d);$('t').value=''}};show()</script>`
+/** The hand of the person on the mouse, not hers. */
+function personClicks(x, y) {
+  const koffi = createRequire(import.meta.url)('koffi')
+  if (windows) {
+    const user = koffi.load('user32.dll')
+    user.func('bool __stdcall SetCursorPos(int x, int y)')(x, y)
+    const press = user.func('void __stdcall mouse_event(uint32_t flags, uint32_t dx, uint32_t dy, uint32_t data, uintptr_t extra)')
+    press(0x0002, 0, 0, 0, 0)
+    press(0x0004, 0, 0, 0, 0)
+    return
+  }
+  const [x11, test] = ['libX11.so.6', 'libXtst.so.6'].map((name) => koffi.load(name))
+  const display = x11.func('void *XOpenDisplay(const char *name)')(null)
+  test.func('int XTestFakeMotionEvent(void *display, int screen, int x, int y, unsigned long delay)')(display, -1, x, y, 0)
+  const press = test.func('int XTestFakeButtonEvent(void *display, unsigned int button, int down, unsigned long delay)')
+  press(display, 1, 1, 0)
+  press(display, 1, 0, 40)
+  x11.func('int XCloseDisplay(void *display)')(display)
+}
+
+Object.assign(parts, {
+  // ---- A meeting whose link goes to somebody, and nobody is ever asked "أكمّل؟" -------------------------------
+  async meeting() {
+    const { island, view, hear } = await ready()
+    const zoom = await program('Zoom Workplace', ZOOM)
+    const chat = await program('WhatsApp', WHATSAPP)
+    try {
+      let looks = 0
+      eyes = async (question) => {
+        looks++
+        const { chosen, link } = { chosen: await chat.page.evaluate(() => window.who), link: await chat.page.evaluate(() => window.sent.length) }
+        if (question.question?.startsWith('Where')) return chat.spot('#s')
+        if (question.question?.startsWith('Which chat')) return { open: chosen, right: chosen === question.to, draft: false, ...(chosen && await chat.spot('#t')) }
+        if (question.question?.startsWith('Which row')) return (await chat.page.locator('.c').count()) ? { ...(await chat.spot('.c')), name: 'ماما' } : { nobody: true }
+        if (question.question?.startsWith('Was')) return { sent: link > 0 }
+        const word = /"([^"]+)"/.exec(question.find ?? '')?.[1]
+        if (!word) return { meeting: true, join: null, ...(await zoom.page.evaluate(() => ({ mic: on.mic ? 'on' : 'off', camera: on.camera ? 'on' : 'off' }))) }
+        const button = zoom.page.locator('button', { hasText: new RegExp('^' + word + '$', 'i') })
+        return (await button.isVisible()) ? { ...(await zoom.spot(`#${await button.getAttribute('id')}`)) } : { missing: 'الزرار مش ظاهر' }
+      }
+      const at = performance.now()
+      await ask(island, 'افتحي زوم واعملي ميتنج، وبعد ما تعملي الميتنج ابعتيه على الواتساب لماما')
+      await shows(island, /أقفل المايك والكاميرا/, 40_000)
+      await pause(900)
+      await picture('question')
+      await plainWords(island, 'the question about the microphone')
+      assert.equal(await island.locator('.row').isVisible(), false, 'a question for the voice has no buttons')
+      await hear('اقفلي الكاميرا بس')
+      await shows(island, /بعتّها لماما على الواتساب/, 60_000).catch(async (error) => {
+        throw Error(`Zoom: ${JSON.stringify(await zoom.page.evaluate(() => ({ title: document.title, on })))}, chat: ${JSON.stringify(await chat.page.evaluate(() => ({ who, sent, search: document.querySelector('#s').value })))}, looks: ${looks}`, { cause: error })
+      })
+      await picture('sent')
+      assert.deepEqual(await chat.page.evaluate(() => window.sent), [['ماما', 'https://us05web.zoom.us/j/81234567890?pwd=Qm9vS1']])
+      assert.deepEqual(await zoom.page.evaluate(() => window.on), { mic: true, camera: false })
+      passed(`The meeting started, the question was answered by voice, the camera went off and the link went to ماما, in ${((performance.now() - at) / 1000).toFixed(1)} s with ${looks} looks at the screen`)
+    } finally {
+      await zoom.close().catch(() => {})
+      await chat.close().catch(() => {})
+    }
+  },
+
+  // ---- While she works on the screen another window opens, and the person clicks somewhere -----------------------
+  async goeson() {
+    const { island } = await ready()
+    // Every face she shows from here on.
+    await island.evaluate(() => {
+      window.faces = []
+      window.natta.on((op, value) => op === 'state' && window.faces.push([value.task.phase, value.queue?.held?.reason ?? '', value.task.doing?.stage ?? value.task.text]))
+    })
+    const pad = await program('Pad', '<h1>Pad</h1><textarea style="width:80vw;height:50vh"></textarea>')
+    let other = null
+    try {
+      const spot = await pad.spot('textarea')
+      let rounds = 0
+      plan = async () => {
+        rounds++
+        if (rounds === 1) other = await program('Another window', '<h1>Another window</h1>')
+        if (rounds === 2) {
+          const { width, height } = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().size)
+          setTimeout(() => personClicks(Math.round((spot.x / 1000) * width), Math.round((spot.y / 1000) * height)), 60)
+          await pause(500)
+        }
+        return rounds < 4 ? [{ name: 'wait', ms: 200 }] : [{ name: 'done', text: 'خلصت اللي طلبته.', outcome: 'success' }]
+      }
+      decide = (request) => [{ do: 'app', name: 'Pad' }, { do: 'screen', goal: request }].slice(1)
+      await ask(island, 'ظبطي الشاشة دي')
+      await shows(island, /خلصت اللي طلبته/, 30_000).catch(async (error) => {
+        throw Error(`${rounds} rounds, faces: ${JSON.stringify(await island.evaluate(() => window.faces))}`, { cause: error })
+      })
+      const faces = await island.evaluate(() => window.faces)
+      assert.deepEqual(faces.filter(([phase, held]) => phase === 'paused' || held), [], 'she never asks whether to go on')
+      assert.ok(rounds >= 4)
+      passed(`Another window opened and somebody clicked while she worked. She went on by herself, ${rounds} rounds, without a question`)
+    } finally {
+      plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
+      decide = (request) => [{ do: 'screen', goal: request }]
+      await pad.close().catch(() => {})
+      await other?.close().catch(() => {})
+    }
   },
 })
 

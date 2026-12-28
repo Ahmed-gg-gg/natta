@@ -4759,6 +4759,35 @@ test('offline voice tasks can re-focus the composer, confirm each send and compo
   ])
 })
 
+test('Natta looks again and goes on when a program opens a window of its own', async () => {
+  let focus = 'Zoom'
+  let calls = 0
+  const { session, states, actions } = harness(
+    {
+      focusToken: () => focus,
+      focusName: () => focus,
+      async plan(task) {
+        calls++
+        await task.observeAfterInput(async () => `${focus}-${calls}`, String)
+        if (calls === 1) return [click]
+        // The meeting opens while the model still thinks about the picture from before.
+        if (calls <= 4) {
+          focus = 'Zoom Meeting ' + calls
+          throw new StalePlan('focus')
+        }
+        return [done]
+      },
+    },
+    { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo', quick: false, goOn: true },
+  )
+  approveEachReview(session)
+  await session.submit('ابدأي الميتنج')
+  assert.equal(session.state.phase, 'done', session.state.text)
+  assert.equal(calls, 5)
+  assert.deepEqual(actions, [click])
+  assert.ok(!states?.some(({ phase }) => phase === 'paused'))
+})
+
 test('a stale focus after Enter, click or double-click pauses before typing into an unexpected app', async () => {
   for (const first of [{ name: 'key', key: 'enter' }, click, { ...click, name: 'doubleClick' }]) {
     let focus = 'Finder'

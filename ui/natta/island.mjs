@@ -132,7 +132,7 @@ function render() {
   mic.classList.toggle('off', !view.mic.on)
   mic.innerHTML = view.mic.on && !now.quiet ? ICONS.mic : ICONS.micOff
   mic.title = view.mic.on ? 'اقفل المايك' : 'افتح المايك'
-  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind)
+  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind) && !now.spoken
   close.hidden = !(now.kind === 'open' || (now.size === 'card' && (['done', 'error', 'note'].includes(now.kind) || now.quietly)))
 
   // The card.
@@ -147,9 +147,9 @@ function render() {
   showResult(now.size === 'card' ? now.result : null)
   heard.hidden = now.kind !== 'ringing' || now.quietly === true
   if (now.kind === 'ringing' && before?.key !== now.key) void ring(now.key, now.quietly ? 1 : 3)
-  row.hidden = !asking
+  row.hidden = !asking || now.spoken === true
   setText(yes.firstChild, now.kind === 'review' ? now.yes : 'كمّلي')
-  setText(no, now.kind === 'review' ? 'لأ' : now.kind === 'held' && queue.held.reason === 'condition' ? 'عدّيها' : 'خلاص كده')
+  setText(no, now.kind === 'review' ? now.no ?? 'لأ' : now.kind === 'held' && queue.held.reason === 'condition' ? 'عدّيها' : 'خلاص كده')
   ask.hidden = hint.hidden = now.kind !== 'open'
   const micOk = view.mic.on && view.mic.state === 'on'
   dot.classList.toggle('off', !micOk)
@@ -174,7 +174,8 @@ function render() {
 }
 
 const chip = (text, className = '') => make('span', className, { textContent: text, dir: 'auto' })
-let drawn = null
+// Nothing was drawn yet, not even an empty result: the first card starts with these parts hidden.
+let drawn
 function showResult(result) {
   if (drawn === (result?.id ?? null)) return
   drawn = result?.id ?? null

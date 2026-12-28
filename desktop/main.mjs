@@ -2780,7 +2780,7 @@ function handsSettings() {
   const ready = Boolean(config.brain?.connected().length)
   return {
     mode: ready ? 'vision' : 'local', ...(ready && { modelSlot: 'natta' }), brain: 'single', desktop: true, guide: false, dryRun: false, region: null, displayId: null,
-    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo', trustDirect: true, trustRequest: true,
+    quick: true, countdown: false, goOn: true, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo', trustDirect: true, trustRequest: true,
   }
 }
 async function takeHands() {
@@ -2909,6 +2909,33 @@ const engine = {
     else for (const code of codes) control.driver.key((held.length ? 'primary+' : '') + ({ 8: 'backspace', 13: 'enter', 27: 'escape', 40: 'down' }[code] ?? String.fromCharCode(code).toLowerCase()))
     restSoon()
   },
+  /** The names of what can be pressed in the window in front, with their places. Empty when the computer cannot tell. */
+  async controls(signal) {
+    await takeHands()
+    const { ok, observation } = await localAx.snapshot({ controlNumbers: true, budgetMs: 1200 }, signal)
+    if (!ok) return []
+    const { area, display: { bounds } } = control
+    const at = (value, from, size, start, whole) => Math.round(((from + (value / 1000) * size - start) / whole) * 1000)
+    return observation.candidates.map(({ name = '', role, x, y }) => ({ name, role, x: at(x, area.x, area.width, bounds.x, bounds.width), y: at(y, area.y, area.height, bounds.y, bounds.height) }))
+  },
+  async hover(x, y, signal) {
+    await takeHands()
+    signal?.throwIfAborted()
+    const { bounds } = control.display
+    control.driver.move({ x: Math.round(bounds.x + (x / 1000) * bounds.width), y: Math.round(bounds.y + (y / 1000) * bounds.height) })
+    restSoon()
+  },
+  /** A page in one certain browser. `program` is the path of its exe, "" for a browser this computer only knows by name. */
+  async openIn({ browser, program, url, profile }, signal = new AbortController().signal) {
+    if (browser === 'edge' && !program && !url.startsWith('file:')) return host.openAddress({ url, edge: true }, signal)
+    if (!program) return url.startsWith('file:') ? shell.openPath(fileURLToPath(url)) : host.openAddress({ url }, signal)
+    const args = [...(profile && browser !== 'firefox' ? ['--profile-directory=' + profile] : []), url]
+    await openInFront(BROWSERS, async () => {
+      const child = spawn(program, args, { detached: true, stdio: 'ignore' })
+      await once(child, 'spawn')
+      child.unref()
+    }, { signal, changed: true, limit: 4500 })
+  },
   async clickAt(x, y, signal) {
     await takeHands()
     const { bounds } = control.display
@@ -2941,6 +2968,13 @@ const engine = {
     session.review(id, yes === true)
   },
   resume: () => session.resume(),
+  /** The same job from what the screen shows now, because nobody knows how far the last step got. */
+  again() {
+    const goal = session.task?.goal
+    if (!goal) return
+    session.stop()
+    void Promise.resolve(session.submit(`${goal.split('\n(')[0]}\n(جزء من ده ممكن يكون اتعمل. بصي على الشاشة الأول، وكمّلي الناقص بس، ومتكرريش حاجة اتعملت أو اتبعتت.)`, { voice: false })).catch((error) => send('error', error.message))
+  },
   queue: { resume: () => taskQueue.resume(), skip: () => taskQueue.skip(), clear: () => taskQueue.clear() },
   rest: () => restHands(),
   // New keys or another way of asking apply from the next request on.
@@ -4428,6 +4462,7 @@ async function configure(options, notify = true) {
     effectiveSettings = {
       ...effectiveSettings,
       autoResumeOnYield: Boolean(options?.autoResumeOnYield),
+      goOn: options?.goOn === true,
       effort: typeof options?.effort === 'string' ? options.effort : requestedEffort || 'auto',
       stateObserver: Boolean(options?.stateObserver),
       observerLocalProvider: typeof options?.observerLocalProvider === 'string' ? options.observerLocalProvider : '',

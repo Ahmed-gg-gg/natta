@@ -17,6 +17,7 @@ const REASON = {
   disabled: (who) => `الخدمة مش مفعّلة في حساب ${who}. اعمل مفتاح جديد من موقعهم.`,
   region: (who) => `${who} رافض المكان اللي بتدخل منه. لو فاتح VPN اقفله وجرّب تاني.`,
   credit: (who) => `رصيد ${who} خلص.`,
+  stuck: () => 'مش عارفة أكمّلها لوحدي. بص على الشاشة، وقول لي أعمل إيه بعد كده.',
   offline: () => 'مش قادرة أوصل للنت. راجع الاتصال.',
   'quota-day': (who) => `حد ${who} المجاني لليوم خلص. بيرجع بكرة.`,
   'not-free': (who) => `النماذج دي مش مجانية على مفتاح ${who}.`,
@@ -97,6 +98,7 @@ const MAKING = { pptx: 'بعمل العرض…', docx: 'بكتب الملف…',
 export function doingText({ stage, site: place, name = '', kind = '' } = {}) {
   const what = short(String(name), stage === 'files' ? 34 : 20)
   return {
+    open: `بفتح ${what}…`, meeting: 'ببدأ الميتنج…', message: `ببعت ${/^[\u0600-\u06ff]/.test(what) ? 'ل' : 'لـ '}${what}…`, wait: 'ثانية وهكمّل…', later: 'بكمّل…',
     search: 'بدوّر…', read: `بشوف ${short(String(place ?? 'موقع'), 20)}…`, compare: 'بقارن بينهم…', weather: 'بشوف الجو…', money: 'بشوف السعر…', prayer: 'بشوف المواعيد…', play: `بشغّل ${what}…`, write: 'بكتب…', file: 'بدوّر على الملف…',
     look: 'ببص على الشاشة…', show: 'ببص على الشاشة…', draw: 'بجهّز الرسمة…', paint: 'برسم الصورة…', files: what || 'بشتغل على الملفات…', make: MAKING[kind] ?? 'بكتب الملف…', test: 'بجرّبها قبل ما أدّيهالك…', repair: 'بصلّح حاجة فيها…',
     football: 'بشوف الماتشات…', games: 'بدوّر على ألعاب ببلاش…', quran: 'بجيب الآية…', watch: 'بفتح الشات…', 'open-page': 'بفتح صفحة جديدة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
@@ -117,6 +119,7 @@ export function askText(task) {
   const reasonText = engineText(task.review)
   if (task.question) {
     const { what, name } = task.question
+    if (what === 'devices') return { title: 'أقفل المايك والكاميرا؟', text: 'ولا أسيبهم زي ما هما؟', why: 'قولها بصوتك: «اقفليهم»، «سيبيهم»، أو «الكاميرا بس».', yes: 'اقفليهم', no: 'سيبيهم', spoken: true }
     if (what === 'watch') return { title: 'على مسؤوليتك؟', text: `شروط ${CHAT[name] ?? 'الموقع ده'} مش بتسمح لبرنامج يتحكم في الموقع لوحده، وممكن يوقفوا حسابك. أكمّل؟`, why: SURE, yes: 'أكمّل' }
     return { title: 'متأكد؟', text: what === 'install' ? `هنزّل ${name} وأثبّته على الجهاز.` : MINE[what] ?? '', why: SURE, yes: 'متأكد' }
   }

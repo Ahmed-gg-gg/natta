@@ -81,7 +81,7 @@ export function createListener({
 
   async function understand({ text, samples }, run) {
     const said = plain(text)
-    const { asking = false, working = false, ringing = false, dictating = false } = context()
+    const { asking = false, working = false, ringing = false, dictating = false, reply = null } = context()
     // She is writing after somebody. "نطة افتحي جوجل" is still a request, everything else belongs on the page.
     if (dictating) {
       const called = findName(text)
@@ -90,6 +90,15 @@ export function createListener({
     }
     const name = findName(text)
     const bare = name ? plain(name.rest) : said
+    // "أقفل المايك والكاميرا ولا أسيبهم؟": an answer in words of their own, without her name before it.
+    if (reply) {
+      if (reply(name ? name.rest : text)) return
+      if (arabicControl(name ? name.rest : text) === 'stop') return onStop()
+      const again = await listenAgain(samples, text, true)
+      if (run !== generation) return
+      if (!again || !reply(findName(again.text)?.rest ?? again.text)) return onIgnored(again?.text ?? text)
+      return
+    }
     if (asking) {
       if (YES.test(bare)) return onAnswer(true)
       if (NO.test(bare)) return onAnswer(false)

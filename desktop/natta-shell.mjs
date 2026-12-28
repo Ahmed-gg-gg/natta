@@ -6,12 +6,14 @@ import { join } from 'node:path'
 import { arabicAddress, arabicControl } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
-import { quickIntent } from '../src/quick-intents.mjs'
+import { readDevices } from '../src/meeting-words.mjs'
+import { openings, quickIntent } from '../src/quick-intents.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
 import { SERVICES } from '../src/services.mjs'
 import { laterTasks, splitTasks } from '../src/task-queue.mjs'
 import { startsWriting, stopsWriting } from '../src/writing.mjs'
 import { createBoard } from './board.mjs'
+import { createBrowserHistory } from './browser-history.mjs'
 import { ACCOUNTS, accountsOf, BrainError, createBrain, MOST_KEYS, ORIGINS, providerOf, PROVIDERS } from './brain.mjs'
 import { createDoer } from './doer.mjs'
 import { createEarsHost, findEars } from './ears-host.mjs'
@@ -19,11 +21,14 @@ import { createFacts } from './facts.mjs'
 import { createFilesAgent } from './files-agent.mjs'
 import { createFileFinder } from './find-files.mjs'
 import { createFullscreenCheck } from './fullscreen.mjs'
+import { createHands } from './hands.mjs'
 import { createHearing } from './hearing.mjs'
 import { createInstaller } from './installer.mjs'
 import { addressOf, createKeyBox, readCode, tokenOf } from './key-box.mjs'
 import { createKeyStore } from './key-store.mjs'
 import { createMaker } from './maker.mjs'
+import { createMeetings } from './meeting.mjs'
+import { createMessenger } from './messenger.mjs'
 import { createMind } from './mind.mjs'
 import { createReport } from './natta-report.mjs'
 import { createSettings } from './natta-settings.mjs'
@@ -45,6 +50,10 @@ const HISTORY = 12
 // "افتحي التانية" and "وأرخص منها؟" are about the last answer, not about one from this morning.
 const RECENT_MS = 10 * 60_000
 const ASK_MS = 25_000
+// "أقفل المايك والكاميرا ولا أسيبهم؟" is only an offer. Without an answer they stay as they are.
+const OFFER_MS = 14_000
+// How often in a row she goes on by herself after something came in between.
+const MOST_RETURNS = 8
 const FRONT = /برنامج|تطبيق|[اأ]بلي?كيشن/u
 
 // Started by Windows or by an update. Nobody asked for the app then.
@@ -133,8 +142,13 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     brain, region, trash: (path) => shell.trashItem(path),
     places: () => Object.fromEntries(Object.entries(PLACES).map(([name, id]) => [name, folder(id)]).filter(([, path]) => path)),
   })
+  const clipboard = { read: async () => electron.clipboard.readText(), write: async (text) => electron.clipboard.writeText(text) }
+  const hands = createHands({ brain, engine })
   const doer = createDoer({
     region, brain, reader, reminders,
+    meeting: createMeetings({ engine, hands, clipboard, screen: (goal, options) => useScreen(goal, options) }),
+    message: createMessenger({ engine, hands, clipboard }),
+    browserHistory: createBrowserHistory({ platform, env, home: folder('home') }), openIn: engine.openIn,
     research: createResearch({ reader, brain, region }),
     facts: createFacts({ getJson: reader.json, region }),
     findFiles: createFileFinder({ folders: () => folders('desktop', 'documents', 'downloads', 'pictures', 'videos', 'music'), downloads: () => folders('downloads') }),
@@ -149,6 +163,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     screen: (goal, options) => useScreen(goal, options),
   })
 
+  let returning = null
   let quitting = false
   let voice = 'idle' // idle, awake, understanding
   let speaking = false
@@ -227,7 +242,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const recent = () => talk.filter(({ at }) => Date.now() - at < RECENT_MS)
   const listed = () => recent().findLast(({ items }) => items?.length)?.items ?? []
-  const isKnown = (text) => Boolean(selfCommand(text) || startsWriting(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
+  const isKnown = (text) => Boolean(openings(text, splitTasks) || selfCommand(text) || startsWriting(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
 
   // A new request that the engine has not started yet. Until then it talks about the one before.
   let coming = null
@@ -247,6 +262,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   async function request(text, { spoken = false, steps = null } = {}) {
     text = String(text ?? '').trim().slice(0, 2500)
     if (!text || quitting) return
+    // What is typed can be an answer as well.
+    if (reply(text)) return
     note = null
     ringing = null
     const own = selfCommand(text)
@@ -282,7 +299,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       await engine.findApps(text).catch(() => {})
       // Something else was asked for meanwhile, or "وقفي".
       if (running !== mine) return
-      const plan = engine.isLocal(text) || arabicAddress(text) ? null : await decide(text, steps, mine)
+      const plan = openings(text, splitTasks) ?? (engine.isLocal(text) || arabicAddress(text) ? null : await decide(text, steps, mine))
       if (running !== mine || plan === false) return
       if (plan) return await carryOut(plan, text, mine)
       await engine.takeHands()
@@ -334,7 +351,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const context = () => ({
     front: engine.front(),
     ...(watcher.active() && { watching: { chat: watcher.status().chat, ...(watcher.status().why && { asks: watcher.status().why }) } }),
-    last: recent().slice(-2).map(({ request, answer, items }) => ({ request, ...(answer && { answer: answer.slice(0, 160) }), ...(items?.length && { listed: items.map(({ name, price }) => [name.slice(0, 60), price].filter(Boolean).join(' · ')) }) })),
+    // What was in the history of a browser is nobody's business but the person's.
+    last: recent().filter((one) => !one.private).slice(-2).map(({ request, answer, items }) => ({ request, ...(answer && { answer: answer.slice(0, 160) }), ...(items?.length && { listed: items.map(({ name, price }) => [name.slice(0, 60), price].filter(Boolean).join(' · ')) }) })),
   })
 
   /** Runs her own steps, tells what she is doing and shows the result. */
@@ -351,14 +369,20 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     try {
       const result = await doer(steps, {
         request: text, signal,
-        tell: (stage, data = {}) => show({ phase: 'running', text: '', doing: { stage, ...data } }),
+        // A question stays up while she goes on with what does not depend on the answer.
+        tell: (stage, data = {}) => (current.asking ? null : show({ phase: 'running', text: '', doing: { stage, ...data } })),
         ask: (question) => (question.what === 'watch' && settings.get().watchAgreed ? Promise.resolve(true) : new Promise((answered) => {
-          const timer = setTimeout(() => current.asking?.(false), ASK_MS)
+          // Answered in words: {mic, camera}. A plain yes or no is one as well.
+          const words = question.what === 'devices'
+          const timer = setTimeout(() => current.asking?.(false), words ? OFFER_MS : ASK_MS)
+          current.words = words
           current.asking = (yes) => {
             clearTimeout(timer)
             if (yes === true && question.what === 'watch') settings.set({ watchAgreed: true })
             current.asking = null
-            answered(yes === true && alive())
+            current.words = false
+            if (alive()) show({ phase: 'running', text: '', doing: { stage: 'later' } })
+            answered(words ? (typeof yes === 'object' ? yes : { mic: yes ? 'off' : 'keep', camera: yes ? 'off' : 'keep' }) : yes === true && alive())
           }
           show({ phase: 'review', text: '', id: 'mine-' + mine.id, question })
           reveal()
@@ -381,8 +405,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     const next = afterwards.shift()
     if (next) setTimeout(() => void request(next.text, { spoken: next.spoken }), 1200)
   }
-  function finish(mine, text, { ok, text: answer, items = [], answer: _, word: __, missing: ___, ...rest }) {
-    talk = [...recent(), { request: text.slice(0, 200), answer, items, at: Date.now() }].slice(-4)
+  function finish(mine, text, { ok, text: answer, items = [], answer: _, word: __, missing: ___, private: secret, ...rest }) {
+    talk = [...recent(), { request: text.slice(0, 200), answer, items, at: Date.now(), ...(secret && { private: true }) }].slice(-4)
     // The window only gets numbers. What they lead to stays here.
     const mineLinks = []
     const link = (it) => {
@@ -618,7 +642,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     useCloud: () => settings.get().cloud,
     needName: () => settings.get().needName,
     onDictation: (sentence) => void scribe.heard(sentence),
-    context: () => ({ dictating: scribe.active(), asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing) }),
+    context: () => ({ dictating: scribe.active(), asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing), reply: job?.words ? reply : null }),
     onAwake(on) {
       voice = on ? 'awake' : 'idle'
       island.setCalled(on)
@@ -662,6 +686,43 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
 
   // ---- answers ----------------------------------------------------------------------------------
+  /** "اقفليهم", "سيبي المايك": true when this answers her question. */
+  function reply(text) {
+    if (!job?.words) return false
+    const wish = readDevices(text)
+    if (wish) job.asking?.(wish)
+    return Boolean(wish)
+  }
+  /**
+   * The engine stopped: somebody touched the mouse, a program opened a window of its own, it had done a lot of
+   * steps. She never asks whether to go on. She waits until the hands of the person are still, looks again
+   * and goes on. "وقفي" ends it at any time.
+   */
+  async function goOn({ recovery }) {
+    const mine = running
+    const again = (returning = { of: mine, count: returning?.of === mine ? returning.count + 1 : 1 })
+    const current = () => running === mine && returning === again
+    task = { phase: 'running', text: '', at: Date.now(), doing: { stage: 'wait' } }
+    changed()
+    await new Promise((next) => setTimeout(next, 500))
+    for (let i = 0; i < 80 && current() && powerMonitor.getSystemIdleTime() < 1; i++) await new Promise((next) => setTimeout(next, 250))
+    if (!current()) return
+    if (again.count > MOST_RETURNS) {
+      const text = 'natta:stuck'
+      engine.stop()
+      if (job?.screen) return job.screen.finish({ ok: false, text })
+      end('failed', text)
+      task = { phase: 'error', text, at: Date.now() }
+      reveal()
+      return changed()
+    }
+    // It is not certain whether the last step arrived. A new look decides, not a repetition.
+    if (recovery || again.count % 3 === 0) {
+      again.restarting = true
+      return engine.again()
+    }
+    engine.resume()
+  }
   function answer(yes) {
     if (job?.asking) return job.asking(yes)
     if (task.phase === 'review') return engine.answer(task.id, yes)
@@ -701,6 +762,12 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       else if (['done', 'error'].includes(value.phase) || (value.phase === 'idle' && job.screen.seen))
         return job.screen.finish({ ok: value.phase === 'done' && !['failed', 'not_found'].includes(value.outcome), text: value.text ?? '', ...(value.fromModel && { answer: true }) })
     }
+    if (op === 'state' && value.phase === 'paused') return void goOn(value)
+    if (op === 'state' && returning?.restarting) {
+      // The old attempt ends before the new one starts. That is not the end of the job.
+      if (value.phase === 'idle') return
+      returning.restarting = false
+    }
     if (op === 'state') {
       const { phase, text = '' } = value
       // A stop the person asked for needs no message.
@@ -724,6 +791,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       changed()
     } else if (op === 'queue') {
       queue = value?.items?.length ? value : null
+      // One of several things went wrong. The others do not have to wait for an answer because of that.
+      if (queue?.held?.reason === 'failed') return void engine.queue.resume()
+      // "لو لقيتيها ...": the first part ended well, only without a word on whether it was there.
+      if (queue?.held) return void (queue.held.when === 'found' ? engine.queue.resume() : engine.queue.skip())
       changed()
     } else if (op === 'error') {
       report.add('engine', String(value))

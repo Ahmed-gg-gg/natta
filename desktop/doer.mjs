@@ -1,7 +1,9 @@
 // Carries out the steps the mind chose. Most of them need no eyes: a page is opened, an answer is given,
 // a text is written, sites are compared. Only "screen" hands over to the engine that uses the mouse.
 import { ABILITIES } from '../src/abilities.mjs'
+import { arabicAppNames } from '../src/arabic.mjs'
 import { BrainError, parseAnswer } from './brain.mjs'
+import { BROWSERS, choose } from './browser-history.mjs'
 import { documentName, wordDocument } from './docx.mjs'
 import { firstVideo } from './facts.mjs'
 import { runsSomething } from './find-files.mjs'
@@ -37,6 +39,14 @@ export const SELECTION_PROMPT = [
   'Do exactly what they want and nothing else. Keep the line breaks, names, numbers and links. Keep the language unless they ask for another one. When they want a summary or an explanation, write it in simple Egyptian Arabic.',
   'Return only JSON: {"result":"the finished text and nothing around it"}.',
 ].join('\n')
+// Opening one of these does not have to wait for another one.
+const OPENS = new Set(['app', 'open', 'history', 'search', 'place'])
+const LINK_MS = 3 * 3_600_000
+/** "فتحت زوم وكروم والواتساب" out of three sentences that say so one by one. */
+export function openedText(said) {
+  const names = said.filter((text) => text.startsWith('فتحت ')).map((text) => text.slice(5))
+  return [...(names.length ? ['فتحت ' + names.join(' و')] : []), ...said.filter((text) => !text.startsWith('فتحت '))].join('، ')
+}
 const MADE = { pptx: 'العرض', docx: 'الملف', xlsx: 'الجدول', txt: 'الملف' }
 
 const day = (at, now) => {
@@ -58,11 +68,14 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
-  make, saveFile, filesAgent, paint, board, watch, radio, selection,
+  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, message, browserHistory, openIn,
   pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   const done = (text, more = {}) => ({ ok: true, text, ...more })
   const failed = (text, more = {}) => ({ ok: false, text, ...more })
+
+  // The link of the last meeting: "ابعتيه لبابا كمان".
+  let meetingLink = null
 
   /** From the service that knows it. When that one is away, from whoever writes about it. */
   async function fact(what, stage, step, options) {
@@ -127,10 +140,37 @@ export function createDoer({
       if (next?.do === 'write' && isWord(name)) return done('', { word: true })
       const { missing } = await openApp(name, signal)
       if (!missing) return done(`فتحت ${name}`)
-      const site = ON_THE_WEB[name.toLowerCase().replace(/^microsoft /, '')]
+      const site = [name, ...arabicAppNames(name)].map((it) => ON_THE_WEB[it.toLowerCase().replace(/^microsoft /, '')]).find(Boolean)
       if (!site) return failed(`مش لاقية ${name} على الجهاز. لو عايزه، قول لي أنزّله.`, { missing: name })
       await openUrl(site, signal)
       return done(`${name} مش متثبّت، ففتحت لك موقعه`)
+    },
+    /** A video meeting that starts now. Its link goes to whoever comes next. */
+    async meeting(step, { signal, tell, ask, next }) {
+      const { ok, text, link } = await meeting(step, { signal, tell, ask })
+      if (!ok) return failed(text)
+      if (link) meetingLink = { link, at: now() }
+      const wanted = next?.do === 'message' && next.text.includes('{link}')
+      if (!link) return wanted ? failed(`${text}، بس مقدرتش آخد اللينك بتاعه. انسخه من الدعوة وقول لي: ابعتيه`) : done(text)
+      if (wanted) return done(text)
+      await copy(link)
+      return done(text + '. اللينك منسوخ:', { answer: true, message: link })
+    },
+    async message({ app, to, text }, { signal, tell }) {
+      const link = meetingLink && now() - meetingLink.at < LINK_MS ? meetingLink.link : ''
+      if (text.includes('{link}') && !link) return failed('مفيش لينك ميتنج أبعته. قول لي أعمل ميتنج الأول.')
+      const { ok, text: said } = await message({ app, to, text: text.replaceAll('{link}', link) }, { signal, tell })
+      return ok ? done(said) : failed(said)
+    },
+    /** What was open last in a browser. It is found on this computer and stays there. */
+    async history({ browser, what, query }, { signal }) {
+      const pages = await browserHistory.pages(browser)
+      signal?.throwIfAborted()
+      const page = choose(pages, { what, query })
+      if (!page) return failed(query ? `مش لاقية حاجة عن ${query} في الهيستوري.` : browser ? `مش لاقية هيستوري على ${BROWSERS[browser].arabic}.` : 'مش لاقية هيستوري على الجهاز.')
+      await openIn({ browser: page.browser, program: browserHistory.program(page.browser), url: page.url, profile: page.profile }, signal)
+      const title = [...page.title].length > 40 ? [...page.title].slice(0, 39).join('') + '…' : page.title
+      return done(`فتحت «${title}» على ${BROWSERS[page.browser].arabic}`, { private: true, items: [page, ...pages.filter((other) => other !== page).slice(0, 4)].map(({ title: name, url }) => ({ name, url })) })
     },
     async write({ text }, { signal, before, tell }) {
       tell('write')
@@ -290,6 +330,11 @@ export function createDoer({
       signal?.throwIfAborted()
       return ok ? done(already ? `${found.name} متثبّت عندك أصلًا` : `ثبّتّ ${found.name}`) : failed(`مقدرتش أثبّت ${found.name}. جرّب تاني بعد شوية.`)
     },
+    /** A folder or a page of the settings, together with other things to open. */
+    async place({ command, name }, { signal }) {
+      await system(command, signal)
+      return done(`فتحت ${name}`)
+    },
     async system({ op }, { signal, ask }) {
       // Only the person's own exact words switch the computer off at once. This was a model's idea of them.
       if (POWER.has(op) && !(await ask({ what: op }))) return { ok: true, cancelled: true, text: '' }
@@ -320,9 +365,33 @@ export function createDoer({
     const said = []
     let before = null
     let last = null
+    let problem = null
     for (let i = 0; i < steps.length; i++) {
       signal?.throwIfAborted()
       const step = steps[i]
+      // "افتحي زوم وكروم وإيدج على آخر صفحة": all of them at once. When something else follows, the last one
+      // waits for its turn, because that needs it in front.
+      let end = i
+      while (steps[end] && OPENS.has(steps[end].do)) end++
+      if (steps[end] && end > i) end--
+      if (end - i > 1) {
+        const all = await Promise.all(steps.slice(i, end).map(async (one) => {
+          try {
+            return await run[one.do](one, { request, signal, tell, ask, before: null, only: false })
+          } catch (error) {
+            signal?.throwIfAborted()
+            return failed(`${one.name ?? 'حاجة منهم'} مفتحش.`, { error })
+          }
+        }))
+        const opened = all.filter(({ ok }) => ok)
+        const missed = all.filter(({ ok }) => !ok)
+        if (opened.length) said.push(openedText(opened.map(({ text }) => text)))
+        if (missed.length) problem = failed(missed.map(({ text }) => text).join(' '))
+        before = last = opened.at(-1) ? { ...opened.at(-1), items: opened.flatMap(({ items }) => items ?? []), private: opened.some((it) => it.private), text: said.at(-1) } : problem
+        if (!opened.length) return problem
+        i = end - 1
+        continue
+      }
       last = await run[step.do](step, { request, signal, tell, ask, before, next: steps[i + 1], only: steps.length === 1 })
       if (last.cancelled) return last
       if (!last.ok) {
@@ -332,6 +401,7 @@ export function createDoer({
       if (last.text && !last.answer) said.push(last.text)
       before = last
     }
+    if (problem) return { ...problem, text: `${said.join('، ')}. بس ${problem.text}` }
     // "وطّيت الصوت، فتحت فيسبوك". An answer speaks for itself.
     return last.answer || said.length < 2 ? last : { ...last, text: said.join('، ') }
   }
