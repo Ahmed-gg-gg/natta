@@ -578,6 +578,7 @@ export function capsuleDimensions({
   contentHeight = 0,
   width = null,
   workArea = null,
+  exact = false,
 } = {}) {
   const metrics = CAPSULE_SIZE_METRICS[normalizeChoice(size, CAPSULE_SIZES, 'standard')]
   const maxW = validRect(workArea) ? workArea.width : 1280
@@ -597,8 +598,10 @@ export function capsuleDimensions({
     ? Math.min(Math.max(0, Math.ceil(popoverHeight || 0)), metrics.maxBubbleHeight)
     : 0
   const measuredH = Number.isFinite(contentHeight) && contentHeight > 0 ? Math.ceil(contentHeight) : pillH + extraH
-  const h = clamp(Math.max(pillH, measuredH), Math.min(metrics.minHeight, maxH), maxH)
-  return { width: w, height: h, pillHeight: pillH }
+  const h = exact && measuredH > 0
+    ? Math.min(measuredH, maxH)
+    : clamp(Math.max(pillH, measuredH), Math.min(metrics.minHeight, maxH), maxH)
+  return { width: w, height: h, pillHeight: exact ? h : pillH }
 }
 
 export function createCapsuleLayoutManager({
@@ -608,6 +611,8 @@ export function createCapsuleLayoutManager({
   initialPrefs = null,
   margin = DEFAULT_MARGIN,
   snapThreshold = DEFAULT_SNAP_THRESHOLD,
+  // The island sits at the top centre of every screen. Its window already includes room for the glow.
+  island = false,
 } = {}) {
   let prefs = initialPrefs ? normalizeCapsulePreferences(initialPrefs) : loadCapsulePreferences(directory)
   let lastDisplayId = null
@@ -620,7 +625,8 @@ export function createCapsuleLayoutManager({
     if (directory) saveCapsulePreferences(directory, prefs)
   }
 
-  function getAnchorForDisplay(display) {
+  function getAnchorForDisplay(display, mode = prefs.mode) {
+    if (island && mode === 'capsule') return { edge: 'top', ratio: 0.5, horizontalAlign: 'center' }
     const key = displayKey(display)
     return prefs.edgeMemory[key] ?? lastAnchor ?? defaultEdgeAnchor(platform)
   }
@@ -702,9 +708,10 @@ export function createCapsuleLayoutManager({
       contentHeight,
       width,
       workArea: area,
+      exact: island && mode === 'capsule' && contentHeight > 0,
     })
 
-    const anchor = getAnchorForDisplay(resolvedDisplay)
+    const anchor = getAnchorForDisplay(resolvedDisplay, mode)
     let result
     if (
       !followWakeCursor &&
@@ -736,7 +743,7 @@ export function createCapsuleLayoutManager({
         anchor,
         width: dims.width,
         height: dims.height,
-        margin,
+        margin: island && mode === 'capsule' ? 0 : margin,
         popoverHeight,
         pillHeight: dims.pillHeight,
         platform,
@@ -969,6 +976,14 @@ export function createCapsuleShellController({
     return { ok: true, layout, state: emitState(reason) }
   }
 
+  // Leaving desktop control ends the small shell without moving or showing the window.
+  function reset() {
+    if (mode === 'panel') return getState()
+    if (mode === 'capsule') mode = 'panel'
+    lastVisibleMode = 'panel'
+    return emitState('reset')
+  }
+
   function toggleCapsuleMode(options = {}) {
     return mode === 'capsule' ? expandToPanel(options) : narrowToCapsule(options)
   }
@@ -1125,6 +1140,7 @@ export function createCapsuleShellController({
   return {
     narrowToCapsule,
     expandToPanel,
+    reset,
     toggleCapsuleMode,
     hideToTray,
     wake,

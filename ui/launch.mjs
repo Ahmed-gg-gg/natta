@@ -1790,6 +1790,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const askPolicy = !canLaunchTurbo && selectedPolicy === 'turbo' ? 'smart' : selectedPolicy
       const savePolicy = !guide && !$('launchAskPolicyRow').hidden && (askPolicy === 'always' || askPolicy === 'smart')
       await call('configure', {
+        keep: true,
         desktop: true,
         mode: 'vision',
         modelSlot,

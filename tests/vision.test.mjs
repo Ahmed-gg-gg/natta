@@ -244,18 +244,18 @@ test('requestText keeps short history verbatim and compacts long histories clean
   assert.equal(shortReq.earlierActionsSummary, undefined)
   assert.equal(shortReq.totalCompletedActions, undefined)
 
-  const longHistory = Array.from({ length: 55 }, (_, i) =>
+  const longHistory = Array.from({ length: 109 }, (_, i) =>
     i % 2 === 0 ? { name: 'click', x: 50 + (i % 10) * 40, y: 200 } : { name: 'type', text: 'item-' + i },
   )
   const longReq = JSON.parse(requestText({ ...task, history: longHistory, rounds: 30 }))
   assert.equal(longReq.completedActions.length, 12)
   assert.deepEqual(longReq.completedActions, longHistory.slice(-12))
-  assert.equal(longReq.totalCompletedActions, 55)
-  // 55 - 12 = 43 older items -> capped to last 36 + 1 omitted notice = 37 entries.
-  assert.equal(longReq.earlierActionsSummary.length, 37)
+  assert.equal(longReq.totalCompletedActions, 109)
+  // 109 - 12 = 97 older items -> capped to last 90 + 1 omitted notice = 91 entries.
+  assert.equal(longReq.earlierActionsSummary.length, 91)
   assert.match(longReq.earlierActionsSummary[0], /\(7 earlier steps omitted\)/)
   assert.match(longReq.earlierActionsSummary[1], /^8\. /)
-  assert.match(longReq.earlierActionsSummary.at(-1), /^43\. /)
+  assert.match(longReq.earlierActionsSummary.at(-1), /^97\. /)
 
   // Reviewer and goal verifier must never receive earlierActionsSummary.
   const reviewReq = JSON.parse(requestText({ ...task, reviewing: true, history: longHistory.slice(-4) }))

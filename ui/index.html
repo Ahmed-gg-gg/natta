@@ -581,6 +581,8 @@
         <summary>托盘与启动选项<span id="traySummary"></span></summary>
         <label class="setting" id="trayEnabledRow" for="trayEnabled">关闭窗口时常驻系统托盘<input type="checkbox" id="trayEnabled" autocomplete="off"></label>
         <label class="setting" id="openAtLoginRow" for="openAtLogin" hidden>开机静默自启<input type="checkbox" id="openAtLogin" autocomplete="off"></label>
+        <label class="setting" id="showAtLoginRow" for="showAtLogin" hidden>开机时打开窗口<input type="checkbox" id="showAtLogin" autocomplete="off"></label>
+        <label class="setting" id="islandStartRow" for="islandStart" hidden>打开后直接显示为顶部岛<input type="checkbox" id="islandStart" autocomplete="off"></label>
         <label class="setting" id="listenOnRevealRow" for="listenOnReveal">唤出时自动开始听<input type="checkbox" id="listenOnReveal" autocomplete="off"></label>
         <p id="trayNote"></p>
         <p id="hotkeyStatus" role="status" hidden></p>
@@ -991,6 +993,7 @@
       <div id="selectionAnswer" dir="auto" style="white-space:pre-wrap;overflow:auto;max-height:150px;overflow-wrap:anywhere"></div>
     </aside>
     <div id="privacyBanner" class="privacyBanner" role="alert" hidden></div>
+    <section id="taskQueue" class="taskQueue" aria-live="polite" hidden></section>
     <div id="preferenceProposalHost" class="proposalHost" hidden></div>
     <div id="qaPermBanner" class="qaPermBanner" role="alert" hidden></div>
     <div id="qaFillCardMount"></div>

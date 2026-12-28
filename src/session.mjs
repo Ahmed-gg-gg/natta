@@ -46,15 +46,19 @@ import { browserAddress, quickPlan, withdrawnAddress } from './fast.mjs'
 import { formatFollowUpRevision, validateFollowUpDecision } from './follow-up.mjs'
 import { normalizeBackgroundSearchRequest, parseBackgroundSearchRequest } from './background-browser.mjs'
 import { planLocal, withdrawnCommand as withdrawn } from './local.mjs'
+import { assessDirect, directActions, localCommand } from './direct-actions.mjs'
 import { arabicControl, arabicCorrection, arabicNewTask, claimsArabicAction, hasArabic } from './arabic.mjs'
 
 export const COUNTDOWN_MS = 2500
 export const REVISION_WAIT_MS = 10_000
 export const MAX_CARRIED_HISTORY = 24
-export const ROUNDS_PER_CHECKPOINT = 20
-export const MAX_ROUNDS = 60
-export const STEPS_PER_CHECKPOINT = 60
-export const MAX_STEPS = 180
+export const ROUNDS_PER_CHECKPOINT = 50
+export const MAX_ROUNDS = 250
+export const STEPS_PER_CHECKPOINT = 150
+export const MAX_STEPS = 750
+
+// When the next task depends on what this one finds, a model has to look at the result.
+const needsPlanner = (taskList, config) => Boolean(taskList?.needsOutcome && config.mode === 'vision')
 
 const actionFocus = Symbol('actionFocus')
 
@@ -121,6 +125,9 @@ export async function openPractice(session, configure, trial) {
   await session.submit('mark 500,500')
   return { ok: session.state.phase === 'done' }
 }
+
+// A quick command planned without a model marks its own actions.
+const quickDone = (task) => task.history.length > 0 && task.history.every((a) => a[localCommand])
 
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 const repeatableNavKeys = new Set(['up', 'down', 'left', 'right', 'pageup', 'pagedown', 'tab', 'shift+tab'])
@@ -666,6 +673,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     voice,
     flow: task.flow,
     ...(task.live && { live: task.live }),
+    ...(task.taskList && { taskList: task.taskList }),
     ...(task.unresolvedInput && { unresolvedInput: task.unresolvedInput }),
     inputAt: task.inputAt,
     priorEvidence: task.priorEvidence,
@@ -1434,7 +1442,7 @@ export class Session {
     resolve({ verifyInput: verifyInputAvailable && verifyInput === true, approvalId: id })
   }
 
-  ask(a, signal, { grouped, required, messageReview, backgroundApproval, isolatedApproval, recoveryApproval, countdownAllowed = true, reviewReason = '' } = {}) {
+  ask(a, signal, { grouped, required, messageReview, backgroundApproval, isolatedApproval, recoveryApproval, countdownAllowed = true, forcedCountdownMs = 0, reviewReason = '' } = {}) {
     return new Promise((resolve, reject) => {
       const id = ++this.seq
       const verifyInputAvailable = a.name === 'type' && this.config.desktop &&
@@ -1442,7 +1450,7 @@ export class Session {
         (!this.task?.live || typeof this.task.live.onInterruptedInput === 'function') && !this.task?.external && !this.task?.workflow && !this.task?.flow &&
         !messageReview && !this.task?.axContext?.sensitiveFocused && !containsSecretOrSensitive(a.text) && !needsDraftReview(a.text) &&
         typeof this.host.captureInputRecovery === 'function'
-      const countdownMs = !verifyInputAvailable && !required && !backgroundApproval && !isolatedApproval && countdownAllowed && canCountdown(a, this.config) ? this.countdownMs : 0
+      const countdownMs = forcedCountdownMs > 0 ? forcedCountdownMs : !verifyInputAvailable && !required && !backgroundApproval && !isolatedApproval && countdownAllowed && canCountdown(a, this.config) ? this.countdownMs : 0
       let timer = null
       const clear = () => {
         if (timer) {
@@ -1738,7 +1746,7 @@ export class Session {
   }
 
   #submit(text, options, decision) {
-    const { voice = false, voiceActivity, flow, route, live, budget, displayGoal, historyLabel } = options
+    const { voice = false, voiceActivity, flow, route, live, budget, displayGoal, historyLabel, taskList } = options
     text = text.trim()
     // A quick action also carries pasted text. "Do not click" in there is not said to the app.
     const command = options.command?.trim() || text
@@ -1874,7 +1882,8 @@ export class Session {
       !this.config.guide &&
       this.config.quick !== false &&
       !revisions &&
-      !flow?.started
+      !flow?.started &&
+      !needsPlanner(taskList, this.config)
         ? browserAddress(goal)
         : null
     const carriedHistory = revisions ? prev.history.slice(-MAX_CARRIED_HISTORY) : []
@@ -1897,6 +1906,9 @@ export class Session {
       goal,
       ...(displayGoal ? { displayGoal: String(displayGoal).slice(0, 120) } : {}),
       ...(historyLabel ? { historyLabel: String(historyLabel).slice(0, 120) } : {}),
+      // A revision creates a new task object for the same piece of work.
+      lineage: (revisions && prev.lineage) || {},
+      ...((revisions ? prev.taskList : taskList) && { taskList: revisions ? prev.taskList : taskList }),
       revisions,
       progress: createTaskProgress(),
       revisionTarget: revisions ? prev.revisionTarget : undefined,
@@ -1973,6 +1985,8 @@ export class Session {
     ) {
       throw Error('外部动作暂不支持无障碍目标标识')
     }
+    // Other programs may press buttons through Natta, never shut down the computer or open sites.
+    if (list.some((item) => directActions.has(item?.name))) throw Error('动作格式无效')
     const validated = list.map(action)
     if (validated.slice(0, -1).some((a) => a.name === 'done')) {
       throw Error('结束动作必须排在最后')
@@ -2022,6 +2036,7 @@ export class Session {
     if (prev) this.remember(prev, '已被新指令打断')
     this.scroll = null
     this.task = {
+      lineage: {},
       activity: new Activity(),
       goal: String(goal || 'MCP action').slice(0, 200),
       voice,
@@ -2056,6 +2071,7 @@ export class Session {
     this.scroll = null
     const wfName = String(workflowPlan.name || '工作流').slice(0, 80)
     this.task = {
+      lineage: {},
       activity: new Activity(),
       goal: String(workflowPlan.goal || ('工作流 · ' + wfName)).slice(0, 200),
       voice: Boolean(voice),
@@ -2247,6 +2263,66 @@ export class Session {
       return
     }
     throw Error('无法确认引导教学进度，请重试')
+  }
+
+  // Open a site or app, or change something about the computer, without finding a button for it.
+  async #runDirect(a, task, cfg, signal, parent) {
+    if (!cfg.desktop || typeof this.host.runDirect !== 'function') throw Error('This works only while Natta controls the desktop.')
+    if (cfg.guide) throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
+    if (task.external) throw Error('外部动作暂不支持无障碍目标标识')
+    const local = a[localCommand] === true
+    if (!cfg.dryRun) {
+      const policy = isValidAskPolicy(cfg.askPolicy) ? cfg.askPolicy : cfg.turbo ? 'turbo' : cfg.autoOrdinary ? 'smart' : 'always'
+      const verdict = assessDirect(a, { policy, goal: [task.goal, ...(task.revisions ?? [])].join('\n'), local })
+      if (verdict.review) {
+        await this.ask(a, signal, {
+          required: !verdict.countdownMs,
+          forcedCountdownMs: verdict.countdownMs,
+          reviewReason: verdict.reason,
+        })
+        signal.throwIfAborted()
+      }
+      if (this.voiceHold?.task === task) await this.waitForVoiceInput(task, signal)
+      signal.throwIfAborted()
+    }
+    if (task.turn) {
+      // Close the reply before acting. Anything after this action was planned on the old screen.
+      await task.turn.finish()
+      signal.throwIfAborted()
+      task.turn.stopWatching()
+    }
+    this.update('running', describe(a), { kind: a.name })
+    signal.throwIfAborted()
+    task.axContext?.invalidate()
+    task.axContext = null
+    task.pending.shift()
+    const step = task.activity.dispatch(a.name)
+    let result = null
+    try {
+      if (!cfg.dryRun) result = await untilAbort(this.host.runDirect(a, { signal }), signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (local) throw error
+      // Tell the planner instead of stopping. It can still do the same thing on screen.
+      result = { note: 'Did not work: ' + error.message }
+    }
+    signal.throwIfAborted()
+    // The operating system answered for a computer command. A page still has to be looked at.
+    task.activity.settleStep(step, cfg.dryRun ? 'previewed' : a.name === 'system' && !result?.note?.startsWith('Did not work') ? 'verified' : 'executed')
+    task.history.push(result?.note && !local ? { ...a, note: String(result.note).slice(0, 200) } : a)
+    task.spentSteps = (task.spentSteps ?? 0) + 1
+    task.validationFeedback = null
+    if (local) {
+      if (result?.message && task.pending.length === 1 && task.pending[0].name === 'done')
+        task.pending[0] = { name: 'done', text: result.message }
+      return
+    }
+    // The computer confirmed this itself. Changing the volume need not change the picture.
+    task.pending = []
+    task.before = null
+    task.recoveredVerified = true
+    // Give the new window or page time to appear before the next screenshot.
+    if (!cfg.dryRun) await delay(a.name === 'system' ? 250 : 1200, parent)
   }
 
   async runTask(task, cfg, previous, parent) {
@@ -2502,7 +2578,7 @@ export class Session {
         const focus = task.approvedFocus != null ? this.host.focusToken?.() : undefined
         if (task.approvedFocus !== focus) task.approvedFocus = undefined
         task.activity.route = 'local'
-        const quick = !task.live && task.rounds === 1 && !task.flow && !task.revisions
+        const quick = !task.live && task.rounds === 1 && !task.flow && !task.revisions && !needsPlanner(task.taskList, cfg)
           ? quickPlan(task.goal, cfg, previous, performance.now(), this.host.knownApps?.())
           : null
         task.local = !task.live && (cfg.mode === 'local' || !!quick)
@@ -2828,6 +2904,8 @@ export class Session {
             suggestWorkflow(this.workflowPatterns, this.lastCompletedTask)
           this.update('done', cleanDone, {
             ...(a[modelText] ? { fromModel: true } : {}),
+            // Local commands reach "done" only after they ran.
+            outcome: a.outcome ?? (task.local || quickDone(task) ? 'success' : undefined),
             ...(canSaveWorkflow ? { canSaveWorkflow: true } : {}),
             ...(suggest ? { suggestWorkflow: true } : {}),
           })
@@ -2846,6 +2924,11 @@ export class Session {
           checkpoint: true,
         })
         return
+      }
+      if (directActions.has(a.name)) {
+        await this.#runDirect(a, task, cfg, signal, parent)
+        parent.throwIfAborted()
+        continue
       }
       const focus =
         cfg.desktop && !visibleOnly.has(a.name)

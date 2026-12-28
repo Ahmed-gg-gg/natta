@@ -1,0 +1,370 @@
+/* A black island at the top of the screen. Blue light on its edge means it is listening or working. */
+@property --turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+body[data-shell-mode='capsule'].desktop #dock {
+  padding: 7px 22px 26px;
+  gap: 0;
+}
+body[data-shell-mode='capsule'].desktop #dock > :not(#capsuleHost) {
+  display: none !important;
+}
+.island {
+  --edge: 74, 146, 255;
+  position: relative;
+  color: #f4f7fc;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: none;
+}
+.island [hidden] {
+  display: none !important;
+}
+.islandShape {
+  --glow: 0;
+  position: relative;
+  margin: 0 auto;
+  width: 156px;
+  height: 34px;
+  border-radius: 21px;
+  background: #050609;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 5px 16px rgba(0, 0, 0, 0.34),
+    0 0 calc(4px + var(--glow) * 16px) calc(var(--glow) * 3px) rgba(var(--edge), calc(var(--glow) * 0.62));
+  transition:
+    width 0.32s cubic-bezier(0.3, 1.25, 0.4, 1),
+    height 0.32s cubic-bezier(0.3, 1.15, 0.4, 1),
+    border-radius 0.32s ease;
+}
+.island[data-size='card'] .islandShape {
+  border-radius: 24px;
+}
+.island[data-still='true'] .islandShape {
+  transition: none;
+}
+/* The lit rim: a gradient ring cut out of the shape's own edge. */
+.islandShape::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.8px;
+  background: linear-gradient(180deg, rgba(var(--edge), 0.55), rgb(130, 190, 255) 55%, rgb(var(--edge)));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: calc(var(--glow) * 1.25);
+  pointer-events: none;
+}
+.island:is([data-kind='planning'], [data-kind='running'], [data-kind='hearing']) .islandShape::after {
+  background: conic-gradient(from var(--turn), rgba(var(--edge), 0.15) 0 45%, rgb(150, 205, 255) 72%, rgba(var(--edge), 0.15) 90%);
+  opacity: 1;
+  animation: islandTurn 1.9s linear infinite;
+}
+.island[data-kind='review'] .islandShape {
+  box-shadow:
+    0 0 0 1.5px rgba(255, 190, 92, 0.75),
+    0 5px 18px rgba(0, 0, 0, 0.4);
+}
+.island[data-kind='error'] .islandShape {
+  box-shadow:
+    0 0 0 1.5px rgba(255, 118, 108, 0.7),
+    0 5px 18px rgba(0, 0, 0, 0.4);
+}
+.islandBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding-inline: 13px 7px;
+}
+.island[data-size='idle'] .islandBar {
+  height: 34px;
+  padding-inline: 12px 4px;
+}
+.islandMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  justify-content: flex-start;
+  text-align: start;
+  cursor: pointer;
+}
+.island .islandMain:hover,
+.island .islandMain:focus {
+  background: none;
+  color: inherit;
+}
+.islandLogo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #6fb0ff;
+}
+.islandLogo svg,
+.islandBar button svg,
+.islandSend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.islandTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.islandCount {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.13);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.island :is(.islandMic, .islandStop, .islandClose, .islandSend) {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #c3cddd;
+  cursor: pointer;
+}
+.island[data-size='idle'] .islandMic {
+  width: 26px;
+  height: 26px;
+}
+.island :is(.islandMic, .islandStop, .islandClose):hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: white;
+}
+.islandMic[aria-pressed='true'] {
+  background: #2f74f5;
+  color: white;
+}
+.island .islandMic[aria-pressed='true']:hover {
+  background: #4a88fa;
+}
+.islandMic[aria-busy='true'] {
+  opacity: 0.55;
+}
+.island .islandStop {
+  background: rgba(255, 255, 255, 0.13);
+  color: white;
+}
+.islandWave {
+  --level: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 20px;
+  margin-inline-end: 4px;
+}
+.islandWave b {
+  width: 3px;
+  height: calc(4px + var(--level) * var(--tall));
+  border-radius: 2px;
+  background: #6fb0ff;
+}
+.islandWave b:nth-child(1),
+.islandWave b:nth-child(5) {
+  --tall: 7px;
+}
+.islandWave b:nth-child(2),
+.islandWave b:nth-child(4) {
+  --tall: 12px;
+}
+.islandWave b:nth-child(3) {
+  --tall: 16px;
+}
+.islandCard {
+  width: 388px;
+  max-height: 336px;
+  overflow: auto;
+  padding: 2px 16px 14px;
+  user-select: text;
+}
+.island .islandText {
+  margin: 0;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.island .islandNote {
+  margin: 4px 0 0;
+  color: #a9b5c8;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.islandActions {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.island .islandAction {
+  min-height: 34px;
+  padding: 5px 17px;
+  border: 0;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.13);
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.island .islandAction:hover {
+  background: rgba(255, 255, 255, 0.21);
+}
+.island .islandAction.solid {
+  background: #2f74f5;
+}
+.island .islandAction.solid:hover {
+  background: #4a88fa;
+}
+.island .islandAction:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.islandForm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 8px;
+  padding: 4px 4px 4px 4px;
+  padding-inline-start: 15px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.islandForm:focus-within {
+  box-shadow: 0 0 0 1.5px #5d9bff;
+}
+.island .islandField {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  font-size: 14px;
+}
+.islandField::placeholder {
+  color: #9aa7bb;
+}
+.island .islandSend {
+  background: #2f74f5;
+  color: white;
+}
+.islandTasks {
+  list-style: none;
+  margin: 11px 0 0;
+  padding: 0;
+}
+.islandTasks li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 0;
+  color: #b7c2d3;
+}
+.islandTasks li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.islandTasks i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 700 10px/1 system-ui;
+}
+.islandTasks li[data-status='running'] {
+  color: white;
+  font-weight: 600;
+}
+.islandTasks li[data-status='running'] i {
+  border-color: #5d9bff;
+  background: #2f74f5;
+}
+.islandTasks li[data-status='done'] i {
+  border-color: #38b27a;
+  color: #63d9a0;
+}
+.islandTasks li[data-status='failed'] i {
+  border-color: #ff766c;
+  color: #ff9a92;
+}
+.islandFooter {
+  display: flex;
+  gap: 16px;
+  margin-block-start: 11px;
+}
+.island .islandLink {
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #8fbcff;
+  font: inherit;
+  cursor: pointer;
+}
+.island .islandLink:hover {
+  color: white;
+}
+.island button:focus-visible {
+  outline: 2px solid #8fbcff;
+  outline-offset: 1px;
+}
+.islandLive {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@keyframes islandTurn {
+  to {
+    --turn: 360deg;
+  }
+}
+.island[data-reduced-motion='true'] .islandShape,
+.island[data-reduced-motion='true'] .islandShape::after {
+  transition: none;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .islandShape,
+  .islandShape::after {
+    transition: none;
+    animation: none !important;
+  }
+}

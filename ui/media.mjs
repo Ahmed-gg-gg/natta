@@ -318,7 +318,10 @@ async function attachStream(rate, options, run, requestedId, acquired) {
       }
     }
     if (options.onSamples) options.onSamples(data)
-    else window.sky.audio(data)
+    else {
+      window.sky.audio(data)
+      levelListener?.(data)
+    }
   }
 
   track.onmute = () => {
@@ -412,6 +415,12 @@ async function runReconnect(rate, options, run, requestedId, cfg) {
   const handler = options.onEnded ?? (() => window.sky.call('mic', false))
   handler('reconnect-failed')
   return false
+}
+
+// The island lights up with the voice. It sees the same packets the recognizer gets, on this device only.
+let levelListener = null
+export function listenToMicLevel(listener) {
+  levelListener = listener
 }
 
 export async function openMic(rate, options = {}) {

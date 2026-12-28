@@ -11,12 +11,13 @@ export const DEFAULT_TRAY_PREFERENCES = Object.freeze({
   trayEnabled: false,
   openAtLogin: false,
   listenOnReveal: false,
+  showAtLogin: false,
 })
 
 const PREFS_FILE = 'tray-preferences.json'
 
 export function supportsOpenAtLogin(platform = process.platform, app = null) {
-  if (platform !== 'darwin' && platform !== 'win32') return false
+  // On Linux the main process passes a stand-in that writes an autostart entry.
   return typeof app?.setLoginItemSettings === 'function' && typeof app?.getLoginItemSettings === 'function'
 }
 
@@ -36,7 +37,8 @@ function normalizePreferences(raw, openAtLoginSupported) {
   const trayEnabled = input.trayEnabled === true
   const openAtLogin = trayEnabled && openAtLoginSupported && input.openAtLogin === true
   const listenOnReveal = input.listenOnReveal === true
-  return { trayEnabled, openAtLogin, listenOnReveal }
+  // "Open when the computer starts" shows the window. The tray setting stays silent.
+  return { trayEnabled, openAtLogin, listenOnReveal, ...(openAtLogin && input.showAtLogin === true && { showAtLogin: true }) }
 }
 
 export function loadTrayPreferences(directory, { platform = process.platform, app = null } = {}) {
@@ -60,6 +62,7 @@ export function saveTrayPreferences(directory, prefs) {
       trayEnabled: prefs.trayEnabled === true,
       openAtLogin: prefs.openAtLogin === true,
       listenOnReveal: prefs.listenOnReveal === true,
+      ...(prefs.showAtLogin === true && { showAtLogin: true }),
     },
     null,
     2,
@@ -77,13 +80,15 @@ export function saveTrayPreferences(directory, prefs) {
   }
 }
 
-export function syncLoginItem(app, platform = process.platform, openAtLogin = false) {
+export const VISIBLE_LAUNCH_ARG = '--at-login'
+
+export function syncLoginItem(app, platform = process.platform, openAtLogin = false, visible = false) {
   if (!supportsOpenAtLogin(platform, app)) {
     return { supported: false, applied: false }
   }
   try {
     const enabled = openAtLogin === true
-    const options = platform === 'win32' ? { args: [HIDDEN_LAUNCH_ARG] } : {}
+    const options = platform === 'darwin' ? {} : { args: [visible ? VISIBLE_LAUNCH_ARG : HIDDEN_LAUNCH_ARG] }
     app.setLoginItemSettings({ openAtLogin: enabled, ...options })
     if (app.getLoginItemSettings(options).openAtLogin !== enabled)
       return { supported: true, applied: false, error: '开机启动设置未生效，请检查系统登录项' }
@@ -411,6 +416,7 @@ export function createTrayController({
     openAtLogin: prefs.openAtLogin,
     listenOnReveal: prefs.listenOnReveal,
     openAtLoginSupported,
+    showAtLogin: prefs.showAtLogin === true,
     hidden,
     startedHidden,
     trayActive: Boolean(tray && !tray.isDestroyed?.()),
@@ -550,9 +556,12 @@ export function createTrayController({
       if (next.openAtLogin) next.trayEnabled = true
     }
     if (typeof patch.listenOnReveal === 'boolean') next.listenOnReveal = patch.listenOnReveal
+    if (typeof patch.showAtLogin === 'boolean') next.showAtLogin = patch.showAtLogin
+    else if (patch.openAtLogin === false) next.showAtLogin = false
     // Turning off tray residency also turns off silent login launch so the app
     // cannot boot hidden without a tray icon.
     if (!next.trayEnabled) next.openAtLogin = false
+    if (!next.openAtLogin) next.showAtLogin = false
 
     const previous = prefs
     prefs = next
@@ -563,8 +572,8 @@ export function createTrayController({
       notifyStatus()
       return status()
     }
-    if (next.openAtLogin !== previous.openAtLogin && openAtLoginSupported) {
-      const sync = syncLoginItem(app, platform, prefs.openAtLogin)
+    if ((next.openAtLogin !== previous.openAtLogin || Boolean(next.showAtLogin) !== Boolean(previous.showAtLogin)) && openAtLoginSupported) {
+      const sync = syncLoginItem(app, platform, prefs.openAtLogin, prefs.openAtLogin ? prefs.showAtLogin : previous.showAtLogin)
       if (!sync.applied) {
         prefs = previous
         lastLoginSyncError = sync.error
@@ -584,8 +593,9 @@ export function createTrayController({
     return status()
   }
 
-  function handleStartupShow() {
-    const silent = isSilentLoginLaunch({ platform, app, argv })
+  // With `defer` the caller shows the window itself, once the island has its size.
+  function handleStartupShow({ show = false, defer = false } = {}) {
+    const silent = !show && prefs.showAtLogin !== true && isSilentLoginLaunch({ platform, app, argv })
     if (prefs.trayEnabled && !ensureTray()) {
       prefs = { ...prefs, trayEnabled: false, openAtLogin: false }
       lastLoginSyncError = '无法创建系统托盘，关闭窗口将退出应用'
@@ -601,10 +611,10 @@ export function createTrayController({
     startedHidden = false
     hidden = false
     const win = hooks.getWindow?.()
-    win?.show?.()
+    if (!defer) win?.show?.()
     refreshMenu()
     notifyStatus()
-    return { shown: true, startedHidden: false }
+    return { shown: !defer, startedHidden: false }
   }
 
   function handleWindowClose(event) {

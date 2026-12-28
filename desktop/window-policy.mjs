@@ -266,6 +266,8 @@ export function applyPanelBounds(win, bounds, { platform = process.platform, ini
     win.setMinimumSize(300, 60)
     win.setResizable(false)
   }
+  // The island is smaller than any other window of the app.
+  if (width < 300 || height < 60) win.setMinimumSize?.(1, 1)
   win.setBounds(bounds)
 }
 

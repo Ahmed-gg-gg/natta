@@ -18,6 +18,15 @@ export const pick = (english, chinese, spanish = english) =>
 
 const dictionary = lang === 'ar' ? arEG : ptBR
 const translated = dictionaryTranslator(dictionary)
+// Our own sentences about the computer, with a number or time in them. The main process
+// writes them in English. Listed by name so that a model's words never match a loose pattern.
+const COMPUTER_COPY = [
+  'Set the volume to {value}%', 'Set the brightness to {value}%', 'Volume set to {value}%.', 'Brightness set to {value}%.',
+  'Battery at {value}%, plugged in.', 'Battery at {value}%.', 'The time is {time}.', 'Today is {date}.', 'Open · {target}',
+  ...['Shut down the computer', 'Restart the computer', 'Put the computer to sleep', 'Hibernate the computer', 'Sign out of the computer']
+    .map((action) => action + ' at {time}. Keep Natta open until then.'),
+]
+const computerCopy = dictionaryTranslator(Object.fromEntries(COMPUTER_COPY.filter((key) => Object.hasOwn(dictionary, key)).map((key) => [key, dictionary[key]])))
 
 const translations = {
   "阿拉伯语高精度 · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)": "Arabic, high accuracy · Cohere Transcribe + VAD (1.6 GB · Apache-2.0)",
@@ -462,6 +471,7 @@ const translations = {
   '检测到终端应用，终端输入始终需要你明确确认。': 'Terminal app detected. Terminal input always requires confirmation.',
   '检测到敏感或密码相关控件，需要你明确确认。': 'Sensitive or password control detected. Confirmation is required.',
   '检测到发送、删除、支付、发布或授权类操作，需要你明确确认。': 'Send, delete, payment, publish, or authorization action detected. Confirmation is required.',
+  '下载或安装前需要你明确确认。': 'Confirm before anything is downloaded or installed.',
   '风险核验判定该操作需要你明确确认。': 'Risk check requires manual confirmation for this action.',
   '无法确认当前操作风险，需要你明确确认。': 'Action risk could not be confirmed. Manual confirmation is required.',
   合并确认连续键盘输入: 'Group keyboard approvals',
@@ -941,6 +951,8 @@ const translations = {
   '无法创建系统托盘，关闭窗口将退出应用': 'The system tray is unavailable. Closing the window will quit the app.',
   '应用已暂停，请先唤出窗口': 'The app is paused. Show the window to continue.',
   开机静默自启: 'Start silently at login',
+  开机时打开窗口: 'Open the window when the computer starts',
+  打开后直接显示为顶部岛: 'Go straight to the island at the top',
   唤出时自动开始听: 'Start listening when revealed',
   托盘常驻: 'Tray on',
   关窗即退出: 'Quit on close',
@@ -1982,6 +1994,7 @@ const spanishTranslations = {
   "Terminal app detected. Terminal input always requires confirmation.": "Se detectó una terminal. La entrada en terminales siempre requiere confirmación.",
   "Sensitive or password control detected. Confirmation is required.": "Se detectó un control sensible o de contraseña. Se requiere confirmación.",
   "Send, delete, payment, publish, or authorization action detected. Confirmation is required.": "Se detectó una acción de enviar, eliminar, pagar, publicar o autorizar. Se requiere confirmación.",
+  "Confirm before anything is downloaded or installed.": "Confirma antes de descargar o instalar algo.",
   "Risk check requires manual confirmation for this action.": "La revisión de riesgo requiere confirmación manual para esta acción.",
   "Action risk could not be confirmed. Manual confirmation is required.": "No se pudo confirmar el riesgo de la acción. Se requiere confirmación manual.",
   "Group keyboard approvals": "Agrupar aprobaciones de teclado",
@@ -2386,6 +2399,8 @@ const spanishTranslations = {
   "The system tray is unavailable. Closing the window will quit the app.": "La bandeja del sistema no está disponible. Al cerrar la ventana se cerrará la app.",
   "The app is paused. Show the window to continue.": "La app está en pausa. Muestra la ventana para continuar.",
   "Start silently at login": "Iniciar en silencio al encender",
+  "Go straight to the island at the top": "Ir directamente a la isla superior",
+  "Open the window when the computer starts": "Abrir la ventana al encender el equipo",
   "Start listening when revealed": "Escuchar automáticamente al mostrar",
   "Tray on": "Bandeja activa",
   "Quit on close": "Salir al cerrar",
@@ -3451,7 +3466,7 @@ export function t(text) {
   const english = translateEnglish(text)
   if (lang !== 'pt' && lang !== 'ar') return english
   // Unknown text can come from a model, so only copy we translated is matched against patterns.
-  const result = english === text ? (Object.hasOwn(dictionary, text) ? dictionary[text] : text) : translated(english)
+  const result = english === text ? (Object.hasOwn(dictionary, text) ? dictionary[text] : computerCopy(text)) : translated(english)
   return lang === 'ar' && /\p{Script=Han}/u.test(result) ? (arabicRuntimeText(text) ?? result) : result
 }
 

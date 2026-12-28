@@ -34,6 +34,8 @@ export function normalizeArabic(text) {
 
 // Also returns where each folded character came from, so quoted labels, search
 // words and dictated text can be cut from the original with spelling intact.
+export const foldedWithOffsets = (text) => folded(text)
+
 function folded(text) {
   const source = String(text ?? '').normalize('NFC')
   let out = ''
@@ -135,6 +137,9 @@ const COMPOSER_AR_RE = /^(?:ارسل رساله|ارسال رساله|اكتب �
 const onArabic = (text, test) => hasArabic(text) && test(normalizeArabic(text))
 
 export const isHighRiskArabic = (text) => onArabic(text, (s) => HIGH_RISK_AR_RE.test(s))
+// "تنزيل" starts a download. "التنزيلات" is only the name of a folder.
+const DOWNLOAD_AR_RE = new RegExp(`^(?:زر )?(?:ال)?(?:تنزيل|تحميل|تثبيت|تنصيب|نزل|حمل|ثبت)(?! ?(?:الي اسفل|لاسفل|الصفحه))${E}`, 'u')
+export const isDownloadArabic = (text) => onArabic(text, (s) => DOWNLOAD_AR_RE.test(s))
 export const isSensitiveArabic = (text) => onArabic(text, (s) => SENSITIVE_AR_RE.test(s))
 export const isTerminalArabic = (text) => onArabic(text, (s) => TERMINAL_AR_RE.test(s))
 export const isEditableArabic = (text) => onArabic(text, (s) => EDITABLE_AR_RE.test(s))
@@ -249,6 +254,8 @@ const ARABIC_SITES = new Map(
   }).flatMap(([url, names]) => names.map((name) => [name.replace('خرائط', 'خرايط'), url])),
 )
 
+export const ARABIC_SITE_HOSTS = Object.freeze([...new Set([...ARABIC_SITES.values()].map((url) => new URL(url).hostname))])
+
 const SEARCH_ENGINES = [
   [/^(?:ال)?(?:يوتيوب|youtube)$/, 'https://www.youtube.com/results?search_query='],
   [/^(?:ال)?(?:جوجل|قوقل|غوغل|google|نت|انترنت)$/, 'https://www.google.com/search?q='],
@@ -259,8 +266,22 @@ const SEARCH_ENGINES = [
 // Local commands
 // ---------------------------------------------------------------------------
 
-const POLITE_START = /^(?:(?:لو سمحت|من فضلك|بعد اذنك|معلش|ممكن|ياريت|يا ريت|طب|طيب|يلا|بليز|please|عايزك|عاوزك|اريدك ان|هل يمكنك ان)[ ,]+)+/
-const POLITE_END = /(?:[ ,]+(?:لو سمحت|من فضلك|بعد اذنك|معلش|بقي|يلا|بليز|please|كده|دلوقتي|الان|شكرا))+$/
+const POLITE_START = /^(?:(?:لو سمحتي?|من فضلك|بعد اذنك|معلش|ممكن|ياريت|يا ريت|طب|طيب|يلا|بليز|please|عايز(?:اك|ك|اكي|ه ?كي?)|عاوز(?:اك|ك|اكي)|يا نطه|نطه|اريدك ان|هل يمكنك ان)[ ,]+)+/
+
+// The assistant's name is feminine, so people say "افتحي" as often as "افتح". The
+// command patterns use the masculine form. Only the first word can be the verb:
+// "دوري على دوري الأبطال" must keep the league.
+const FEMININE = new Map([
+  ...('افتح اقفل اغلق اعمل اعمله اعملها روح انزل اطلع ارفع اخفض نزل طلع اكتب دوس اضغط انقر دور ابحث حدد امسح ارجع رجع اظهر اعرض وقف اوقف كمل ' +
+    'استمر هات خش ادخل سكرول اسكرول مرر لف حرك انقل انسخ احفظ اختار اختر زود قلل كبر صغر اكتم اسكت شغل قفل ظبط اضبط قوم ابدا اشتغل نيم حط ' +
+    'خد اعد عيد انتقل حول بدل اذهب ابعت ارسل ظلل علم حوط شيل نضف استعد بطل توقف واصل تابع اصبر انتظر صور التقط')
+    .split(' ').map((verb) => [verb + 'ي', verb.length]),
+  // افتحيلي → افتحلي
+  ...'افتح اعمل اكتب دوس اضغط هات شغل دور'.split(' ').map((verb) => [verb + 'يلي', verb.length]),
+])
+// "ممكن تفتحي" uses the feminine present.
+const FEMININE_PRESENT = /^ت\p{L}{2,6}[^ليوا]ي$/u
+const POLITE_END = /(?:[ ,]+(?:لو سمحتي?|من فضلك|بعد اذنك|معلش|بقي|يلا|بليز|please|كده|دلوقتي|الان|شكرا))+$/
 
 // Cut courtesy words and closing punctuation while keeping source offsets.
 function request(text) {
@@ -270,11 +291,23 @@ function request(text) {
   end -= /[.!?, ]*$/.exec(f.text)[0].length
   start += POLITE_START.exec(f.text.slice(0, end))?.[0].length ?? 0
   end -= POLITE_END.exec(f.text.slice(start, end))?.[0].length ?? 0
+  // Drop the feminine ending of the verb, keeping every later source offset.
+  const verb = /^\p{L}+/u.exec(f.text.slice(start, end))?.[0] ?? ''
+  const drop = FEMININE.get(verb) ?? (start > 0 && FEMININE_PRESENT.test(verb) ? verb.length - 1 : undefined)
+  let { text: body, at } = f
+  if (drop !== undefined) {
+    body = body.slice(0, start + drop) + body.slice(start + drop + 1)
+    at = [...at.slice(0, start + drop), ...at.slice(start + drop + 1)]
+    end--
+  }
   return {
-    text: f.text.slice(start, end),
-    original: (from, to) => f.source.slice(f.at[start + from], f.at[start + to - 1] + 1).trim(),
+    text: body.slice(start, end),
+    original: (from, to) => f.source.slice(at[start + from], at[start + to - 1] + 1).trim(),
   }
 }
+
+// The folded command without courtesy words, for other local grammars.
+export const commandText = (text) => request(text).text
 
 const A_LITTLE = '(?: (?<little>شويه|شوي|حبه|سنه|قليلا|بسيط))?'
 const DISTANCE = '(?: (?<px>\\d{1,4})(?: ?(?:بكسل|px))?)?'
@@ -404,6 +437,7 @@ export function arabicAppCommand(text) {
   return { op: open ? 'open' : 'switch', query: req.original(...match.indices.groups.target) }
 }
 
+const SECOND_VERB = / و ?(?:افتح|اكتب|دوس|اضغط|شغل|ابعت|احفظ|نزل|هات|اختار|اختر|قولي|وريني|اقفل|انسخ|حمل|ادخل|روح|لخص|ترجم)/
 // Opening a well-known site or running a plain web search needs no model call.
 export function arabicAddress(text) {
   if (!hasArabic(text)) return null
@@ -411,10 +445,16 @@ export function arabicAddress(text) {
   if (!req.text || COMPOUND.test(req.text) || impolite(text)) return null
   const open = /^(?:افتح|افتحلي|تفتح|تفتحلي|روح علي|ادخل علي|روح ل|خش علي)(?: (?:موقع|صفحه))? ?(?<site>.+)$/u.exec(req.text)
   if (open && ARABIC_SITES.has(open.groups.site)) return ARABIC_SITES.get(open.groups.site)
+  // "افتحي جوجل ودوري على ..." is one search, not two tasks.
+  const inside = /^(?:افتح|افتحلي|تفتح|تفتحلي|روح علي|ادخل علي|خش علي)(?: موقع)? (?<engine>\S+)(?: ?, ?| )و? ?(?:دور|ابحث|سيرش|اعمل سيرش|بحث|اكتب)(?:ي|لي|يلي)?(?: (?:فيه|فيها|هناك|جواه))?(?: (?:علي|عن))? (?<query>.{1,120})$/du.exec(req.text)
+  if (inside) {
+    const place = SEARCH_ENGINES.find(([name]) => name.test(inside.groups.engine))
+    if (place && !SECOND_VERB.test(inside.groups.query)) return place[1] + encodeURIComponent(req.original(...inside.indices.groups.query))
+  }
   const search = /^(?:دور|تدور|ابحث|تبحث|سيرش|اعمل سيرش|بحث)(?:لي)?(?: ?(?:علي|عن))? (?<query>.{1,120}) (?:في|علي) (?<engine>\S+)$/du.exec(req.text)
   if (!search) return null
   const engine = SEARCH_ENGINES.find(([name]) => name.test(search.groups.engine))
-  if (!engine || / و(?:افتح|اكتب|دوس|اضغط|شغل|ابعت|احفظ|نزل|هات)/.test(search.groups.query)) return null
+  if (!engine || SECOND_VERB.test(search.groups.query)) return null
   return engine[1] + encodeURIComponent(req.original(...search.indices.groups.query))
 }
 

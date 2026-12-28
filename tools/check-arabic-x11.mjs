@@ -62,7 +62,7 @@ try {
   app = await _electron.launch({
     executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
     args: ['--no-sandbox', '--disable-gpu', '--user-data-dir=' + profile, ...(process.env.SKYDIVE_TEST_EXECUTABLE ? [] : ['.'])],
-    env: { ...process.env, CHAT_BASE_URL: `http://127.0.0.1:${server.address().port}/v1`, CHAT_MODEL: 'stand-in-vision', SKYDIVE_SPEECH_WARMUP: '0' },
+    env: { ...process.env, CHAT_BASE_URL: `http://127.0.0.1:${server.address().port}/v1`, CHAT_MODEL: 'stand-in-vision', SKYDIVE_SPEECH_WARMUP: '0', SKYDIVE_SHELL: 'panel' },
   })
   const page = await app.firstWindow()
   const errors = []

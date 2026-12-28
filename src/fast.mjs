@@ -1,5 +1,7 @@
 import { action } from './actions.mjs'
 import { arabicAddress, arabicAppCommand, arabicAppNames, canonicalCommand, hasArabic, normalizeArabic } from './arabic.mjs'
+import { localCommand } from './direct-actions.mjs'
+import { parseSystemCommand } from './system-commands.mjs'
 import { evaluateMath } from './instant-math.mjs'
 import { declined, parseControlNumberCommand, shortcut, withdrawn } from './local.mjs'
 
@@ -200,6 +202,8 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
     return null
   }
   if (cfg.quick === false) return null
+  const system = !cfg.guide && parseSystemCommand(said)
+  if (system) return one({ name: 'system', ...system, [localCommand]: true })
   const find = cfg.mode === 'vision' && findQuery.exec(text.trim())
   if (find) {
     const query = find[1] ?? find[2]

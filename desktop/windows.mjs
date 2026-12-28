@@ -537,6 +537,16 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
       guardFocus(foreground(), api.focus())
       send([...press, ...release], 'shortcut')
     },
+    // Volume, playback and Win+D act on the whole system, so they need no target window.
+    systemKeys(codes, held = []) {
+      available()
+      const event = (code, flags) => keyboard(code, flags | EXTENDED_KEY * Number(code >= 0xa6 || code === 0x5b))
+      send([
+        ...held.map((code) => event(code, 0)),
+        ...codes.flatMap((code) => [event(code, 0), event(code, KEY_UP)]),
+        ...held.toReversed().map((code) => event(code, KEY_UP)),
+      ], 'mouse')
+    },
     async type(text, signal, assertFocus, reportInputProgress) {
       const target = foreground()
       const child = api.focus()

@@ -1,0 +1,125 @@
+.taskQueue {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--glass);
+  padding: 10px 12px;
+  pointer-events: auto;
+}
+.taskHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.taskHead .taskCount {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: auto;
+}
+.taskList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 148px;
+  overflow: auto;
+}
+.taskRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.taskQueue[data-compact='yes'] .taskRow:not([data-status='running']) {
+  display: none;
+}
+.taskQueue[data-compact='yes'] .taskList {
+  margin-block-start: 3px;
+}
+.taskMark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-block-start: 1px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+}
+.taskText {
+  flex: 1;
+  min-width: 0;
+}
+.taskText > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.taskText small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.taskRow[data-status='running'] .taskGoal {
+  font-weight: 600;
+}
+.taskRow[data-status='running'] .taskMark {
+  border-color: var(--blue);
+  border-block-start-color: transparent;
+  animation: taskTurn 0.9s linear infinite;
+}
+.taskRow[data-status='done'] .taskMark {
+  background: #1b7f4b;
+  border-color: #1b7f4b;
+  color: white;
+}
+.taskRow[data-status='failed'] .taskMark {
+  background: #b3372b;
+  border-color: #b3372b;
+  color: white;
+}
+.taskRow:is([data-status='skipped'], [data-status='cancelled']) .taskGoal {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.taskQueue .taskRemove {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: -2px 0 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-size: 16px;
+}
+.taskHeld {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 6px;
+  padding-block-start: 8px;
+  font-size: 13px;
+}
+.taskHeld p {
+  margin: 0 0 8px;
+}
+.taskHeld .row {
+  gap: 8px;
+}
+@keyframes taskTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .taskRow[data-status='running'] .taskMark {
+    animation: none;
+    background: var(--blue);
+    border-color: var(--blue);
+  }
+}

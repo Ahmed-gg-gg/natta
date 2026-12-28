@@ -1,3 +1,5 @@
+import { directAction, directActions } from './direct-actions.mjs'
+import { describeSystem } from './system-commands.mjs'
 import { assessSafetyFloor, hasMultilineText, isDangerousKey } from './safety-floor.mjs'
 
 // The planner speaks in thousandths of the visible viewport, including both edges.
@@ -376,8 +378,9 @@ export function isMetadataAction(input) {
 const WRAPPED_NAME_FIELDS = ['action', 'type', 'verb', 'event', 'command']
 const KNOWN_ACTION_NAMES = new Set([
   'move', 'click', 'doubleClick', 'rightClick', 'clear', 'drag', 'arrow', 'draw',
-  'mark', 'scroll', 'type', 'key', 'wait', 'movePanel', 'done',
+  'mark', 'scroll', 'type', 'key', 'wait', 'movePanel', 'done', 'openUrl', 'openApp', 'system',
 ])
+export const OUTCOMES = Object.freeze(['success', 'not_found', 'failed'])
 function namedAction(name, fields) {
   for (const field of Object.keys(fields)) {
     if (name === 'key' && field === 'key') continue
@@ -410,6 +413,9 @@ export function normalizeActionShape(input) {
   if (typeof v === 'string' && v.trim()) {
     if (key === 'key') return { name: 'key', key: v, ...meta }
     if (key === 'done') return { name: key, text: v, ...meta }
+    if (key === 'openUrl') return { name: key, url: v, ...meta }
+    if (key === 'openApp') return { name: key, app: v, ...meta }
+    if (key === 'system') return { name: key, op: v, ...meta }
     if (pointerActions.has(key)) return { name: key, target: v, ...meta }
   }
   if (key === 'wait' && Number.isFinite(v)) return { name: 'wait', ms: v, ...meta }
@@ -442,7 +448,7 @@ export function action(input) {
   if (input.space !== undefined) throw Error('动作格式无效')
   if (input.target !== undefined || input.observationId !== undefined) throw Error('动作包含未解析的目标标识')
   if (input[axTarget] !== undefined && !axRefs.has(input[axTarget])) throw Error('动作目标绑定无效')
-  const a = { name: input.name }
+  const a = directActions.has(input.name) ? directAction(input) : { name: input.name }
   if (pointerActions.has(a.name)) {
     a.x = number(input.x)
     a.y = number(input.y)
@@ -503,6 +509,11 @@ export function action(input) {
       break
     case 'done':
       a.text = string(input.text || '已完成', 600)
+      if (OUTCOMES.includes(input.outcome)) a.outcome = input.outcome
+      break
+    case 'openUrl':
+    case 'openApp':
+    case 'system':
       break
     default:
       throw Error('未知的动作类型')
@@ -651,6 +662,9 @@ export function describe(a) {
     return a.corner ? '移动控制条到' + corners[a.corner] : '移动控制条'
   }
   if (a.name === 'done') return a.text
+  if (a.name === 'openUrl') return 'Open · ' + a.url
+  if (a.name === 'openApp') return 'Open · ' + a.app
+  if (a.name === 'system') return describeSystem(a)
   return (
     names[a.name] +
     (a.x == null ? '' : ' (' + a.x + ', ' + a.y + ')') +
@@ -661,6 +675,7 @@ export function describe(a) {
 
 export function needsReview(a, config) {
   if (!config.desktop || visibleOnly.has(a.name)) return false
+  if (directActions.has(a.name)) return true
   if (a.review || a.messageReview || isAxClick(a)) return true
   if (assessSafetyFloor(a, { observedLabel: a[observedLabel], ocrTarget: a[ocrTarget] }).blocked) return true
   if (config.askPolicy === 'always') {

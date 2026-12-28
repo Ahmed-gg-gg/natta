@@ -5,6 +5,7 @@ import {
   asciiDigits,
   composerRecipientArabic,
   isBulkRecipientArabic,
+  isDownloadArabic,
   isEditableArabic,
   isHighRiskArabic,
   isPlainSendArabic,
@@ -197,6 +198,14 @@ const HIGH_RISK_ZH_RE =
 
 // This exception is for a whole editing note on a focused text field only.
 // Keep destructive verbs gated in labels, recipients and compound instructions.
+// A click that brings a new file or program onto the computer. Folder names such as
+// "Downloads" stay ordinary.
+const DOWNLOAD_RE = /^(?:free |start |begin |click to )?(?:download|install)(?: |$|\.|:|\()|\.(?:exe|msi|dmg|pkg|deb|apk)$|^(?:立即|免费|开始)?(?:下载|安装)/i
+export function startsDownload(text) {
+  const s = typeof text === 'string' ? text.trim() : ''
+  return Boolean(s) && (DOWNLOAD_RE.test(s) || isDownloadArabic(s))
+}
+
 const TEXT_EDIT_NOTE_RE =
   /^(?:(?:delete|remove|erase) (?:the )?(?:typo|extra space|duplicate line)|清空(?:搜索框|输入框)|删除(?:文档里的)?错字)[.!。！]?$/i
 
@@ -330,6 +339,7 @@ const FLOOR_MESSAGES = {
   'dangerous-key': '该快捷键可能删除或中断内容，需要你明确确认。',
   'terminal-input': '检测到终端应用，终端输入始终需要你明确确认。',
   'sensitive-field': '检测到敏感或密码相关控件，需要你明确确认。',
+  download: '下载或安装前需要你明确确认。',
   'high-risk-action': '检测到发送、删除、支付、发布或授权类操作，需要你明确确认。',
   'risk-needs-review': '风险核验判定该操作需要你明确确认。',
   'risk-unknown': '无法确认当前操作风险，需要你明确确认。',
@@ -486,6 +496,9 @@ export function assessSafetyFloor(a, ctx = {}) {
       if (turboSession) return isRiskySendProse(text)
       return isHighRiskText(text)
     })
+  if (['click', 'doubleClick'].includes(a.name) && controlTexts.some(startsDownload)) {
+    return { blocked: true, reason: 'download', message: FLOOR_MESSAGES.download }
+  }
   if (riskyControl || riskyProse) {
     return { blocked: true, reason: 'high-risk-action', message: FLOOR_MESSAGES['high-risk-action'] }
   }

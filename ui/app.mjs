@@ -56,13 +56,13 @@ import {
   syncDisplayOptions,
 } from './launch.mjs'
 import { LiveAudioPlayer } from './live-audio.mjs'
-import { openMic, endMic, listMicrophones, watchMicrophones, mountMicStatus } from './media.mjs'
+import { openMic, endMic, listMicrophones, watchMicrophones, mountMicStatus, listenToMicLevel } from './media.mjs'
 import { createPttController } from './ptt.mjs'
 import { mountYieldNotice } from '../src/yield-policy.mjs'
 import { extractCalendarDrafts, buildIcs } from '../src/calendar-draft.mjs'
 import { mountAppPolicy } from './app-policy.mjs'
 import { openCalendarPreview } from './calendar-preview.mjs'
-import { mountCapsule } from './capsule.mjs'
+import { mountIsland, voiceLevel } from './island.mjs'
 import {
   createSkinStore,
   mountCompanion,
@@ -92,6 +92,7 @@ import {
   validateShortcutMap,
 } from '../src/shortcuts.mjs'
 
+import { mountTaskQueue } from './task-queue.mjs'
 import { openWindowPreview } from './window-preview.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -1030,7 +1031,10 @@ function clearAxDockReservation() {
   $('feedback').style.maxHeight = ''
 }
 
+const taskQueueUi = mountTaskQueue($('taskQueue'), { call: (...args) => call(...args), copy: pick, translate: t, onResize: () => void syncDesktopLayout() })
+
 async function syncDesktopLayout() {
+  if (shellMode === 'capsule') return
   if (!native || !cfg.desktop || !$('launch').hidden) return
   const h =
     axReservedHeight && !settingsOpen ? Math.max(axReservedHeight, $('dock').offsetHeight) : $('dock').offsetHeight
@@ -1042,6 +1046,7 @@ async function syncDesktopLayout() {
 function reserveAxDock() {
   if (
     !cfg.desktop ||
+    shellMode === 'capsule' ||
     !(cfg.axTree || cfg.localAx) ||
     settingsOpen ||
     workflowsOpen ||
@@ -1115,6 +1120,8 @@ function configure(settings) {
   clearVoiceHints()
   clearAxDockReservation()
   document.body.classList.toggle('desktop', cfg.desktop)
+  if (native && !cfg.desktop && shellMode === 'capsule') setShellMode('panel', { fromHost: true })
+  if (native) for (const id of ['studioCapsuleBtn', 'settingsCapsuleToggle']) if ($(id)) $(id).hidden = !cfg.desktop
   const choice = modeChoice(cfg)
   const model = visionProfile(choice)
   if (native) $('mic').hidden = choice === 'qwen-live'
@@ -2423,6 +2430,10 @@ function event(op, data) {
       yieldNotice?.update(data, { lang })
       if (yieldActive) $('feedback').hidden = false
       break
+    case 'queue':
+      taskQueueUi.update(data)
+      capsuleShellUi?.setQueue(data)
+      break
     case 'followUpManual': {
       const banner = $('followUpBanner')
       if (banner) {
@@ -2652,7 +2663,7 @@ if (native) {
   refreshHelpHints()
   refreshShortcuts()
   new ResizeObserver(() => {
-    if (cfg.desktop && $('launch').hidden) {
+    if (cfg.desktop && $('launch').hidden && shellMode !== 'capsule') {
       if (
         (cfg.axTree || cfg.localAx) &&
         !settingsOpen &&
@@ -3413,6 +3424,10 @@ function refreshTray() {
   $('trayEnabled').checked = tray.trayEnabled === true
   $('openAtLoginRow').hidden = !tray.openAtLoginSupported
   $('openAtLogin').checked = tray.openAtLoginSupported && tray.openAtLogin === true
+  $('showAtLoginRow').hidden = !tray.openAtLoginSupported
+  $('showAtLogin').checked = tray.openAtLogin === true && tray.showAtLogin === true
+  $('islandStartRow').hidden = caps.islandStart?.remembered !== true
+  $('islandStart').checked = caps.islandStart?.enabled === true
   $('listenOnReveal').checked = tray.listenOnReveal === true
   $('traySummary').textContent = t(tray.trayEnabled ? '托盘常驻' : '关窗即退出')
   $('trayNote').textContent = t(
@@ -4775,6 +4790,14 @@ if (native) {
   }
   $('trayEnabled').onchange = () => updateTrayPref({ trayEnabled: $('trayEnabled').checked })
   $('openAtLogin').onchange = () => updateTrayPref({ openAtLogin: $('openAtLogin').checked })
+  $('showAtLogin').onchange = () => updateTrayPref({ openAtLogin: $('showAtLogin').checked || $('openAtLogin').checked, showAtLogin: $('showAtLogin').checked })
+  $('islandStart').onchange = () =>
+    call('islandStart', $('islandStart').checked)
+      .then((status) => {
+        caps.islandStart = status
+        refreshTray()
+      })
+      .catch(report)
   $('listenOnReveal').onchange = () => updateTrayPref({ listenOnReveal: $('listenOnReveal').checked })
   window.addEventListener('blur', () => {
     if (recordingShortcutSlot) {
@@ -4950,6 +4973,7 @@ $('apply').onclick = async () => {
     const canDualTurbo = brain !== 'dual' || (choice !== 'valen' && !!caps.fastDecider)
     const askPolicy = !canDualTurbo && rawPolicy === 'turbo' ? 'smart' : rawPolicy
     await call('configure', {
+      keep: true,
       displayId: selectedDisplayId,
       region,
       moveTakeover: !$('moveTakeoverBox').hidden && $('moveTakeover').checked,
@@ -5410,6 +5434,18 @@ function syncObserverLocalRows() {
   if ($('observerLocalModelRow')) $('observerLocalModelRow').hidden = !hasLocal
 }
 
+// The island shows short states only. Anything with a form or a choice opens the app.
+function watchForPanelNeeds() {
+  const PANEL_ONLY = ['settings', 'workflowsPanel', 'selectionPreview', 'preferenceProposalHost', 'qaPermBanner', 'wfDisambig']
+  const check = () => {
+    if (shellMode !== 'capsule' || !cfg.desktop) return
+    if (PANEL_ONLY.some((id) => $(id) && !$(id).hidden) || [...($('qaFillCardMount')?.children ?? [])].some((card) => !card.hidden)) setShellMode('panel')
+  }
+  const watcher = new MutationObserver(check)
+  for (const id of PANEL_ONLY) if ($(id)) watcher.observe($(id), { attributes: true, attributeFilter: ['hidden'] })
+  if ($('qaFillCardMount')) watcher.observe($('qaFillCardMount'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
+}
+
 function readSavedAppearance() {
   try {
     return {
@@ -5455,7 +5491,8 @@ function setShellMode(mode, { fromHost = false } = {}) {
     if (native) call('capsuleMode', 'tray').catch(report)
     return
   }
-  const next = mode === 'capsule' ? 'capsule' : 'panel'
+  // The island belongs to desktop control. The setup and practice pages keep their own window.
+  const next = mode === 'capsule' && (cfg.desktop || !native) ? 'capsule' : 'panel'
   shellMode = next
   document.body.dataset.shellMode = next
   $('panel').hidden = next === 'capsule'
@@ -5482,8 +5519,8 @@ function syncCapsuleAndCompanion() {
   capsuleShellUi?.update?.({
     phase: st.phase || phase,
     id: st.id,
-    text: st.text,
-    review: st.review,
+    text: st.text ? t(st.text) : '',
+    review: st.review ? t(st.review) : '',
     messageReview: st.messageReview,
     backgroundApproval: st.backgroundApproval,
     countdownMs: st.countdownMs,
@@ -5501,8 +5538,6 @@ function syncCapsuleAndCompanion() {
     micLabel: liveConnected ? pick('Disconnect Live', '断开实时语音', 'Desconectar Live') : $('mic').title,
     micDisabled: liveBusy || (liveConnected ? $('liveVoiceToggle').disabled : $('mic').disabled),
     micBusy: $('mic').getAttribute('aria-busy') === 'true' || liveBusy,
-    language: lang,
-    existingReviewEl: $('review'),
   })
   companionUi?.update?.({
     state: resolveCompanionState({
@@ -5956,10 +5991,12 @@ function initIntegratedWidgets() {
   // 5. Full panel ↔ Capsule shell
   if ($('capsuleHost')) {
     const savedApp = readSavedAppearance()
-    capsuleShellUi = mountCapsule(
+    capsuleShellUi = mountIsland(
       $('capsuleHost'),
       {
         onMicToggle: () => {
+          // Without a speech pack the button leads to the setup, which lives in the app.
+          if (native && !caps.voice && !liveState.ready) setShellMode('panel')
           if (liveState.ready || liveState.state === 'connecting') $('liveVoiceToggle').click()
           else $('mic').click()
         },
@@ -5980,23 +6017,22 @@ function initIntegratedWidgets() {
           setShellMode('panel')
           button.click()
         },
-        onToggleMode: (mode) => setShellMode(mode),
+        onExpandPanel: () => setShellMode('panel'),
+        onSubmit: (text) => submit(text),
+        onQueue: (op) => void call(op).catch(report),
         onHideToTray: () => setShellMode('tray'),
-        onLayoutNeed: ({ mode, popoverOpen, height }) => {
-          if (native && mode === 'capsule' && height > 0) {
-            call('capsuleLayout', { popoverOpen, height }).catch(() => {})
-          }
+        onLayoutNeed: ({ mode, popoverOpen, width, height }) => {
+          if (native && cfg.desktop && mode === 'capsule') call('capsuleLayout', { popoverOpen, width, height }).catch(() => {})
         },
       },
       {
         mode: 'panel',
-        theme: savedApp.theme,
-        size: savedApp.size,
         reducedMotion: savedApp.reducedMotion,
-        language: lang,
-        existingReviewEl: $('review'),
+        copy: pick,
       },
     )
+    listenToMicLevel((samples) => capsuleShellUi?.hear(voiceLevel(samples)))
+    watchForPanelNeeds()
     bindPttEvents(capsuleShellUi.elements.micBtn, () => !liveState.ready && liveState.state !== 'connecting')
   }
   for (const id of ['narrowCapsule', 'studioCapsuleBtn', 'settingsCapsuleToggle']) {

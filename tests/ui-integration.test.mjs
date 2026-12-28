@@ -180,9 +180,10 @@ test(
       await page.locator('#studioCapsuleBtn').click()
       assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
       assert.equal(await page.locator('#panel').isHidden(), true)
-      assert.equal(await page.locator('.skydive-capsule-root').isVisible(), true)
-      // Expand back to panel via capsule expand button
-      await page.locator('.skydive-capsule-root .skydive-capsule-expand').click()
+      assert.equal(await page.locator('.island').isVisible(), true)
+      // Open the island, then the full app from it
+      await page.locator('.islandMain').click()
+      await page.locator('.islandFooter .islandLink').first().click()
       assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
       assert.equal(await page.locator('#panel').isVisible(), true)
 
@@ -622,7 +623,7 @@ test('capsule controls follow the active input owner and paused turn in the desk
               platform: 'darwin', voice: true, speechPack: 'zh-en', speechLanguage: 'en',
               speechPacks: [{ id: 'zh-en', installed: true, languages: ['zh', 'en'] }],
               connection: { source: 'none', saved: false, provider: 'openai', locked: false },
-              settings: { mode: 'local', desktop: false, speed: 'normal', guide: false },
+              settings: { mode: 'local', desktop: true, speed: 'normal', guide: false },
               displays: [{ id: '1', primary: true, bounds: { width: 1440, height: 900 } }],
               capsule: { mode: 'panel' },
               openaiRealtime: { configured: true, model: 'gpt-realtime', endpoint: 'https://example.invalid' },
@@ -639,14 +640,13 @@ test('capsule controls follow the active input owner and paused turn in the desk
       try {
         await page.goto(origin + '/ui/index.html?lang=en-US')
         await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
-        await page.locator('#launchPractice').click({ timeout: 5000 })
-        await page.locator('#studioCapsuleBtn').click({ timeout: 5000 })
+        await page.locator('#narrowCapsule').click({ timeout: 5000 })
         assert.equal(await page.locator('#panel').isHidden(), true)
         const emit = (op, data) => page.evaluate(([op, data]) => window.__emit(op, data), [op, data])
         const calls = ops => page.evaluate(ops => window.__calls.filter(c => ops.includes(c.op)), ops)
         const clearCalls = () => page.evaluate(() => { window.__calls.length = 0 })
         await clearCalls()
-        await fn({ page, emit, calls, clearCalls, mic: page.locator('.skydive-capsule-mic') })
+        await fn({ page, emit, calls, clearCalls, mic: page.locator('.islandMic') })
         assert.deepEqual(errors, [])
       } finally {
         await page.close()
@@ -710,9 +710,9 @@ test('capsule controls follow the active input owner and paused turn in the desk
     }))
     await t.test('local toggle mode remains local', () => withRenderer('toggle', async ({page, mic, calls}) => {
       await mic.click()
-      await page.waitForSelector('.skydive-capsule-mic[aria-pressed=true]', {timeout: 4000})
+      await page.waitForSelector('.islandMic[aria-pressed=true]', {timeout: 4000})
       await mic.click()
-      await page.waitForSelector('.skydive-capsule-mic[aria-pressed=false]', {timeout: 4000})
+      await page.waitForSelector('.islandMic[aria-pressed=false]', {timeout: 4000})
       assert.deepEqual(await calls(['mic', 'liveStart', 'liveStop']), [
         { op: 'mic', data: true }, { op: 'mic', data: { action: 'mute' } },
       ])
@@ -729,8 +729,8 @@ test('capsule controls follow the active input owner and paused turn in the desk
     await t.test('Live remains the input owner with local PTT selected, including spoken-only Qwen choices', () => withRenderer('ptt', async ({page, emit, mic, calls}) => {
       await emit('liveState', paused('spoken', { provider: 'qwen', inputMode: 'microphone' }))
       assert.equal(await mic.getAttribute('aria-label'), 'Disconnect Live')
-      assert.equal(await page.locator('.skydive-capsule-resume').isEnabled(), false)
-      assert.equal(await page.locator('.skydive-capsule-revise').isHidden(), true)
+      assert.equal(await page.locator('.islandResume').isEnabled(), false)
+      assert.equal(await page.locator('.islandRevise').isHidden(), true)
       await mic.click()
       assert.deepEqual(await calls(['mic', 'liveStart', 'liveStop', 'resume', 'liveContinue']), [
         { op: 'liveStop', data: undefined },
@@ -738,8 +738,8 @@ test('capsule controls follow the active input owner and paused turn in the desk
     }))
     await t.test('Live continue/revise target the current turn and reject uncertain or replaced choices', () => withRenderer('toggle', async ({page, emit, calls, clearCalls}) => {
       await emit('liveState', paused('turn-a'))
-      const resume = page.locator('.skydive-capsule-resume')
-      const revise = page.locator('.skydive-capsule-revise')
+      const resume = page.locator('.islandResume')
+      const revise = page.locator('.islandRevise')
       await resume.click({timeout: 3000})
       assert.deepEqual(await calls(['resume', 'liveContinue']), [
         { op: 'liveContinue', data: { sessionId: 'fixture-session', turnId: 'turn-a' } },
@@ -760,7 +760,7 @@ test('capsule controls follow the active input owner and paused turn in the desk
         { op: 'liveContinue', data: { sessionId: 'fixture-session', turnId: 'turn-c', revision: 'Select Active instead' } },
       ])
       await clearCalls()
-      await page.locator('#studioCapsuleBtn').click({ timeout: 3000 })
+      await page.locator('#narrowCapsule').click({ timeout: 3000 })
       await revise.click({timeout: 3000})
       await page.locator('#prompt').fill('Revise: Replaced target')
       await emit('liveState', paused('turn-d'))
@@ -770,19 +770,19 @@ test('capsule controls follow the active input owner and paused turn in the desk
     await t.test('review remains actionable over active Live voice and takeover', () => withRenderer('toggle', async ({ page, emit, calls }) => {
       await emit('liveState', paused('reviewing'))
       await emit('state', { phase: 'review', id: 42, kind: 'click', text: 'Select Active?', review: 'Select Active' })
-      assert.equal(await page.locator('.skydive-capsule-root').getAttribute('data-state'), 'review')
-      assert.equal(await page.locator('.skydive-capsule-approval-slot #review').count(), 1)
-      await page.locator('.skydive-capsule-approval-slot #deny').click({ timeout: 3000 })
+      assert.equal(await page.locator('.island').getAttribute('data-state'), 'review')
+      await page.locator('.islandDeny').click({ timeout: 3000 })
       assert.deepEqual(await calls(['review', 'resume', 'liveContinue']), [
         { op: 'review', data: { id: 42, accept: false } },
       ])
     }))
     await t.test('local revision opens the editor with the existing draft intact', () => withRenderer('toggle', async ({ page, emit, calls }) => {
-      await page.locator('.skydive-capsule-expand').click()
+      await page.locator('.islandMain').click()
+      await page.locator('.islandFooter .islandLink').first().click()
       await page.locator('#prompt').fill('Use the Active tab')
-      await page.locator('#studioCapsuleBtn').click({ timeout: 3000 })
+      await page.locator('#narrowCapsule').click({ timeout: 3000 })
       await emit('state', { phase: 'paused', text: 'Paused', canRevise: true })
-      await page.locator('.skydive-capsule-revise').click({ timeout: 3000 })
+      await page.locator('.islandRevise').click({ timeout: 3000 })
       assert.equal(await page.locator('#panel').isVisible(), true)
       assert.equal(await page.locator('#prompt').inputValue(), 'Revise: Use the Active tab')
       assert.equal(await page.locator('#prompt').evaluate(el => document.activeElement === el), true)

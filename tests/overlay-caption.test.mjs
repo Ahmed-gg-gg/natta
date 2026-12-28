@@ -323,10 +323,10 @@ test('what a model answers is shown as written, and only texts of the app are tr
     const session = new Session({ plan, watchPlanning: () => ({ stop() {}, check() {} }) }, (state) => states.push(state))
     Object.assign(session.config, { mode: 'vision', ...config })
     await session.submit('What does the button say?', { budget })
-    new Function('state', 'control', 'activeLive', 'task', 'mark',
+    new Function('state', 'control', 'activeLive', 'task', 'mark', 'islandShown',
       between('function showReply(', '\n}\n') + '\n}\n' +
       between('  // A dry run summary quotes', '  // Growing the panel before'),
-    )(states.at(-1), true, () => null, null, (m) => marks.push(m))
+    )(states.at(-1), true, () => null, null, (m) => marks.push(m), () => false)
     return marks[0]
   }
   const answers = ['设置', '取消', '已完成', '已暂停', 'Settings', 'Copy', '保存 👩‍💻']

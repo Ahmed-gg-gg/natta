@@ -99,7 +99,8 @@ import { parseBudget } from '../src/activity.mjs'
 import { viewport } from '../src/viewport.mjs'
 import { createVoiceTest } from '../src/voice-test.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
-import { Session, defaults, openPractice } from '../src/session.mjs'
+import { Session, defaults, goalCorrection, openPractice } from '../src/session.mjs'
+import { matchKnownAppEntry } from '../src/fast.mjs'
 import { actionLabel } from '../src/task-progress.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { snapshot, snapshotWithMeta, visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, revalidateAction, targetPadding } from './capture.mjs'
@@ -160,10 +161,14 @@ import { createBridgeController, explicitSocketFromEnv, isPrivateIpcEnv } from '
 import { createUpdater, detectAppRuntime } from './updater.mjs'
 import { createUpdatePrompt, pickOfflineUpdate } from './update-prompt.mjs'
 import { claimSingleInstance, revealWindow } from './single-instance.mjs'
-import { applyPanelBounds, applyStudioBounds, assertScreenUnlocked, createGuideEscape, needsGuideEscape, sameWindowUrl, shouldMinimizeOnClose, watchCapsuleDrag } from './window-policy.mjs'
-import { readX11PrimaryButton } from './x11.mjs'
+import { applyPanelBounds, applyStudioBounds, assertScreenUnlocked, createGuideEscape, needsGuideEscape, sameWindowUrl, shouldMinimizeOnClose } from './window-policy.mjs'
 import { trackScroll } from './undo.mjs'
 import { appBundles, layoutCommand, windowLayout } from './window-layout.mjs'
+import { createSystemControl } from './system-control.mjs'
+import { createIslandStart } from './island-start.mjs'
+import { createContinuation, loginItemApp } from './autostart.mjs'
+import { arabicControl, normalizeArabic } from '../src/arabic.mjs'
+import { clearsQueue, createTaskQueue, laterTasks, splitTasks } from '../src/task-queue.mjs'
 import { createMacKeyStateReader, macScreenLocked } from './macos.mjs'
 import { acceleratorToPhysicalKeys } from '../src/shortcuts.mjs'
 import { createMacPermissionRequest } from './mac-permissions.mjs'
@@ -331,7 +336,9 @@ let win,
   voiceShortcut = '',
   shortcutConflicts = { toggle: false, voice: false, controlNumbers: false, globalPtt: false, emergencyStop: false }
 const primaryInstance = claimSingleInstance(app, () =>
-  trayController ? trayController.handleSecondInstance() : revealWindow(win),
+  // Opening Natta again while the island is up means "show me the app".
+  control && capsuleShell?.getState().mode === 'capsule' ? capsuleShell.expandToPanel({ reason: 'second-instance' })
+    : trayController ? trayController.handleSecondInstance() : revealWindow(win),
 )
 const speech = new SpeechPool()
 let quitCleanup = 'idle'
@@ -400,6 +407,12 @@ let mic = false,
   liveFrameController = null,
   testingMic = false,
   standby = false,
+  continued = null,
+  rendererReady = false,
+  startupReady = false,
+  deferredIsland = false,
+  startingIsland = false,
+  islandBeforeLock = false,
   practiceReady = false,
   speechWarmupEnabled = process.env.SKYDIVE_SPEECH_WARMUP !== '0',
   speechPack,
@@ -1467,6 +1480,16 @@ const host = {
   // routeFinalUtterance already classifies desktop turns before Session.submit.
   hasVisibleProgress,
   knownApps: () => knownAppIndex.snapshot(),
+  async runDirect(a, { signal }) {
+    if (trayController?.captureBlocked()) throw Error('桌面控制已暂停')
+    control?.assertDisplay()
+    if (a.name === 'openUrl') {
+      await host.openAddress({ url: a.url }, signal)
+      return {}
+    }
+    if (a.name === 'openApp') return openAppByName(a.app, signal)
+    return systemControl.perform(a, { signal })
+  },
   runKnownApp: (cmd, { guide, dryRun, approve, signal }) =>
     executeKnownAppAction(cmd, {
       catalog: () => knownAppIndex.snapshot(),
@@ -2054,7 +2077,7 @@ const host = {
       }
       // preview: hidden during captures and removed with the other previews on stop.
       // Short, because planning the next step starts capturing the screen again.
-      if (!cfg.dryRun && !cfg.guide)
+      if (!cfg.dryRun && !cfg.guide && !islandShown())
         mark({ name: 'caption', action: a.name, target: actionLabel(a), ms: 1200, preview: true })
       const perform = observe => owner.perform(a, cfg, signal, (position, desktopFocus) => {
         if (task?.policyTicket && actionPolicyGuard) {
@@ -2230,8 +2253,11 @@ function liveReplyText({ sessionId, turnId, text, delta }) {
 }
 
 // What the assistant answers, on screen near the top. Stays longer the longer it is.
+// The island already says what is happening, in the same place as the caption.
+const islandShown = () => Boolean(control && capsuleShell?.getState().mode === 'capsule')
+
 function showReply(text, streaming = false, literal = streaming) {
-  if (!control || !text) return
+  if (!control || !text || islandShown()) return
   const ms = Math.min(8000, 2500 + String(text).length * 45)
   mark({ name: 'caption', action: 'reply', text, ms, streaming, literal, preview: true })
 }
@@ -2312,6 +2338,7 @@ function refreshPanelOrder() {
 let lastUndo, inputEpoch = 0
 const session = new Session(host, (state) => {
   const task = session.task
+  if (sessionReady) taskQueue.observe(state, task?.lineage ?? null)
   if (state.phase === 'done' && task?.inverse && task.history.length === 1 && task.history[0].name === 'scroll') {
     lastUndo = { ...task.inverse, state, owner: control, epoch: inputEpoch }
     state = { ...state, text: state.text + ' · /undo ' + lastUndo.label }
@@ -2535,6 +2562,210 @@ const bridgePrivacy = createBridgeObserveGuard({
   sessionType: axSessionType(),
 })
 
+// A planner names an installed app. Matching stays inside the scanned system folders.
+async function openAppByName(query, signal) {
+  const snapshot = knownAppIndex.snapshot()
+  let found = matchKnownAppEntry(snapshot, query)
+  if (found.status === 'not_found') {
+    const word = query.toLowerCase()
+    const near = snapshot.apps.filter((app) => (' ' + app.name.toLowerCase() + ' ').includes(' ' + word + ' '))
+    if (near.length === 1) found = { status: 'unique', app: near[0] }
+    else if (near.length) found = { status: 'ambiguous', matches: near }
+  }
+  if (found.status === 'ambiguous')
+    return { note: 'Several apps match: ' + found.matches.slice(0, 6).map((app) => app.name).join(', ') + '. Use one exact name.' }
+  if (found.status !== 'unique') return { note: 'No installed app has this name. Try another name or its website.' }
+  const { name, path, appId, platform } = found.app
+  await host.runKnownApp({ name: 'app', op: 'open', query: name, app: { name, path, appId, platform } }, { signal, approve: async () => true })
+  return {}
+}
+
+const inArabic = () => updateLanguage === 'ar'
+const systemControl = createSystemControl({
+  shell,
+  folder: (name) => name === 'home' ? app.getPath('home') : app.getPath(name),
+  mediaKeys: (codes, held) => {
+    if (!control?.driver?.systemKeys) throw Error('This computer does not support that command.')
+    control.driver.systemKeys(codes, held)
+  },
+  async capture(signal) {
+    const display = control?.display ?? screen.getPrimaryDisplay()
+    const { width, height } = display.size
+    const sources = await electron.desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: Math.round(width * display.scaleFactor), height: Math.round(height * display.scaleFactor) },
+    })
+    signal?.throwIfAborted()
+    const source = sources.find((item) => item.display_id === String(display.id)) ?? (sources.length === 1 ? sources[0] : null)
+    if (!source || source.thumbnail.isEmpty()) throw Error('无法读取屏幕画面，请重试')
+    return source.thumbnail.toPNG()
+  },
+  async autostart(on) {
+    const status = trayController.setPreferences({ openAtLogin: on, showAtLogin: on })
+    if (!status.openAtLoginSupported) throw Error('This computer does not support that command.')
+    if (status.openAtLogin !== on || status.loginSyncError) throw Error(status.loginSyncError || '开机启动设置未生效，请检查系统登录项')
+  },
+  async beforePower(command) {
+    if (command.op !== 'restart') {
+      if (command.op === 'shutdown' || command.op === 'logout') continuation.discard()
+      return false
+    }
+    const { mode, modelSlot, brain, askPolicy, speed, instructions, incremental, continuous, localAx, axTree, localOcr } = session.config
+    return continuation.save({
+      tasks: taskQueue.waiting(),
+      settings: { mode, modelSlot, brain, askPolicy, speed, instructions, incremental, continuous, localAx, axTree, localOcr },
+    })
+  },
+  powerFailed: () => continuation.discard(),
+  locale: () => (inArabic() ? 'ar-EG-u-nu-latn' : updateLanguage || 'en'),
+  async onScheduled(command) {
+    const ar = inArabic()
+    const action = { shutdown: ['القفل', 'shut down'], restart: ['الريستارت', 'restart'], logout: ['تسجيل الخروج', 'sign out'], sleep: ['السكون', 'sleep'], hibernate: ['السبات', 'hibernate'] }[command.op]
+    const controller = new AbortController()
+    let expired = false
+    const timer = setTimeout(() => {
+      expired = true
+      controller.abort()
+    }, 60_000)
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message: ar ? `جه وقت ${action[0]} اللي طلبته. هيبدأ بعد دقيقة.` : `It is time to ${action[1]}, as you asked. It starts in one minute.`,
+      detail: ar ? 'احفظ شغلك الأول.' : 'Save your work first.',
+      buttons: ar ? ['إلغاء', 'دلوقتي'] : ['Cancel', 'Now'],
+      cancelId: 0,
+      defaultId: 0,
+      signal: controller.signal,
+    })
+    clearTimeout(timer)
+    if (!expired && response !== 1) return
+    try {
+      if (session.task) session.stop()
+      await systemControl.perform(command)
+    } catch (error) {
+      send('error', error.message)
+    }
+  },
+})
+
+const continuation = createContinuation({
+  directory: app.getPath('userData'),
+  app,
+  startsWithComputer: () => trayController?.status().openAtLogin === true,
+})
+
+const taskQueue = createTaskQueue({
+  isIdle: () => !session.task && !session.controller,
+  onChange: (state) => send('queue', state),
+  start(item, context) {
+    if (item.goal && shouldRunWorkflow(item.goal)) workflowRunner.handleCommand(item.goal, { voice: item.voice })
+    else void Promise.resolve(session.submit(item.goal, { voice: item.voice, taskList: context })).catch((error) => send('error', error.message))
+    return session.task?.lineage ?? null
+  },
+})
+
+const YES = /^(?:اه|اهه|ايوه|ايوا|نعم|تمام|ماشي|اوك|اوكي|yes|ok|okay|continue|resume)[.! ]*$/i
+const NO = /^(?:لا|لأ|عدي|عديها|سيبها|no|skip)[.! ]*$/i
+
+// One sentence can hold several tasks, and "when you finish, ..." adds to what is running.
+function tryQueue(text, { voice, flow }) {
+  if (typeof text !== 'string' || session.config.guide || sharedLive || (flow?.started && !flow.closed)) return null
+  const queued = () => {
+    flow?.cancel?.()
+    followUpRouter?.cancel?.('queued', { pauseIfActive: false })
+    return { handled: true, source: 'queue' }
+  }
+  const said = normalizeArabic(text)
+  if (taskQueue.held()) {
+    const answer = arabicControl(text)
+    if (answer === 'resume' || YES.test(said)) return taskQueue.resume(), queued()
+    if (NO.test(said)) return taskQueue.skip(), queued()
+    if (answer === 'stop' || /^(?:stop|cancel)[.!]?$/i.test(said)) return taskQueue.clear(), queued()
+  }
+  if (clearsQueue(text) && taskQueue.active()) return taskQueue.clear(), queued()
+  const later = laterTasks(text)
+  if (later && (session.task || taskQueue.active())) {
+    if (session.task?.tutorial || session.task?.walkthrough) return null
+    taskQueue.add(later, { voice, current: session.task && { goal: session.task.displayGoal ?? session.task.goal, task: session.task.lineage } })
+    // Starting to speak paused the task. Adding to the list is no reason to leave it paused.
+    if (session.state.phase === 'paused' && session.task?.voiceBargeIn) void session.resume()
+    return queued()
+  }
+  const tasks = later ?? splitTasks(text)
+  // "لا، قصدي ..." changes the running task, whatever else it contains.
+  if (tasks.length < 2 || (session.task && goalCorrection(text) !== undefined)) return null
+  taskQueue.clear()
+  if (session.task) session.stop()
+  taskQueue.clear()
+  taskQueue.add(tasks, { voice })
+  return queued()
+}
+
+function continueWhenReady() {
+  if (!startupReady || !rendererReady) return
+  if (continued) {
+    const pending = continued
+    continued = null
+    // Give the desktop a moment to settle after signing in.
+    setTimeout(() => void continueTasks(pending), 4000)
+  } else if (deferredIsland) void startIsland('launch')
+  deferredIsland = false
+}
+
+const islandStart = createIslandStart(app.getPath('userData'))
+// Automated checks drive the full panel.
+const islandAllowed = process.env.SKYDIVE_SHELL !== 'panel'
+
+function canStartIsland(settings = islandStart.settings()) {
+  if (!islandAllowed || !settings || control || selecting || pendingPortal) return false
+  const { source, unreadable } = setup.status()
+  return settings.mode === 'local' || (!unreadable && source !== 'locked' && Boolean(defaultVisionSlot(config)))
+}
+
+function showIsland(reason) {
+  if (!islandAllowed || !control || !capsuleShell) return
+  capsuleShell.narrowToCapsule({ reason })
+}
+
+// Come back as the island with the settings of the last start. No screenshot is taken and
+// the microphone stays off until the person asks for something.
+async function startIsland(reason, settings = islandStart.settings()) {
+  if (!canStartIsland(settings) || startingIsland) return false
+  startingIsland = true
+  try {
+    await configure({
+      ...settings, desktop: true, guide: false, dryRun: false, region: null, quick: true, countdown: false,
+      displayId: findDisplayById(screen, settings.displayId) ? settings.displayId : null,
+      ...(settings.mode === 'vision' && { modelSlot: defaultVisionSlot(config) }),
+    })
+    // Appear without taking the keyboard away from whatever the person is doing.
+    if (!win.isVisible()) win.showInactive()
+    showIsland(reason)
+    // Off by default: only for people who chose "start listening when Natta appears".
+    if (trayController.status().listenOnReveal && activeSpeechConfig().ready && !mic) send('voiceToggle')
+    return true
+  } catch (error) {
+    if (!win.isVisible()) win.show()
+    send('error', error.message)
+    return false
+  } finally {
+    startingIsland = false
+  }
+}
+
+// The person pressed start. Next time Natta does this alone.
+function rememberStart() {
+  const first = islandStart.remember(session.config)
+  showIsland('desktop-start')
+  if (!first || !isPackaged) return
+  const status = trayController.status()
+  if (status.openAtLoginSupported && !status.openAtLogin) trayController.setPreferences({ trayEnabled: true, openAtLogin: true, showAtLogin: true })
+}
+
+// Run once after a restart that the person asked for in the middle of a list.
+async function continueTasks({ tasks, settings }) {
+  if (control || (await startIsland('continue', settings.mode ? { displayId: null, ...settings } : undefined))) taskQueue.add(tasks)
+}
+
 function tryIdlePreferenceIntent(text, { voice = false } = {}) {
   if (session.task || sharedLive || !preferences) return false
   const intent = parsePreferenceIntent(text, {
@@ -2603,6 +2834,13 @@ function routeIdleCommand(commandText, { voice = false, draft = null, flow = nul
 
 async function routeFinalUtterance(commandText, { voice = false, draft = null, flow = null, route = undefined } = {}) {
   yieldController.cancel('new-instruction')
+  const queued = tryQueue(commandText, { voice, flow })
+  if (queued) {
+    draft?.cancel?.()
+    return queued
+  }
+  // A new request replaces a list that is waiting for an answer.
+  if (taskQueue.held()) taskQueue.clear()
   if (session.task && !session.task.walkthrough && !session.task.tutorial && followUpRouter && !flow) {
     const routed = await followUpRouter.handleUtterance(commandText, { voice, final: true })
     if (routed?.handled) {
@@ -3478,6 +3716,7 @@ function dispose({ keepSpeech = false } = {}) {
 // Reopening the window must never restore desktop sharing or an unfinished task.
 function suspendCaptureAndBridge(reason = 'tray-hide') {
   const wasDesktop = !!control
+  if (reason === 'power-suspend') islandBeforeLock ||= islandShown()
   wakeWarmup.suspend()
   yieldController?.noteHardStop?.(reason)
   oneShotGuide?.notifyActivity?.({ type: reason === 'lock' ? 'locked' : 'tray-hidden' })
@@ -3740,6 +3979,7 @@ async function arrangeWindow(text, inverse, valid) {
 
 function makeStudio(surface) {
   standby = false
+  capsuleShell?.reset()
   const area = screen.getPrimaryDisplay().workArea
   const intro = surface === 'intro'
   const width = Math.min(intro || surface === 'tools' ? 506 : surface === 'models' ? 620 : 1120, area.width)
@@ -4238,6 +4478,7 @@ function capabilities() {
     privacy: privacyStatusSnapshot(),
     quickActions: quickActionStore ? quickActionStore.list() : [],
     capsule: capsuleShell ? capsuleShell.getState() : null,
+    islandStart: islandStart.status(),
     companion: companionConfig,
     oneShotGuide: oneShotGuide ? oneShotGuide.getState() : null,
     voiceReadiness: voiceReadiness.snapshot(),
@@ -4376,6 +4617,8 @@ function register() {
           quickActionStore?.setLanguage(data)
           trayController?.setLanguage(data)
           if (!speechPrefsInitialized) speechLanguage = ['ar', 'zh'].includes(data) ? data : 'en'
+          rendererReady = true
+          continueWhenReady()
           return capabilities()
         case 'expand':
           if (standby) makeStudio()
@@ -4722,6 +4965,7 @@ function register() {
         case 'selectRegion':
           return await chooseRegion(data)
         case 'layout':
+          if (control && capsuleShell?.getState().mode === 'capsule') break
           if ((control || standby) && Number.isFinite(data)) {
             const area = (control?.display ?? screen.getPrimaryDisplay()).workArea
             const bounds = win.getBounds()
@@ -4743,7 +4987,11 @@ function register() {
           break
         case 'configure':
           await configure(data)
+          if (data?.keep === true && control && !data.guide && !data.dryRun) rememberStart()
           break
+        case 'islandStart':
+          islandStart.setEnabled(data === true)
+          return islandStart.status()
         case 'localAxSnapshot':
           return await localAx.snapshot(data && typeof data === 'object' ? data : {})
         case 'localAxHitTest':
@@ -5323,6 +5571,14 @@ function register() {
           // Desktop Escape is handled independently by the hardware poll when available.
           if (!control || !control.capabilities?.keyState) escapeSession()
           break
+        case 'queueResume':
+          return taskQueue.resume()
+        case 'queueSkip':
+          return taskQueue.skip()
+        case 'queueClear':
+          return taskQueue.clear()
+        case 'queueRemove':
+          return Number.isInteger(data) && taskQueue.remove(data)
         case 'exit':
           exitControl()
           break
@@ -5716,7 +5972,7 @@ else app.whenReady().then(async () => {
   register()
   trayController = createTrayController({
     electron,
-    app,
+    app: loginItemApp(app),
     directory: app.getPath('userData'),
     iconPath: join(root, 'assets/icon.png'),
     platform: process.platform,
@@ -5731,7 +5987,11 @@ else app.whenReady().then(async () => {
       canRevealListen: () => Boolean(activeSpeechConfig().ready && !selecting),
       onStopAll: (reason) => suspendCaptureAndBridge(reason),
       onResumeDesktopGate: () => bridge?.resumeDesktop?.(),
-      onRevealWindow: () => revealWindow(win),
+      onRevealWindow: () => {
+        // Hiding ends desktop control. Showing Natta again brings the island back.
+        if (canStartIsland()) void startIsland('reveal')
+        else revealWindow(win)
+      },
       onToggleVoice: (wantOn) => {
         if (wantOn === false) stopMic('tray-stop-voice', { mute: true })
         else send('voiceToggle', { fromTray: true })
@@ -5748,8 +6008,8 @@ else app.whenReady().then(async () => {
     screen,
     directory: userDataDir,
     platform: process.platform,
+    island: true,
   })
-  let capsuleDragWatch
   capsuleShell = createCapsuleShellController({
     layoutManager: capsuleLayout,
     trayController,
@@ -5758,7 +6018,7 @@ else app.whenReady().then(async () => {
     isSelecting: () => !!selecting,
     platform: process.platform,
     onModeChange: (state) => {
-      if (state.mode !== 'capsule') capsuleDragWatch?.cancel()
+      win.setSkipTaskbar(state.mode === 'capsule' && Boolean(control))
       send('capsuleState', state)
       trayController?.refreshMenu()
     },
@@ -5863,12 +6123,6 @@ else app.whenReady().then(async () => {
   trayController.registerMenuContributor?.('suggestions', ({ en }) =>
     oneShotGuide.trayItems({ language: en }),
   )
-  capsuleDragWatch = watchCapsuleDrag(win, {
-    x11: process.platform === 'linux' && !isWaylandSession(),
-    isActive: () => (Boolean(control) || standby) && !selecting && capsuleShell?.getState().mode === 'capsule',
-    primaryDown: readX11PrimaryButton,
-    onDragEnd: (bounds) => capsuleShell.handleUserDragEnd(bounds),
-  })
   function triggerEmergencyStop(reason = 'emergency-stop') {
     yieldController?.noteHardStop?.(reason)
     followUpRouter?.cancel?.(reason, { pauseIfActive: false })
@@ -6067,14 +6321,22 @@ else app.whenReady().then(async () => {
     trayController.handlePowerSuspend('lock')
     void globalPttController?.handleSystemEvent('screen-locked')
   })
+  // Locking or sleeping ends desktop control. Put the island back when the person returns.
+  const returnToIsland = () => {
+    if (!islandBeforeLock || trayController.captureBlocked() || trayController.isHidden()) return
+    islandBeforeLock = false
+    setTimeout(() => void startIsland('unlock'), 1500)
+  }
   electron.powerMonitor.on('resume', () => {
     screenLocked = false
     trayController.handlePowerResume()
+    returnToIsland()
     void wakeWarmup.wake()
   })
   electron.powerMonitor.on('unlock-screen', () => {
     screenLocked = false
     trayController.handlePowerResume('lock')
+    returnToIsland()
   })
   const hasLegacyHttpEnv = Boolean(
     String(process.env.SKYDIVE_MCP_PORT ?? '').trim() &&
@@ -6135,7 +6397,12 @@ else app.whenReady().then(async () => {
     console.error('[natta] MCP bridge failed to start:', e?.message || e)
   }
   await win.loadFile(index)
-  trayController.handleStartupShow()
+  continued = continuation.take()
+  deferredIsland = canStartIsland()
+  const startup = trayController.handleStartupShow({ show: Boolean(continued), defer: deferredIsland })
+  if (startup.startedHidden) deferredIsland = false
+  startupReady = true
+  continueWhenReady()
   updater.startSchedule()
 })
 app.on('before-quit', () => {

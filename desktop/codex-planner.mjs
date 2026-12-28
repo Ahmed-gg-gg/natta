@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { promisify } from 'node:util'
 import manifest from '../package.json' with { type: 'json' }
-import { parseResult } from '../src/actions.mjs'
+import { OUTCOMES, parseResult } from '../src/actions.mjs'
 import { isCodexEffort } from '../src/openai-models.mjs'
+import { FOLDERS, MODEL_SYSTEM_OPS, SETTINGS_PAGES } from '../src/system-commands.mjs'
 import {
   cliEnvironment,
   codexAssetInfo,
@@ -42,7 +43,7 @@ export const ACTION_OUTPUT_SCHEMA = {
           'name', 'x', 'y', 'x2', 'y2', 'width', 'height', 'shape',
           'points', 'dx', 'dy', 'text', 'key', 'ms', 'color', 'label', 'corner',
           'target', 'observationId', 'expectedEffect', 'note', 'review', 'messageReview',
-          'verifiedStep', 'stepEvidence',
+          'verifiedStep', 'stepEvidence', 'url', 'app', 'op', 'value', 'folder', 'page', 'outcome',
         ],
         properties: {
           name: {
@@ -50,6 +51,7 @@ export const ACTION_OUTPUT_SCHEMA = {
             enum: [
               'move', 'click', 'doubleClick', 'rightClick', 'drag', 'scroll',
               'type', 'key', 'wait', 'movePanel', 'mark', 'arrow', 'draw', 'clear', 'done',
+              'openUrl', 'openApp', 'system',
             ],
           },
           x: { type: ['integer', 'null'] },
@@ -73,6 +75,13 @@ export const ACTION_OUTPUT_SCHEMA = {
           expectedEffect: { type: ['string', 'null'] },
           verifiedStep: { type: ['string', 'null'] },
           stepEvidence: { type: ['string', 'null'] },
+          url: { type: ['string', 'null'] },
+          app: { type: ['string', 'null'] },
+          op: { type: ['string', 'null'], enum: [...MODEL_SYSTEM_OPS, null] },
+          value: { type: ['integer', 'null'] },
+          folder: { type: ['string', 'null'], enum: [...FOLDERS, null] },
+          page: { type: ['string', 'null'], enum: [...SETTINGS_PAGES, null] },
+          outcome: { type: ['string', 'null'], enum: [...OUTCOMES, null] },
           note: { type: ['string', 'null'] },
           review: { type: ['string', 'null'] },
           messageReview: {
