@@ -218,6 +218,7 @@ jobs:
     needs: installers
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { machine: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -233,9 +234,7 @@ jobs:
           tools/ordinary-windows.ps1
           $published = Join-Path $env:RUNNER_TEMP 'published.exe'
           curl.exe -fsSL --retry 3 -o $published "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Natta-2.0.0-windows-x64.exe"
-          $result = Start-Process $published -ArgumentList '/S' -Wait -PassThru
-          if ($result.ExitCode -ne 0) { throw "Installer exit code $($result.ExitCode)" }
-          node tools/check-update.mjs (Join-Path $env:LOCALAPPDATA 'Programs/Natta/Natta.exe') (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
+          node tools/check-update.mjs $published (Get-Item out/installers/Natta-*-windows-x64.exe).FullName 4
 
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() }}

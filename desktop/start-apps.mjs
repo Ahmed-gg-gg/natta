@@ -106,7 +106,7 @@ export function createStartApps({ platform = process.platform, env = process.env
     if (platform !== 'win32') return Promise.resolve(false)
     if (force) icons.at = -Infinity
     if (loading) return loading
-    if (now() - triedAt < (force ? 3000 : loadedAt ? FRESH_MS : RETRY_MS)) return Promise.resolve(false)
+    if (now() - triedAt < (force ? 1000 : loadedAt ? FRESH_MS : RETRY_MS)) return Promise.resolve(false)
     triedAt = now()
     loading = execFile(resolvePowerShellCommand({ env }), ['-NoProfile', '-NonInteractive', '-Command', SCRIPT], { windowsHide: true, timeout: 25_000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' })
       .then(({ stdout }) => {

@@ -22,6 +22,8 @@
 3. الشريط هيظهر فوق على طول. فتح البرامج والمواقع والصوت وقفل الجهاز شغالين من غير أي مفتاح.
 4. عشان تعمل أي حاجة تانية، حط مفتاح واحد على الأقل: **جوجل** (ليه رصيد مجاني كل يوم)، أو **ديب سيك**، أو **أوبن راوتر**. والأحسن التلاتة. **[شرح المفاتيح](docs/api-keys.md)**.
 
+**التحديث بعد كده من جوه نطّة:** الإعدادات، «دوّر على جديد»، وبعدها «حدّث دلوقتي».
+
 لينكس (جلسة X11): `sudo apt install ./natta_2.0.1_amd64.deb`. ماك: لسه مفيش ملف جاهز.
 
 ## النموذج بيتحدد لوحده
@@ -33,6 +35,7 @@
 - «يا نطة افتحي جوجل ودوري على سماعة بلوتوث، ولو لقيتيها اكتبي اسمها وسعرها في ملف، وبعد كده اقفلي الجهاز»
 - «يا نطة اعملي ريستارت وبعدين افتحي يوتيوب» (بتكمّل بعد ما الجهاز يفتح)
 - «يا نطة اقفلي الجهاز بعد نص ساعة» · «خلي الصوت على تلاتين» · «صوري الشاشة»
+- «يا نطة افتحي الواتساب» (أي برنامج في قايمة ابدأ أو أيقونة على سطح المكتب) · «اقفلي كروم وافتحي إيدج»
 - «يا نطة اقفلي كروم» · «صغري النافذة» · «اقفلي التاب»
 - وهي شغالة: «يا نطة لما تخلصي افتحي الإيميل»
 
@@ -68,6 +71,7 @@ npm test
 | Check | Command |
 | --- | --- |
 | Uses the real app like a person: first start, open microphone, three services that hang or refuse, mouse, tasks, restart | `DISPLAY=:77 NATTA_PRIVATE_DISPLAY=:77 node tools/check-natta.mjs` |
+| Updates an installed Natta by its own button (Windows, on a machine that may be changed) | `node tools/check-update.mjs published.exe new.exe` |
 | Pictures of every state of the interface | `node tools/natta-gallery.mjs folder` |
 | Windows installer (built on Linux with NSIS) | `node tools/build-installers.mjs win32-x64 electron.zip` |
 

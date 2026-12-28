@@ -12,4 +12,11 @@ Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 DWor
 foreach ($browser in 'Google\Chrome', 'Microsoft\Edge') {
   New-Item (Join-Path $env:LOCALAPPDATA "$browser\User Data\First Run") -ItemType File -Force | Out-Null
 }
+# When something goes wrong: what every PowerShell said, and which program started and ended when.
+$transcripts = Join-Path $env:TEMP 'transcripts'
+New-Item $transcripts -ItemType Directory -Force | Out-Null
+Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription' EnableTranscripting 1 DWord
+Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription' OutputDirectory $transcripts String
+auditpol.exe /set /subcategory:'{0CCE922B-69AE-11D9-BED3-505054503030}' /success:enable | Out-Null
+auditpol.exe /set /subcategory:'{0CCE922C-69AE-11D9-BED3-505054503030}' /success:enable | Out-Null
 powershell.exe -NoProfile -Command 'Write-Host "PowerShell scripts are $(Get-ExecutionPolicy)"'
