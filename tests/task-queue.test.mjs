@@ -18,6 +18,18 @@ test('one sentence becomes ordered tasks, with conditions kept', () => {
     ['open google and search for cats', 'open youtube', 'shut down the computer'])
 })
 
+test('a plain "and" splits when every part is a command that needs no model', () => {
+  const cases = {
+    'اقفلي كروم وافتحي ايدج': ['اقفلي كروم', 'افتحي ايدج'], 'اقفلي كروم واقفلي ايدج وبعدين افتحي كروم': ['اقفلي كروم', 'اقفلي ايدج', 'افتحي كروم'], 'اقفلي كروم وايدج': ['اقفلي كروم', 'اقفلي ايدج'],
+    'افتحي الواتساب والديسكورد': ['افتحي الواتساب', 'افتحي الديسكورد'], 'اقفلي كروم وافتحيه تاني': ['اقفلي كروم', 'افتحي كروم'], 'افتحي يوتيوب ووطي الصوت': ['افتحي يوتيوب', 'وطي الصوت'], 'افتحي الوورد واكسل': ['افتحي الوورد', 'افتحي اكسل'],
+  }
+  for (const [text, parts] of Object.entries(cases)) assert.deepEqual(short(text), parts, text)
+  // Names that begin with the same letter, dictated words, searches, and everything that somebody has to look at.
+  for (const text of ['افتحي وورد', 'افتحي واتساب', 'افتحي وان نوت', 'اكتبي مرحبا وافتحي كروم', 'افتحي يوتيوب ودوري على قرآن', 'افتحي النوت باد واكتبي فيه السلام عليكم', 'اقفلي الجهاز وافتحي كروم', 'اكتبي "اقفلي كروم وافتحي ايدج"'])
+    assert.deepEqual(short(text), [text])
+  assert.deepEqual(laterTasks('لما تخلصي افتحي كروم واقفلي ايدج').map(({ goal }) => goal), ['افتحي كروم', 'اقفلي ايدج'])
+})
+
 test('words that belong to a message or a quotation stay in one piece', () => {
   for (const text of ['ابعتي لأحمد قوليله هاجي وبعدين نروح السينما', 'ابعتي لأحمد رسالة هات العيش وبعدين روح البيت', 'اكتب "وبعدين افتح الباب"', 'لو الشاشة سودا اعمل ريستارت', 'انزل تحت'])
     assert.deepEqual(short(text), [text])

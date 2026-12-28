@@ -2,8 +2,8 @@
 // Splitting is deterministic. When in doubt the sentence stays whole and goes to the planner,
 // which can also work through several steps by itself.
 
-import { arabicAddress, arabicAppCommand, arabicAppNames, commandText, foldedWithOffsets, hasArabic } from './arabic.mjs'
-import { parseSystemCommand } from './system-commands.mjs'
+import { arabicAddress, arabicAppCommand, arabicAppNames, commandText, describeAddress, foldedWithOffsets, hasArabic } from './arabic.mjs'
+import { closingApp, isPowerOp, parseSystemCommand } from './system-commands.mjs'
 
 export const MAX_QUEUE = 20
 const MAX_GOAL = 2500
@@ -54,6 +54,43 @@ function forComputer(rest, arabic) {
   if (PLAIN_COMMAND.test(clause) || parseSystemCommand(clause) || arabicAddress(clause)) return true
   const app = arabicAppCommand(clause)
   return app?.op === 'open' && arabicAppNames(app.query).length > 0
+}
+
+// Done at once and without looking at the screen, whatever comes before or after it.
+function plain(clause) {
+  const command = parseSystemCommand(clause)
+  if (command) return !isPowerOp(command.op)
+  const address = arabicAddress(clause)
+  if (address) return describeAddress(address).kind === 'opened'
+  const app = arabicAppCommand(clause)
+  return app?.op === 'open' && arabicAppNames(app.query).length > 0
+}
+const AGAIN = /^(?:افتح|شغل)(?:يها|يه|ها|ه)(?: (?:تاني|تانيه|من جديد|من تاني|مره تانيه))?$/u
+
+/**
+ * "اقفلي كروم وافتحي إيدج", "افتحي الواتساب والديسكورد", "اقفلي كروم وافتحيه تاني": a plain "and"
+ * splits only when every single part is a whole command that needs no model.
+ * @returns {string[] | null}
+ */
+function separate(goal) {
+  const words = goal.split(/\s+/)
+  if (words.length < 3 || words.length > 40 || /["“”«»「」]/.test(goal) || !words.some((word, i) => i && word.startsWith('و'))) return null
+  // `verb` is what a part without one shares with the part before: "افتحي كروم وإيدج".
+  const from = (start, verb, named) => {
+    for (let end = start + 1; end <= words.length; end++) {
+      if (end < words.length && !words[end].startsWith('و')) continue
+      const said = words.slice(start, end).join(' ')
+      const bare = start ? said.replace(/^و\s*/, '') : said
+      const whole = AGAIN.test(commandText(bare)) && named ? `افتحي ${named}` : [bare, said, ...(verb ? [`${verb} ${bare}`, `${verb} ${said}`] : [])].find(plain)
+      if (!whole) continue
+      const app = closingApp(whole) ?? arabicAppCommand(whole)?.query
+      const rest = end === words.length ? [] : from(end, app ? whole.split(' ')[0] : null, app ?? named)
+      if (rest) return [whole, ...rest]
+    }
+    return null
+  }
+  const parts = from(0, null, null)
+  return parts?.length > 1 ? parts : null
 }
 
 function quotedSpans(text) {
@@ -107,6 +144,7 @@ export function splitTasks(text) {
   const list = parts
     .map((part) => ({ ...part, goal: (arabic ? trimJoiner(part.goal) : part.goal).replace(/^[\s,،;؛:.]+|[\s,،;؛:]+$/g, '') }))
     .filter((part) => part.goal)
+    .flatMap((part) => (arabic && part.when === 'always' && separate(part.goal)?.map((goal, i) => ({ goal, when: 'always', later: part.later && !i }))) || [part])
   if (!list.length || list.length > MAX_QUEUE) return whole
   return list
 }

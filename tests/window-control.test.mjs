@@ -63,7 +63,7 @@ test('closing a program closes all its windows and nothing else', async () => {
   const { control, log } = desk([{ title: 'a - Google Chrome', process: 'chrome' }, { title: 'Chrome tips - Notepad', process: 'Notepad' }, { title: 'b - Google Chrome', process: 'chrome', small: true }])
   assert.deepEqual(await control.closeApp('google chrome'), { message: 'Closed · google chrome' })
   assert.deepEqual(log, [['close', 1], ['close', 3]])
-  await assert.rejects(control.closeApp('steam'), /not open/)
+  assert.match((await control.closeApp('steam')).message, /not open/)
 })
 
 test('programs are recognised by their real file names', () => {

@@ -748,9 +748,17 @@ Object.assign(parts, {
     passed('"اقفلي كروم" and "اقفلي ايدج" closed them, one right after the other: ' + closed.slice(0, 2).map(({ answer }) => answer).join(' | '))
     // A browser loses what it is asked to open while it is still ending.
     await site('افتحي جوجل', /فتحت جوجل/)
-    await ask(island, 'اقفلي كروم واقفلي ايدج وبعدين افتحي كروم')
-    await until('Chrome is open again', () => inFront() && belongsTo('google chrome', inFront()) && !openWindows('microsoft edge').length, 30_000)
-    passed('"اقفلي كروم ... وبعدين افتحي كروم" started it again')
+    const questions = seen.length
+    await ask(island, 'اقفلي ايدج وافتحي كروم والحاسبة')
+    await until('Edge is closed, Chrome and the calculator are open', () => !openWindows('microsoft edge').length && openWindows('google chrome').length && openWindows('calculator').length, 30_000)
+    await ask(island, 'اقفلي كروم وافتحيه تاني')
+    const { queue } = await until('both are done', async () => {
+      const it = await island.evaluate(() => window.natta.call('ready'))
+      return it.queue?.items.length === 2 && it.queue.items.every(({ status }) => status === 'done') && it
+    }, 30_000)
+    await until('Chrome is in front again', () => inFront() && belongsTo('google chrome', inFront()))
+    assert.equal(seen.length, questions)
+    passed('Several programs in one sentence, without a model: ' + queue.items.map(({ goal }) => goal).join(' | '))
     execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
     for (const name of Object.keys(BROWSERS)) for (const item of openWindows(name)) desk.close(item.id)
   },

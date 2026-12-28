@@ -254,7 +254,8 @@ export function createWindowControl({ platform = process.platform, pid = process
     },
     async closeApp(name, signal) {
       const mine = others().filter((item) => belongsTo(name, item)).slice(0, 20)
-      if (!mine.length) throw Error('That program is not open.')
+      // Nothing went wrong, and "اقفلي كروم وافتحي إيدج" can go on.
+      if (!mine.length) return { message: 'That program is not open.' }
       return { message: (await shut(mine, signal)) ? `Closed · ${name}` : STILL_OPEN }
     },
     minimize() {
