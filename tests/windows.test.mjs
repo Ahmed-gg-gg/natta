@@ -190,6 +190,28 @@ function fixture({
   return { env, monitor, driver, api }
 }
 
+test('a tap on Esc that is over before anybody looks still stops, and a press of her own does not', () => {
+  const { driver, env, api } = fixture()
+  const { state } = api
+  let taps = 0
+  // Windows reports a past tap once, to whoever asks first.
+  api.state = (key) => (key === 0x1b && taps ? (taps--, 1) : state(key))
+  assert.equal(driver.sample().esc, false)
+  taps = 1
+  assert.equal(driver.sample().esc, true)
+  assert.equal(driver.sample().esc, false)
+  taps = 1
+  driver.move({ x: 3, y: 4 })
+  assert.equal(taps, 0)
+  assert.equal(driver.sample().esc, true, 'also when something else asked first')
+  driver.key('escape')
+  taps = 1
+  assert.equal(driver.sample().esc, false)
+  env.clock += 500
+  taps = 1
+  assert.equal(driver.sample().esc, true)
+})
+
 test('Windows identifies only desktop icon lists owned by the shell at the physical point', () => {
   const { driver, api, env } = fixture()
   const pos = { x: 20, y: 42 }

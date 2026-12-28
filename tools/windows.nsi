@@ -69,9 +69,8 @@ Section "Natta"
     ClearErrors
     SetOutPath "$INSTDIR"
     File /r "payload\*"
-    ${IfNot} ${Errors}
-      WriteUninstaller "$INSTDIR\Uninstall.exe"
-    ${EndIf}
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+    ; Looking at the flag clears it, so look once.
     ${IfNot} ${Errors}
       ${ExitDo}
     ${EndIf}

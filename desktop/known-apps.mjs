@@ -161,7 +161,16 @@ function scanDarwin(roots, readDir, readFile, { realpath = realpathSync, stat = 
   return apps
 }
 
-function scanWindows(roots, readDir) {
+// "Counter-Strike 2.url" starts a game through its launcher. A link to a web site is no program.
+const opensPage = (path, readFile) => {
+  try {
+    return !/^URL=(?!https?:|mailto:)\S/im.test(readFile(path, 'utf8'))
+  } catch {
+    return true
+  }
+}
+
+function scanWindows(roots, readDir, readFile) {
   const apps = []
   function walk(dir, depth) {
     if (depth > MAX_WIN_DEPTH) return
@@ -180,9 +189,9 @@ function scanWindows(roots, readDir) {
         walk(fullPath, depth + 1)
         continue
       }
-      if (!entry.isFile?.() || !/\.lnk$/i.test(entry.name)) continue
+      if (!entry.isFile?.() || !/\.(?:lnk|url)$/i.test(entry.name)) continue
       const name = entry.name.slice(0, -4).trim()
-      if (!name || name.startsWith('.')) continue
+      if (!name || name.startsWith('.') || (/\.url$/i.test(entry.name) && opensPage(fullPath, readFile))) continue
       apps.push(
         Object.freeze({
           name,
@@ -250,7 +259,7 @@ export function scanKnownApps({
     platform === 'darwin'
       ? scanDarwin(fixedRoots, readDir, readFile, { realpath, stat })
       : platform === 'win32'
-        ? scanWindows(fixedRoots, readDir)
+        ? scanWindows(fixedRoots, readDir, readFile)
         : platform === 'linux'
           ? scanLinux(fixedRoots, readDir, readFile)
           : []

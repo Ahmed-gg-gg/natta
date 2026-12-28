@@ -234,7 +234,8 @@ async function mouse(x, y) {
 }
 /** Esc on the keyboard, wherever the focus is, held as long as a finger does. */
 function pressEscape() {
-  if (!windows) return execFileSync('xdotool', ['keydown', 'Escape', 'sleep', '0.08', 'keyup', 'Escape'])
+  // X11 does not remember a tap that is over before anybody looks.
+  if (!windows) return execFileSync('xdotool', ['keydown', 'Escape', 'sleep', '0.3', 'keyup', 'Escape'])
   const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
   const key = lib.func('void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)')
   key(0x1b, 0, 0, 0)

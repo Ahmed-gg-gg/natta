@@ -308,8 +308,19 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
   let pendingSynthetic = false
   let syntheticUntil = 0
   const down = (code) => Boolean(api.state(code) & 0x8000)
+  // A tap on Esc can be over before the next look, while a picture is being prepared. Windows
+  // remembers it until somebody asks. What Natta presses herself does not count.
+  let tapped = false
+  let ownEscape = -Infinity
+  const escape = () => {
+    const state = api.state(vk.escape)
+    if (state & 1 && now() - ownEscape > 400) tapped = true
+    return Boolean(state & 0x8000)
+  }
+  escape()
+  tapped = false
   const available = () => {
-    if (closed || modifiers.some(down) || down(vk.escape)) throw Error(inputError)
+    if (closed || modifiers.some(down) || escape()) throw Error(inputError)
   }
   const consumeSynthetic = (tick) => {
     if (!pendingSynthetic) return false
@@ -470,7 +481,8 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
       // A one-pixel move at 200% scaling can leave the Electron DIP unchanged.
       // Compare physical positions too, falling back to the old check on failure.
       const physical = api.physicalPosition?.()
-      const esc = down(vk.escape)
+      const esc = escape() || tapped
+      tapped = false
       const buttons = Number(down(1)) | (Number(down(2)) << 1) | (Number(down(4)) << 2)
       // Only sample aggregate interaction time, Esc, and pointer buttons.
       // No keyboard hooks, key histories or clipboard access.
@@ -535,6 +547,7 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
       const press = codes.map((code) => event(code, 0))
       const release = codes.reverse().map((code) => event(code, KEY_UP))
       guardFocus(foreground(), api.focus())
+      if (codes.includes(vk.escape)) ownEscape = now()
       send([...press, ...release], 'shortcut')
     },
     // An empty mouse event. The program with the latest input may bring another one to the front.
@@ -545,6 +558,7 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
     // Volume, playback and Win+D act on the whole system, so they need no target window.
     systemKeys(codes, held = []) {
       available()
+      if (codes.includes(vk.escape)) ownEscape = now()
       const event = (code, flags) => keyboard(code, flags | EXTENDED_KEY * Number(code >= 0xa6 || code === 0x5b))
       send([
         ...held.map((code) => event(code, 0)),

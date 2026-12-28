@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import { createStartApps, launchEntry, parseStartApps, START } from '../desktop/start-apps.mjs'
 import { matchAppPolicy } from '../desktop/app-policy.mjs'
-import { executeKnownAppAction } from '../desktop/known-apps.mjs'
+import { executeKnownAppAction, scanKnownApps } from '../desktop/known-apps.mjs'
 import { belongsTo, createWindowControl } from '../desktop/window-control.mjs'
 import { matchKnownAppEntry, quickPlan } from '../src/fast.mjs'
 
@@ -101,6 +101,13 @@ test('names with versions and names with several meanings still find one program
   assert.equal(matchKnownAppEntry([app('Outlook'), app('Outlook (classic)')], 'اوتلوك').app.name, 'Outlook')
   assert.equal(matchKnownAppEntry([app('Steam'), { ...app('Steam'), path: 'other' }], 'steam').status, 'ambiguous')
   assert.equal(matchKnownAppEntry([app('Paint')], 'paintball').status, 'not_found')
+})
+
+test('a game that was linked into the Start menu a second ago is there at once, a web site is not', () => {
+  const files = { 'Counter-Strike 2.url': '[InternetShortcut]\r\nURL=steam://rungameid/730\r\n', 'Visit us.url': '[InternetShortcut]\r\nURL=https://example.com\r\n', 'Broken.url': 'nothing', 'Steam.lnk': '' }
+  const root = 'C:\\Menu'
+  const { apps } = scanKnownApps({ platform: 'win32', roots: [root], readDir: () => Object.keys(files).map((name) => ({ name, isFile: () => true, isDirectory: () => false })), readFile: (path) => files[path.slice(root.length + 1)] })
+  assert.deepEqual(apps.map(({ name }) => name), ['Counter-Strike 2', 'Steam'])
 })
 
 test('icons that are only on the desktop count too', async () => {
