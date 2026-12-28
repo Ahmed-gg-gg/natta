@@ -68,7 +68,7 @@ async function press(profile) {
   let page
   await until('the app opened', () => (page = app.windows().find((item) => item.url().includes('app.html'))), 30_000)
   await page.waitForSelector('body[data-ready=yes]')
-  await page.locator('.tab').nth(3).click()
+  await page.locator('.tab').last().click()
   await page.getByText('دوّر على جديد').click()
   await until('the new version is offered', async () => /حدّث دلوقتي/.test(await page.locator('.update').innerText().catch(() => '')) && !(await page.locator('.update').isDisabled()), 180_000)
   const clicked = Date.now()

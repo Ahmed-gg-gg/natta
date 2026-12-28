@@ -6,13 +6,13 @@ import { quickPlan } from '../src/fast.mjs'
 import { parseSystemCommand, systemCommand } from '../src/system-commands.mjs'
 
 const ME = 42
-function desk(windows, { stubborn = [], refuses = [], ...options } = {}) {
+function desk(windows, { stubborn = [], refuses = [], deaf = [], ...options } = {}) {
   const log = []
   let open = windows.map((item, i) => ({ id: i + 1, pid: 100 + i, kind: 'Chrome_WidgetWin_1', title: '', process: '', small: false, ...item }))
   let focused = open[0]?.id ?? 0
   const api = {
     list: () => open,
-    close: (id) => (log.push(['close', id]), refuses.includes(id) ? false : (stubborn.includes(id) || (open = open.filter((item) => item.id !== id)), true)),
+    close: (id) => (log.push(['close', id]), refuses.includes(id) ? false : (stubborn.includes(id) || (deaf.includes(id) && deaf.splice(deaf.indexOf(id), 1).length) || (open = open.filter((item) => item.id !== id)), true)),
     gone: (id) => !open.some((item) => item.id === id),
     minimize: (id) => (log.push(['minimize', id]), (open = open.map((item) => (item.id === id ? { ...item, small: true } : item)))),
     maximize: (id) => log.push(['maximize', id]),
@@ -35,6 +35,15 @@ test('a program that asks about unsaved work is not reported as closed', async (
   assert.match((await control.close()).message, /still open/)
   const locked = desk([{ title: 'Task Manager', process: 'Taskmgr' }], { refuses: [1] })
   await assert.rejects(locked.control.close(), /does not let Natta close it/)
+})
+
+test('a browser that was busy with a page is asked to close once more, another program never is', async () => {
+  const edge = desk([{ title: 'YouTube and 1 more page - Microsoft Edge', process: 'msedge' }], { deaf: [1] })
+  assert.match((await edge.control.closeApp('microsoft edge')).message, /^Closed/)
+  assert.deepEqual(edge.log, [['close', 1], ['close', 1]])
+  const word = desk([{ title: 'Document1 - Word', process: 'WINWORD' }], { deaf: [1] })
+  assert.match((await word.control.close()).message, /still open/)
+  assert.deepEqual(word.log, [['close', 1]])
 })
 
 test('a browser that is still ending is given the moment it needs, and only the browser', async () => {

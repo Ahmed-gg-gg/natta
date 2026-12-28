@@ -125,7 +125,9 @@ export function windowsApi() {
     minimize: (id) => showWindow(root(id, 3) || id, 6),
     maximize: (id) => showWindow(root(id, 3) || id, 3),
     restore: (id) => showWindow(id, 9),
-    focus(id) {
+    focus: (id) => front(id),
+    /** For somebody who is away and lets her use another window: it has to come, whoever is in front now. */
+    take(id) {
       const there = () => root(foreground(), 2) === id
       if (there() || (front(id) && there())) return true
       // Windows lets only the program in front give the front away. Belong to it for a moment.
@@ -225,6 +227,7 @@ function x11Api() {
   }
 }
 
+const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|google-chrome|chromium|microsoft-edge)/i
 const NONE = 'No window is open.'
 const UNSUPPORTED = 'This computer does not support that command.'
 
@@ -259,11 +262,15 @@ export function createWindowControl({ platform = process.platform, pid = process
   async function shut(items, signal) {
     const asked = items.filter(({ id }) => native().close(id))
     if (!asked.length) throw Error('This program does not let Natta close it.')
-    for (let waited = 0; waited < CLOSES_MS; waited += 60) {
+    const browser = asked.some(({ process }) => BROWSER.test(process))
+    for (let waited = 0; waited < CLOSES_MS + (browser ? 1500 : 0); waited += 60) {
       if (asked.every(({ id }) => native().gone(id))) {
         shutting = { at: now(), items: asked }
         return true
       }
+      // A browser that is just loading a page can lose the request. Asking it again does no harm: a page
+      // with unsaved words still asks the person first.
+      if (waited === 1080) for (const { id, process } of asked) if (BROWSER.test(process) && !native().gone(id)) native().close(id)
       await wait(60, signal)
     }
     return false
@@ -292,7 +299,7 @@ export function createWindowControl({ platform = process.platform, pid = process
       try {
         const api = native()
         if (api.list().find((item) => item.id === id)?.small) api.restore(id)
-        return Boolean(api.focus(id))
+        return Boolean(api.take ? api.take(id) : api.focus(id))
       } catch {
         return false
       }
