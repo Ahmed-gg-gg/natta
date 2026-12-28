@@ -8,7 +8,10 @@ import { resolvePowerShellCommand } from './tts.mjs'
 
 /** The folder Windows keeps all of them in. A path below it is this name and the ID of the program. */
 export const START = 'shell:AppsFolder'
-const SCRIPT = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;ConvertTo-Json -Compress @(Get-StartApps|Select-Object Name,AppID)"
+// The folder itself, not the Get-StartApps command: that one is a script, and Windows does not run
+// scripts until somebody allows them.
+const SCRIPT = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;" +
+  "$folder=(New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder');ConvertTo-Json -Compress @($folder.Items()|ForEach-Object{@{Name=$_.Name;AppID=$_.Path}})"
 // Entries beside a program that do not open the program. Nobody asks for them by voice, and an
 // uninstaller must never be a near match for the program it removes.
 const BESIDE = /\b(?:un-?install(?:er)?|remove|read ?me|release notes|what'?s new|change ?log|licen[cs]e|manual|user'?s? guide|getting started|documentation|help|faq|web ?site|home ?page|support|report (?:a )?problem|safe mode|reset (?:settings|preferences))\b|إلغاء (?:ال)?تثبيت|إزالة/iu

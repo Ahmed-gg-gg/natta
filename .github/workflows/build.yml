@@ -89,6 +89,11 @@ jobs:
         shell: pwsh
         env: { NATTA_PICTURES_IN_LOG: '1' }
         run: |
+          # An ordinary Windows runs no PowerShell scripts. This one does until it is told not to.
+          $policy = 'HKCU:\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy ExecutionPolicy Restricted
+          powershell.exe -NoProfile -Command 'Write-Host "Scripts are $(Get-ExecutionPolicy)"'
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           (New-Object -ComObject Shell.Application).MinimizeAll()
           Start-Sleep 1
@@ -179,7 +184,7 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           (New-Object -ComObject Shell.Application).MinimizeAll()
           Start-Sleep 1
-          node tools/check-natta.mjs --tag=dark
+          node tools/check-natta.mjs --part=look,voice,keys,use,apps,spoken --tag=dark
           # A small laptop in light mode.
           Set-ItemProperty $theme AppsUseLightTheme 1 -Type DWord
           Set-ItemProperty $theme SystemUsesLightTheme 1 -Type DWord
@@ -202,6 +207,22 @@ jobs:
           if ($result.ExitCode -ne 0 -or (Test-Path $natta) -or (Test-Path $menu)) { throw 'Uninstall failed' }
           if ((Get-ItemProperty $run).PSObject.Properties | Where-Object { $_.Value -like '*Natta.exe*' }) { throw 'Natta still starts with Windows after it was removed' }
           Write-Host 'PASS  Uninstalled completely'
+
+      - name: Update the published version by its own button
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          # An ordinary Windows runs no PowerShell scripts, and the update has to work there too.
+          $policy = 'HKCU:\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy ExecutionPolicy Restricted
+          $published = Join-Path $env:RUNNER_TEMP 'published.exe'
+          curl.exe -fsSL --retry 3 -o $published "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Natta-2.0.0-windows-x64.exe"
+          $result = Start-Process $published -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exit code $($result.ExitCode)" }
+          $env:SKYDIVE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'pictures'
+          node tools/check-update.mjs (Join-Path $env:LOCALAPPDATA 'Programs/Natta/Natta.exe') (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

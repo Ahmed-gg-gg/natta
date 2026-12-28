@@ -7,7 +7,7 @@ import { executeKnownAppAction } from '../desktop/known-apps.mjs'
 import { createWindowControl } from '../desktop/window-control.mjs'
 import { matchKnownAppEntry, quickPlan } from '../src/fast.mjs'
 
-// What Get-StartApps answers on a Windows 11 like the one of the first person who tried this.
+// What Windows lists on a computer like the one of the first person who tried this.
 const WINDOWS = JSON.stringify([
   { Name: 'Google Chrome', AppID: 'Chrome.UserData.Profile1' }, { Name: 'Google Chrome', AppID: 'Chrome' }, { Name: 'Microsoft Edge', AppID: 'MSEdge' },
   { Name: 'WhatsApp', AppID: '5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App' }, { Name: 'Calculator', AppID: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' },
