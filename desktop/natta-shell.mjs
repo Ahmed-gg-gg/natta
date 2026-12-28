@@ -391,7 +391,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const forApp = {
     ready: () => {
       appWindow.pageReady()
-      return { ...view(), glass: appWindow.glass(), bounds: appWindow.win?.getBounds() }
+      return { ...view(), glass: appWindow.glass(), bounds: appWindow.bounds() }
     },
     'set-key': setKey,
     'remove-key': (provider) => PROVIDERS.includes(provider) && removeKey(provider),

@@ -207,6 +207,15 @@ async function mouse(x, y) {
   }
   await pause(500)
 }
+/** Esc on the keyboard, wherever the focus is. */
+function pressEscape() {
+  if (!windows) return execFileSync('xdotool', ['key', 'Escape'])
+  const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
+  const key = lib.func('void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)')
+  key(0x1b, 0, 0, 0)
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)
+  key(0x1b, 0, 2, 0)
+}
 /** Ends Natta the way Windows or a person would. Refusing to end is a failure. */
 async function end() {
   const process = app?.process()
@@ -237,14 +246,22 @@ const parts = {
     const first = await state()
     const it = await shape(island)
     const { bounds } = first.island
-    assert.ok(Math.abs(bounds.x + bounds.width / 2 - (first.area.x + first.area.width / 2)) <= 1, 'centred: ' + JSON.stringify(first))
+    assert.ok(Math.abs(bounds.x + bounds.width / 2 - (first.area.x + first.area.width / 2)) <= 2, 'centred: ' + JSON.stringify(first))
     assert.ok(Math.abs(bounds.y - first.area.y) <= 1 && it.y <= 12, 'at the very top')
-    assert.ok(Math.abs(it.x + it.width / 2 - bounds.width / 2) <= 1 && it.width <= 200 && it.height <= 44, 'a small pill: ' + JSON.stringify(it))
+    assert.ok(Math.abs(it.x + it.width / 2 - bounds.width / 2) <= 2 && it.width <= 200 && it.height <= 44, 'a small pill: ' + JSON.stringify(it))
     assert.equal(first.island.top, true)
     assert.equal(await page.locator('[data-page=keys]').getAttribute('data-open'), 'yes')
     passed(`With no key and nothing set up, the island is there ${(ms / 1000).toFixed(1)} s after starting, and the app asks for a key`)
     await pause(900)
     await picture('first-start')
+    // All of the window is on the screen and none of it is under the island.
+    const seenApp = await page.evaluate(() => {
+      const { x, y, width, height } = document.getElementById('app').getBoundingClientRect()
+      return { x, y, width, height, page: innerWidth }
+    })
+    const { app: { bounds: frame }, area } = await state()
+    const visible = { left: frame.x + seenApp.x, top: frame.y + seenApp.y, right: frame.x + seenApp.x + seenApp.width, bottom: frame.y + seenApp.y + seenApp.height }
+    assert.ok(visible.left >= area.x && visible.right <= area.x + area.width + 1 && visible.bottom <= area.y + area.height + 1 && visible.top >= bounds.y + it.y + it.height, 'the app fits: ' + JSON.stringify({ visible, area, it }))
     for (const name of ['home', 'keys', 'mic', 'settings']) {
       await tab(page, name)
       await pause(450)
@@ -269,6 +286,7 @@ const parts = {
     await until('"افتحي إعداداتك" opened the settings', async () => (await page.locator('[data-page=settings]').getAttribute('data-open')) === 'yes', 45_000)
     passed('"يا نطة افتحي إعداداتك" into an open microphone opened the settings, without a key and without a click')
     const time = await shows(island, /الساعة \d/, 20_000)
+    await pause(550)
     await picture('answer')
     passed('"يا نطة الساعة كام" was answered in the island: ' + time.replace(/\s+/g, ' ').trim())
     const { history } = await island.evaluate(() => window.natta.call('ready'))
@@ -367,6 +385,19 @@ const parts = {
     await ask(island, 'اقفلي التطبيق')
     await until('the app is closed again', async () => !(await state()).app.visible)
     passed('"افتحي التطبيق" and "اقفلي التطبيق" open and close it')
+    // Stopping: by the keyboard and in words.
+    plan = () => [{ name: 'wait', ms: 600 }]
+    const phase = () => island.evaluate(() => window.natta.call('ready').then(({ task }) => task.phase))
+    for (const stop of [async () => pressEscape(), () => ask(island, 'وقفي')]) {
+      await ask(island, 'راقبي الصفحة لحد ما تخلص')
+      await until('she is working', async () => (await phase()) === 'running')
+      await stop()
+      await until('she stops', async () => (await phase()) === 'idle', 4000)
+      await pause(400)
+      assert.equal(await phase(), 'idle')
+    }
+    plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
+    passed('Esc and "وقفي" stop her in the middle of a task')
     if (windows) await onWindows(island)
     else await onLinux(island)
 

@@ -2,72 +2,55 @@
 
 # نطّة (Natta)
 
-**اتحكم في الكمبيوتر بصوتك أو بالكتابة، بالعربي وبالمصري.**
-نطّة بديل مفتوح المصدر لـ OpenAI Skydive. بتقول «افتح كروم» أو «دوّر على سعر الدولار في جوجل»، وهي بتضغط وتكتب بدالك، وبتسألك قبل أي خطوة خطيرة.
+**قول «يا نطة» واللي انت عايزه، وهي تعمله على الكمبيوتر.** بالعربي وبالمصري.
 
-![شريط نطّة فوق في نص الشاشة](docs/images/island.png)
+![شريط نطّة فوق في نص الشاشة ونافذة المفاتيح](docs/images/first-start.jpg)
 
 ## شكلها
 
-شريط أسود صغير فوق في نص الشاشة، موجود طول ما الجهاز شغال. حوافه بتنوّر أزرق مع صوتك وإنت بتتكلم، وبيكتب هو بيعمل إيه وهو شغال.
+شريط أسود صغير فوق في نص الشاشة، موجود من أول ما الجهاز يفتح. حوافه بتنوّر أزرق مع صوتك، وبيكتبلك هي بتعمل إيه في كلمتين.
 
-- **دوس على المايك** واتكلم. دوس تاني يقفل.
-- **دوس على الشريط** يفتح خانة تكتب فيها، وقايمة المهام، وزرار «افتح التطبيق» للتفاصيل والإعدادات.
-- بعد أول مرة تشغّلها، بترجع لوحدها كشريط كل ما الجهاز يفتح. تقدر تقفل ده من «الإعدادات».
-
-## إيه اللي زاد عن النسخة الأصلية
-
-نطّة مبنية على [Open Skydive v0.6.6](https://github.com/Valen-Team/open-skydive) (رخصة Apache-2.0). الأصل قوي في التحكم، بس كان صيني وإنجليزي بشكل أساسي، ومفيهوش عربي خالص.
-
-| | الأصل | نطّة |
-| --- | --- | --- |
-| الواجهة | إنجليزي وصيني وإسباني وبرتغالي | عربي مصري من اليمين للشمال، والباقي موجود |
-| أوامر فورية من غير نموذج | صيني وإنجليزي | «انزل تحت»، «افتح تاب جديد»، «دوس على رقم خمسة»، «وقف»… |
-| كذا مهمة في جملة واحدة | مفيش | «افتحي … وبعد ما تخلصي ولو لقيتيها …»، وكل مهمة بتبدأ أول ما اللي قبلها تخلص |
-| أوامر الجهاز | مفيش | قفل وريستارت وسليب، صوت، سطوع، تصوير الشاشة، فولدرات وإعدادات |
-| فتح البرامج والمواقع | بالاسم الإنجليزي | «افتح الواتساب»، «افتح يوتيوب»، «دوّر على … في جوجل» |
-| حماية من الدفع والحذف والإرسال | كلمات صيني وإنجليزي | كمان «ادفع الآن»، «حذف»، «إرسال»، «كلمة السر» |
-| التعديل وأنت شغّال | صيني وإنجليزي | «لا، قصدي الأزرق»، «وكمان احفظ»، «وصلت لفين؟» |
-| الصوت من غير نت | صيني وإنجليزي | عربي ومصري بـ Cohere Transcribe |
-| خدمة قرار خارجية | شغالة افتراضيًا في وضع النموذجين | مقفولة إلا لو حطيت عنوانها بنفسك |
+- **قول «يا نطة»** في أي وقت، من غير ما تدوس على حاجة. المايك مفتوح طول اليوم.
+- **دوس على الشريط** يفتحلك خانة صغيرة تكتب فيها. عمره ما بيفتح التطبيق.
+- **التطبيق نفسه** بيفتح في حالتين بس: لو كتبت اسمه في قايمة ابدأ (Natta أو نطة)، أو قلت «يا نطة افتحي التطبيق» أو «افتحي إعداداتك».
+- بتختفي لوحدها وقت الألعاب والأفلام، وترجع أول ما تناديها.
 
 ## التركيب على ويندوز
 
-1. نزّل ‎`Natta-1.2.0-windows-x64.exe`‎ من [صفحة Releases](../../releases/latest) وشغّله.
+1. نزّل ‎`Natta-2.0.0-windows-x64.exe`‎ من [صفحة Releases](../../releases/latest) وشغّله. لو عندك نسخة قديمة هيشيلها ويحط مكانها، ومفاتيحك بتفضل.
 2. ويندوز هيقول إن الناشر غير معروف، لأن الملف مش موقّع بشهادة مدفوعة. دوس **More info** وبعدين **Run anyway**.
-3. نطّة محتاجة نموذج ذكاء اصطناعي يشوف الشاشة. أسهل اختيار: **Gemini** بمفتاح من Google AI Studio، وهي هتستخدم نموذج جوجل المتاح لمفتاحك لوحدها، ولو واحد وصل لحده تنقل للي بعده. أو **OpenRouter** برصيد. **[شرح إضافة المفاتيح خطوة بخطوة](docs/api-keys.md)**.
-   افتح نطّة ودوس **وصّل الكمبيوتر بتاعك**، واختار المزود وحط المفتاح. ينفع OpenAI أو Gemini أو Anthropic أو OpenRouter أو حساب ChatGPT أو نموذج على جهازك.
-4. لو عايز الصوت: **جهّز الصوت** ← **تحميل**. الحجم 1.6 جيجا، ومحتاج حوالي 3 جيجا مساحة و3 جيجا رام فاضية. لو جهازك أضعف اختار Qwen3-ASR (838 ميجا).
+3. الشريط هيظهر فوق على طول. فتح البرامج والمواقع والصوت وقفل الجهاز شغالين من غير أي مفتاح.
+4. عشان تعمل أي حاجة تانية، حط مفتاح واحد على الأقل: **جوجل** (ليه رصيد مجاني كل يوم)، أو **ديب سيك**، أو **أوبن راوتر**. والأحسن التلاتة. **[شرح المفاتيح](docs/api-keys.md)**.
 
-لينكس: `sudo apt install ./natta_1.2.0_amd64.deb` (جلسة X11).
-ماك: لسه مفيش ملف جاهز. شغّلها من الكود.
+لينكس (جلسة X11): `sudo apt install ./natta_2.0.0_amd64.deb`. ماك: لسه مفيش ملف جاهز.
+
+## النموذج بيتحدد لوحده
+
+مفيش قايمة نماذج ولا أسماء تختار منها. نطّة بتسأل أحسن نموذج متاح، ولو اتأخر كام ثانية بتسأل اللي بعده معاه في نفس الوقت، وأول رد كويس هو اللي يكسب. لو واحد زحمة أو رصيده خلص، التاني بيرد مكانه.
 
 ## جرّب تقول
 
-- «افتحي جوجل ودوري على سماعة بلوتوث، ولو لقيتيها اكتبي اسمها وسعرها في ملف، وبعد كده اقفلي الجهاز»
-- «اعملي ريستارت وبعدين افتحي يوتيوب» (بتكمّل بعد ما الجهاز يفتح)
-- «اقفلي الجهاز بعد نص ساعة» · «خلي الصوت على تلاتين» · «صوري الشاشة»
-- وهي شغالة: «لما تخلصي افتحي الإيميل»
-- «افتح الآلة الحاسبة واضرب خمسة في سبعة»
-- «رد على آخر إيميل وقول له تمام، بس متبعتش»
-- «وريني الأرقام» وبعدها «دوس على رقم سبعة»
-- «دوّر على أغاني عمرو دياب على يوتيوب»
+- «يا نطة افتحي جوجل ودوري على سماعة بلوتوث، ولو لقيتيها اكتبي اسمها وسعرها في ملف، وبعد كده اقفلي الجهاز»
+- «يا نطة اعملي ريستارت وبعدين افتحي يوتيوب» (بتكمّل بعد ما الجهاز يفتح)
+- «يا نطة اقفلي الجهاز بعد نص ساعة» · «خلي الصوت على تلاتين» · «صوري الشاشة»
+- «يا نطة اقفلي كروم» · «صغري النافذة» · «اقفلي التاب»
+- وهي شغالة: «يا نطة لما تخلصي افتحي الإيميل»
 
-**عشان توقفها:** قول «وقف»، أو دوس Esc. ‏Esc مرتين بيخرج من التحكم خالص.
+**عشان توقفها:** قول «وقفي»، أو دوس Esc.
 
-## الأمان والخصوصية
+## المايك والخصوصية
 
-- النموذج اللي بتختاره بيستلم صورة من الشاشة المختارة ونص طلبك مع كل خطوة. اقفل أي حاجة خاصة قبل ما تبدأ.
-- الصوت بيتحول لنص على جهازك، ومش بيتبعت لحد. (إلا لو شغّلت «الصوت المباشر» بنفسك.)
-- الدفع والحذف والإرسال والنشر وتسجيل الدخول والترمنال وخانات الباسورد بتسألك دايمًا في الوضع الافتراضي.
-- قفل الجهاز والريستارت بيعدّوا 10 ثواني قدامك الأول، ولو النموذج هو اللي طلبهم لازم توافق بنفسك.
-- المفاتيح بتتحفظ بتشفير نظام التشغيل.
+- الكلام بيتفهم على جهازك. اللي بيتقال في الأوضة مش بيتسجل ومش بيتبعت لحد.
+- **بعد ما تناديها بس**، تسجيل الجملة دي ممكن يتبعت لجوجل أو أوبن راوتر (لو حاطط مفتاحهم) عشان تتفهم صح. تقدر تقفل ده من صفحة «المايك».
+- عشان تنفّذ طلب محتاج نموذج، بتبعت صورة الشاشة ونص الطلب للخدمة اللي حاطط مفتاحها. اقفل أي حاجة خاصة قبلها. الأوامر اللي بتتعمل من غير مفتاح مش بتبعت حاجة.
+- الدفع والحذف والنشر والتثبيت وإرسال الرسايل بتسألك الأول. قفل الجهاز والريستارت بيعدّوا 10 ثواني قدامك، وتقدر تقول «لأ».
+- المفاتيح متشفرة على جهازك بتشفير ويندوز.
 
 ## اللي لازم تعرفه
 
-- دقة التنفيذ بتعتمد على النموذج اللي بتوصّله. نطّة بتبعت صور متتالية، مش فيديو مستمر زي Skydive الأصلية، فهي أبطأ منها.
-- قياس الصوت اتعمل على كلام متولّد بالكمبيوتر، مش ناس حقيقيين. [التفاصيل](docs/arabic-speech.md).
-- نطّة مشروع مستقل، ومالهاش علاقة بـ OpenAI ولا بفريق Open Skydive.
+- نطّة بتبعت صور متتالية من الشاشة، مش فيديو. سرعتها ودقتها في الحاجات المعقدة بتعتمد على النموذج اللي بيرد.
+- السمع اتقاس بأصوات متولّدة بالكمبيوتر، مش ناس حقيقيين. [الأرقام](docs/arabic-speech.md).
+- نطّة مشروع مستقل، ومالهاش علاقة بـ OpenAI ولا بجوجل ولا بفريق Open Skydive.
 
 ## للمطورين
 
@@ -75,20 +58,25 @@
 
 ```sh
 npm ci --ignore-scripts && node node_modules/electron/install.js
-npm start            # run from source
-npm test             # unit tests
+node tools/fetch-ears.mjs   # the Arabic recognizer, 142 MB, checked by SHA-256
+npm start
+npm test
 ```
 
 | Check | Command |
 | --- | --- |
-| Arabic control of another app on a private X11 display | `DISPLAY=:77 SKYDIVE_PRIVATE_XVFB=:77 node tools/check-arabic-x11.mjs` |
-| Task lists, computer commands, the island and a restart (power commands are replaced by a log) | `DISPLAY=:78 SKYDIVE_PRIVATE_XVFB=:78 node tools/check-tasks-x11.mjs` |
-| A spoken sentence through the island, with its light | `SKYDIVE_TEST_WAV=two.wav DISPLAY=:78 SKYDIVE_PRIVATE_XVFB=:78 node tools/check-island-voice.mjs` |
-| Arabic speech from microphone to action | `SKYDIVE_TEST_WAV=dusk.wav node tools/check-arabic-speech.mjs` |
+| Uses the real app like a person: first start, open microphone, three services that hang or refuse, mouse, tasks, restart | `DISPLAY=:77 NATTA_PRIVATE_DISPLAY=:77 node tools/check-natta.mjs` |
+| Pictures of every state of the interface | `node tools/natta-gallery.mjs folder` |
 | Windows installer (built on Linux with NSIS) | `node tools/build-installers.mjs win32-x64 electron.zip` |
 
-The Arabic layer is in [`src/arabic.mjs`](src/arabic.mjs), the interface copy in [`ui/ar-eg.mjs`](ui/ar-eg.mjs).
-More: [setup](docs/getting-started.md) · [MCP](docs/mcp.md) · [packaging](docs/packaging.md) · [testing](docs/testing.md).
-These guides come from upstream and describe its original features.
+Where things are: the island and the app window in [`ui/natta`](ui/natta), what surrounds the task engine in
+[`desktop/natta-shell.mjs`](desktop/natta-shell.mjs), choosing models in [`desktop/brain.mjs`](desktop/brain.mjs), listening in
+[`desktop/ears.mjs`](desktop/ears.mjs) and [`src/listener.mjs`](src/listener.mjs), Arabic commands in [`src/arabic.mjs`](src/arabic.mjs) and
+[`src/system-commands.mjs`](src/system-commands.mjs).
 
-License: [Apache-2.0](LICENSE). Changes and credits: [NOTICE](NOTICE).
+Natta is built on [Open Skydive v0.6.6](https://github.com/Valen-Team/open-skydive). Its original panel still starts with
+`SKYDIVE_SHELL=panel npm start`, and the guides for [setup](docs/getting-started.md), [MCP](docs/mcp.md), [packaging](docs/packaging.md) and
+[testing](docs/testing.md) describe that panel.
+
+License: [Apache-2.0](LICENSE). Changes and credits: [NOTICE](NOTICE). The speech model in the installers is Powered by Moonshine AI and has
+[its own license](https://github.com/moonshine-ai/moonshine/blob/main/LICENSE): free for personal use, registration needed for commercial use.

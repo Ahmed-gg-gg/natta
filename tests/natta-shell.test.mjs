@@ -10,7 +10,7 @@ import { coversScreen, createFullscreenCheck } from '../desktop/fullscreen.mjs'
 import { createHearing, wavBase64 } from '../desktop/hearing.mjs'
 import { cleanSettings, createSettings, DEFAULTS } from '../desktop/natta-settings.mjs'
 import { testOrigins } from '../desktop/natta-shell.mjs'
-import { ISLAND, islandPlace } from '../desktop/natta-windows.mjs'
+import { APP, appPlace, ISLAND, islandPlace } from '../desktop/natta-windows.mjs'
 import { ORIGINS } from '../desktop/brain.mjs'
 import { arabicSpelling, phrasesFor } from '../src/phrases.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
@@ -87,6 +87,18 @@ test('the island sits at the top centre of any screen', () => {
     const place = islandPlace({ workArea })
     assert.ok(Math.abs(place.x + place.width / 2 - (workArea.x + workArea.width / 2)) <= 1)
     assert.equal(place.y, workArea.y + ISLAND.top)
+  }
+})
+
+test('the app fits every screen and never opens under the island', () => {
+  // 1080p at 100, 125 and 150 percent, a small laptop, the same one enlarged, and a second screen on the left.
+  for (const [x, y, width, height, full] of [[0, 0, 1920, 1032, true], [0, 0, 1536, 816, true], [0, 0, 1280, 672], [0, 0, 1366, 720], [0, 0, 1093, 566], [-2560, 40, 2560, 1360, true], [0, 0, 683, 480]]) {
+    const place = appPlace({ workArea: { x, y, width, height } })
+    const margin = APP.margin * place.zoom
+    assert.ok(place.x + margin >= x && place.x + place.width - margin <= x + width + 1, `${width}x${height} wide`)
+    assert.ok(place.y + margin >= y + 53 && place.y + place.height - margin <= y + height + 1, `${width}x${height} high`)
+    assert.ok(place.y + place.height <= y + height + 1)
+    assert.equal(place.zoom === 1, full === true, `${width}x${height}: ${place.zoom}`)
   }
 })
 

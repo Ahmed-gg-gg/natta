@@ -123,7 +123,8 @@ export function createListener({
     const guess = local(request, name ? text : null, 0.6)
     if (guess) return give(guess, 'sound')
     if (!needName() && !name && !awake() && !soundsLikeRequest(request)) return onIgnored(text)
-    if (plain(request).split(' ').length >= 2) return give(request, 'raw')
+    // Two stray words are more often a misheard sentence than a request. Ask again instead of acting on them.
+    if (soundsLikeRequest(request) || plain(request).split(' ').length >= 4) return give(request, 'raw')
     onLost()
     wake(5000)
   }

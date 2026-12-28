@@ -1,32 +1,36 @@
-# Arabic speech recognition
+# How Natta hears Arabic
 
-Natta transcribes Arabic on the device. The default engine was chosen by measurement, not by reputation.
+The microphone is open all day. Everything up to the name happens on the computer:
 
-## Method
+1. Silero VAD finds speech. Silence is never decoded.
+2. Moonshine Base Arabic (quantized, 142 MB, included in the installers) writes the sentence down.
+3. `src/wake.mjs` looks for «يا نطة» in every way the recognizer tends to spell it. Without the name nothing happens.
+4. `src/spoken.mjs` compares the sounds with the short list of things Natta can do by herself, including the programs
+   installed on the computer. "يا نقة افتح يوتوب" still opens YouTube.
+5. Anything longer is listened to again by a connected model that accepts sound (Google or OpenRouter), if the person left
+   that switched on. Only the sentence after the name is sent. Without such a model the local transcript is used, and two
+   stray words lead to «قول تاني؟» instead of a guess.
 
-- 20 commands in Egyptian and Standard Arabic, such as «دوس على رقم خمسة وعشرين» and «عايزك تفتح الواتساب وتبعت لمحمد إني هتأخر ربع ساعة».
-- Each command was spoken by two Supertonic 3 voices, 40 clips in total. Turbo and Qwen3-ASR ran on a subset.
-- Character error rate (CER) after folding spelling variants (أ/ا, ة/ه, ى/ي).
-- "Commands" counts clips whose transcript triggers the same instant action as the reference.
+Shutting down, restarting and signing out need a clear match and count down ten seconds.
 
-| Engine | Download | Clips | CER | Commands |
-| --- | --- | --- | --- | --- |
-| Cohere Transcribe 03-2026 (int8) | 1.6 GB | 40 | 2.1% | 17/22 |
-| Qwen3-ASR 0.6B (int8) | 838 MB | 20 | 7.3% | 7/11 |
-| Whisper large-v3-turbo (int8) | 538 MB | 14 | 7.9% | 7/8 |
-| Omnilingual 300M CTC v2 (int8) | 279 MB | 40 | 9.9% | 8/22 |
-| Whisper Base, upstream's multilingual pack | 198 MB | 40 | 24.2% | 6/22 |
+## Measured
 
-Cohere took about 0.7 s per clip with two threads of a cloud CPU. Whisper turbo was slower than real time.
-Because of these results Arabic never falls back to Whisper Base.
+Synthetic voices only (Supertonic 3, ten voices), no key connected, one thread of a cloud CPU.
+
+| | Result |
+| --- | --- |
+| «يا نطة …» noticed | 66 of 70 clips |
+| Reactions to other sentences | 0 of 48 clips |
+| «افتحي الإعدادات بتاعتك» · «الساعة كام» | 10 of 10 · 10 of 10 |
+| «افتحي جوجل» | 8 of 10, twice «قول تاني؟» |
+| «اقفلي الجهاز» | 6 of 10, otherwise «قول تاني؟», never something else |
+| «دوري على سعر الدهب النهارده» word for word | 5 of 10. Free text is what the connected model is for |
+| Time for one sentence | 0.1 to 0.4 s |
+
+Character error rate on 40 commands: Moonshine 6.6 %, a zipformer of 340 MB 17.6 %, Cohere Transcribe 2.1 % but 1.6 GB, which is why
+version 1 needed a large download before anybody could speak.
 
 ## Limits
 
-The clips are synthetic, clean and close to Standard Arabic pronunciation. Real speakers, accents and noisy rooms
-will do worse, and the engines may rank differently. The clip count is small, so read the gaps as large or small, not
-as exact figures.
-
-## A fix this uncovered
-
-Cohere dropped the last word when a sentence ran up to the end of the clip: «ربع ساعة» became «ربع».
-`CohereSpeech` adds 0.6 s of silence. On 20 clips the last word was right 17 times instead of 14.
+The clips are clean, computer-made and closer to Standard Arabic than people are. Real speakers, accents, distance and noise
+will do worse. Nobody has measured Natta with human voices yet.

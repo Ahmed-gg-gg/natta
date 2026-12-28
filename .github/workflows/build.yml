@@ -127,10 +127,13 @@ jobs:
           $env:SKYDIVE_TEST_EXECUTABLE = $natta
           $env:SKYDIVE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'pictures'
           $env:NATTA_PICTURES_IN_LOG = '1'
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
           node tools/check-natta.mjs --tag=dark
+          # A small laptop in light mode.
           Set-ItemProperty $theme AppsUseLightTheme 1 -Type DWord
           Set-ItemProperty $theme SystemUsesLightTheme 1 -Type DWord
-          node tools/check-natta.mjs --part=look --tag=light-150 --scale=1.5
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          node tools/check-natta.mjs --part=look --tag=light
           $env:NATTA_PICTURES_IN_LOG = ''
 
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'

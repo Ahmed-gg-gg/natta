@@ -5,7 +5,7 @@ import { normalizeArabic } from './arabic.mjs'
 
 const HEAVY = 'طقضظ'
 // After "يا" nearly nothing else sounds like this, so the match can be generous.
-const CALLED = new RegExp(`^(?:ن+[${HEAVY}][\\p{L}]{0,4}|نا[${HEAVY}][هاي]?|نت[هاي]?|نات[هاي]|لط[ها]|n+a+t+a+h?)$`, 'u')
+const CALLED = new RegExp(`^(?:ن+[${HEAVY}][\\p{L}]{0,4}|نا[${HEAVY}][هاي]?|نت[هاي]?|نات[هاي]|لط[ها]|نص[هي]|n+a+t+a+h?)$`, 'u')
 // People and things that are really called with "يا".
 const OTHERS = /^(?:نقيب|نقاش|نقابه|نقمه|نضيف|نضيفه|نظيف|نظيفه|نظام|نظر|نضر)$/
 // "يا" swallowed by the name: يانطه، ينطق.
@@ -37,6 +37,8 @@ export function findName(text) {
     if (before.length <= 3 && before.every((item) => GREETING.test(item.word))) before = []
     return { level: 'sure', rest: join([...before, ...list.slice(i + 2)]) }
   }
+  // "يا انت" is what the recognizer writes when the name was swallowed. People also say it to each other.
+  if (word(0) === 'يا' && /^انت[هي]?$/.test(word(1)) && list.length > 2) return { level: 'maybe', rest: join(list.slice(2)) }
   let start = 0
   while (start < Math.min(2, list.length - 1) && GREETING.test(word(start))) start++
   if (CERTAIN.test(word(start))) return { level: 'sure', rest: join(list.slice(start + 1)) }

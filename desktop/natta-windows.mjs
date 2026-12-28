@@ -17,6 +17,18 @@ export function islandPlace(display) {
   return { x: Math.round(workArea.x + (workArea.width - ISLAND.width) / 2), y: workArea.y + ISLAND.top, width: ISLAND.width, height: ISLAND.height }
 }
 
+/** Below the island and inside the screen. On a small or strongly enlarged screen the whole window shrinks. */
+export function appPlace({ workArea }) {
+  const room = 54
+  const high = APP.height - 2 * APP.margin
+  // The clear margin around the glass stays on the screen too, or some systems push the window up.
+  const zoom = Math.min(1, workArea.width / APP.width, (workArea.height - room) / (APP.height - APP.margin))
+  return {
+    zoom, width: Math.round(APP.width * zoom), height: Math.round(APP.height * zoom),
+    x: Math.round(workArea.x + (workArea.width - APP.width * zoom) / 2), y: Math.round(workArea.y + Math.max(room, (workArea.height - high * zoom) / 2) - APP.margin * zoom),
+  }
+}
+
 function harden(win, url) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -189,6 +201,7 @@ export function createAppWindow({ electron, root, platform = process.platform, o
   let win = null
   let ready = null
   let glass = null
+  let zoom = 1
 
   function create() {
     win = new BrowserWindow({
@@ -208,13 +221,24 @@ export function createAppWindow({ electron, root, platform = process.platform, o
       win = null
       ready = null
     })
-    const moved = () => {
-      if (win && !win.isDestroyed()) win.webContents.send('natta:event', 'moved', win.getBounds())
-    }
     win.on('move', moved)
     ready = new Promise((done) => (win.nattaReady = done))
     void win.loadFile(file, { query: { lang: 'ar' } })
   }
+  const moved = () => {
+    if (win && !win.isDestroyed()) win.webContents.send('natta:event', 'moved', { ...win.getBounds(), zoom })
+  }
+  function place() {
+    const { zoom: next, ...bounds } = appPlace(screen.getPrimaryDisplay())
+    zoom = next
+    win.setBounds(bounds)
+  }
+  // Another resolution or another size of text, while the window is open.
+  screen.on('display-metrics-changed', () => {
+    if (!win || win.isDestroyed()) return
+    place()
+    moved()
+  })
   function hide() {
     if (!win || win.isDestroyed()) return
     win.hide()
@@ -228,21 +252,19 @@ export function createAppWindow({ electron, root, platform = process.platform, o
     },
     isOpen: () => Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()),
     glass: () => glass,
+    bounds: () => (win && !win.isDestroyed() ? { ...win.getBounds(), zoom } : null),
     pageReady: () => win?.nattaReady?.(),
     async open(page = 'home') {
       if (!win) create()
       const visible = win.isVisible() && !win.isMinimized()
       if (!visible) {
-        const { workArea } = screen.getPrimaryDisplay()
-        if (!win.isMinimized()) win.setBounds({
-          x: Math.round(workArea.x + (workArea.width - APP.width) / 2), y: Math.round(workArea.y + Math.max(0, (workArea.height - APP.height) / 2)), width: APP.width, height: APP.height,
-        })
+        if (!win.isMinimized()) place()
         // Taken before the window appears, so it shows what is behind it.
         glass = await frostedDesktop(electron)
       }
       await Promise.race([ready, new Promise((late) => setTimeout(late, 4000))])
       if (!win || win.isDestroyed()) return
-      win.webContents.send('natta:event', 'open', { page, glass, bounds: win.getBounds() })
+      win.webContents.send('natta:event', 'open', { page, glass, bounds: { ...win.getBounds(), zoom } })
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()

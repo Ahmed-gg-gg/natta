@@ -268,15 +268,18 @@ function render() {
 // ---- glass ---------------------------------------------------------------------------------------
 let glass = null
 function place(bounds) {
-  if (!glass || !bounds) return
+  if (!bounds) return
+  const zoom = bounds.zoom ?? 1
+  app.style.zoom = zoom
+  if (!glass) return
   // The picture is as big as the screen and stays still while the window moves over it.
-  behind.style.backgroundPosition = `${glass.x - bounds.x - MARGIN + 40}px ${glass.y - bounds.y - MARGIN + 40}px`
+  behind.style.backgroundSize = `${glass.width / zoom}px ${glass.height / zoom}px`
+  behind.style.backgroundPosition = `${(glass.x - bounds.x) / zoom - MARGIN + 40}px ${(glass.y - bounds.y) / zoom - MARGIN + 40}px`
 }
 function frost(next, bounds) {
   if (next?.image) {
     glass = next
     behind.style.backgroundImage = `url(${next.image})`
-    behind.style.backgroundSize = `${next.width}px ${next.height}px`
   }
   document.body.dataset.glass = glass ? 'yes' : 'no'
   place(bounds)
