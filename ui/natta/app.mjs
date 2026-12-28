@@ -264,7 +264,8 @@ function renderSettings() {
     checking: 'بدوّر على نسخة جديدة…', downloading: `بنزّل النسخة الجديدة… ${Math.round(update?.progress ?? 0)}%`, available: `فيه نسخة جديدة: ${update?.latestVersion ?? ''}.`, ready: `النسخة ${update?.latestVersion ?? ''} جاهزة.`,
     restarting: 'بحدّث نفسي وراجعة…', 'up-to-date': `عندك أحدث نسخة، ${view.version}.`, error: 'مقدرتش أدوّر دلوقتي. جرّب بعد شوية.',
   }
-  setText(updateText, words[phase] ?? `عندك النسخة ${view.version}، وبدوّر على الجديد لوحدي.`)
+  const undone = update?.lastUpgrade?.status === 'rolled-back' && ['idle', 'up-to-date', undefined].includes(phase)
+  setText(updateText, undone ? `التحديث لـ ${update.lastUpgrade.toVersion} مكملش. دوس «دوّر على جديد» وجرّب تاني.` : words[phase] ?? `عندك النسخة ${view.version}، وبدوّر على الجديد لوحدي.`)
   const busy = ['checking', 'downloading', 'restarting'].includes(phase)
   updateCheck.hidden = ['available', 'ready'].includes(phase)
   updateCheck.disabled = busy

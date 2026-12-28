@@ -2,6 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 Name "Natta"
 OutFile "Natta-x64.exe"
@@ -60,9 +61,30 @@ Section "Natta"
   ${If} ${FileExists} "$INSTDIR\Uninstall.exe"
     ExecWait '"$INSTDIR\Uninstall.exe" /S /UPGRADE _?=$INSTDIR'
   ${EndIf}
-  SetOutPath "$INSTDIR"
-  File /r "payload\*"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ; A virus scanner or a program that is just ending can hold a file for some seconds. Left to
+  ; itself, a silent installer skips that file and says that everything went well.
+  StrCpy $8 0
+  SetOverwrite try
+  ${Do}
+    ClearErrors
+    SetOutPath "$INSTDIR"
+    File /r "payload\*"
+    ${IfNot} ${Errors}
+      WriteUninstaller "$INSTDIR\Uninstall.exe"
+    ${EndIf}
+    ${IfNot} ${Errors}
+      ${ExitDo}
+    ${EndIf}
+    IntOp $8 $8 + 1
+    ${If} $8 > 8
+      MessageBox MB_RETRYCANCEL|MB_ICONSTOP "فيه ملف من نطّة مفتوح في برنامج تاني. اقفله وجرّب تاني.$\r$\n$\r$\nA file of Natta is open in another program." /SD IDCANCEL IDRETRY again
+      SetErrorLevel 3
+      Abort
+      again:
+    ${EndIf}
+    Sleep 2000
+    !insertmacro CloseNatta
+  ${Loop}
   CreateDirectory "$SMPROGRAMS\Natta"
   ; Both spellings, so typing either one in the Start menu finds it.
   CreateShortCut "$SMPROGRAMS\Natta\Natta نطة.lnk" "$INSTDIR\Natta.exe" "" "$INSTDIR\icon.ico"

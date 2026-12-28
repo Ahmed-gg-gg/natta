@@ -1,24 +1,31 @@
-// Updates an already published Natta the way people do it: settings, "دوّر على جديد", "حدّث دلوقتي".
-// The release page is a stand-in on this computer that offers a new installer. An update that fails
-// once in a while leaves somebody without Natta, so it is repeated.
-// Windows only, on a machine that may be changed:
-//   node tools/check-update.mjs <published installer.exe> <new installer.exe> [times]
+// Updates Natta the way people do it: settings, "دوّر على جديد", "حدّث دلوقتي". The release page is a
+// stand-in on this computer. An update that fails once in a while leaves somebody without Natta, so
+// it is repeated. Windows only, on a machine that may be changed:
+//   node tools/check-update.mjs <old installer.exe> <new installer.exe> [times]
+// Given the same file twice, the new version updates to itself under a higher number. That shows
+// whether the next update will work.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 import { windowsApi } from '../desktop/window-control.mjs'
 import { sha256 } from './stage-app.mjs'
 
 if (process.platform !== 'win32') throw Error('Windows only')
-const [published, installer, times = '1'] = process.argv.slice(2)
+const [old, installer, times = '1'] = process.argv.slice(2)
+const itself = resolve(old) === resolve(installer)
 const executable = join(process.env.LOCALAPPDATA, 'Programs/Natta/Natta.exe')
 const version = /^Natta-(\d+\.\d+\.\d+)-windows-x64\.exe$/.exec(basename(installer))?.[1]
 assert.ok(version, 'The installer needs its published name')
+const offered = itself ? '99.0.0' : version
+const file = `Natta-${offered}-windows-x64.exe`
+// 2.0.0 gives up when Windows still lists it a moment after it ended, one time in ten. People open it
+// and press the button again.
+const TRIES = itself ? 1 : 3
 const installed = () => {
   try {
     return JSON.parse(readFileSync(join(dirname(executable), 'resources/app/package.json'), 'utf8')).version
@@ -44,47 +51,57 @@ const digest = await sha256(installer)
 let sent = 0
 const server = createServer((request, response) => {
   if (request.url.endsWith('/latest/download/latest.json')) {
-    const name = basename(installer)
     return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      version, tag: 'v' + version, releaseUrl: `${base}/tag/v${version}`,
-      assets: { 'win32-x64-installer': { name, url: `${base}/download/v${version}/${name}`, sha256: digest, size: statSync(installer).size } },
+      version: offered, tag: 'v' + offered, releaseUrl: `${base}/tag/v${offered}`,
+      assets: { 'win32-x64-installer': { name: file, url: `${base}/download/v${offered}/${file}`, sha256: digest, size: statSync(installer).size } },
     }))
   }
-  if (!request.url.endsWith('/' + basename(installer))) return response.writeHead(404).end()
+  if (!request.url.endsWith('/' + file)) return response.writeHead(404).end()
   response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(installer).size })
   createReadStream(installer).on('data', (chunk) => (sent += chunk.length)).pipe(response)
 })
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 base = `http://127.0.0.1:${server.address().port}/releases`
 
+/** Opens Natta, lets it find and download the new version, and presses the button. */
+async function press(profile) {
+  const app = await _electron.launch({ executablePath: executable, args: ['--user-data-dir=' + profile], env: { ...process.env, SKYDIVE_UPDATE_URL: base }, timeout: 60_000 })
+  const gone = new Promise((done) => app.process().once('exit', done))
+  let page
+  await until('the app opened', () => (page = app.windows().find((item) => item.url().includes('app.html'))), 30_000)
+  await page.waitForSelector('body[data-ready=yes]')
+  await page.locator('.tab').nth(3).click()
+  await page.getByText('دوّر على جديد').click()
+  await until('the new version is downloaded and offered', async () => /حدّث دلوقتي/.test(await page.locator('.update').innerText().catch(() => '')) && !(await page.locator('.update').isDisabled()), 180_000)
+  const clicked = Date.now()
+  await page.evaluate(() => void setTimeout(() => document.querySelector('.update').click()))
+  await Promise.race([gone, pause(60_000).then(() => { throw Error('The old version never ended') })])
+  return clicked
+}
+
 async function round(number) {
-  execFileSync(published, ['/S'])
+  execFileSync(old, ['/S'])
   const before = installed()
-  assert.ok(before && before !== version, `Expected an older version than ${version}, found "${before}"`)
+  assert.ok(before && (itself || before !== version), `Expected an older version than ${version}, found "${before}"`)
   const profile = await mkdtemp(join(tmpdir(), 'natta-update-'))
   sent = 0
   const at = Date.now()
   try {
-    const app = await _electron.launch({ executablePath: executable, args: ['--user-data-dir=' + profile], env: { ...process.env, SKYDIVE_UPDATE_URL: base }, timeout: 60_000 })
-    const gone = new Promise((done) => app.process().once('exit', done))
-    let page
-    await until('the app opened', () => (page = app.windows().find((item) => item.url().includes('app.html'))), 30_000)
-    await page.waitForSelector('body[data-ready=yes]')
-    await page.locator('.tab').nth(3).click()
-    await page.getByText('دوّر على جديد').click()
-    await until('the new version is downloaded and offered', async () => /حدّث دلوقتي/.test(await page.locator('.update').innerText().catch(() => '')) && !(await page.locator('.update').isDisabled()), 180_000)
-    console.log(`PASS  ${number}: Natta ${before} found ${version} and downloaded ${(sent / 1e6).toFixed(0)} MB`)
-    await page.evaluate(() => void setTimeout(() => document.querySelector('.update').click()))
-    const clicked = Date.now()
-    await Promise.race([gone, pause(60_000).then(() => { throw Error('The old version never ended') })])
-    await until(`version ${version} is installed`, () => installed() === version, 90_000)
+    let clicked
+    for (let tries = 1; ; tries++) {
+      clicked = await press(profile)
+      const replaced = () => installed() === version && statSync(join(dirname(executable), 'Uninstall.exe'), { throwIfNoEntry: false })?.mtimeMs > clicked
+      if (await until('the new version is installed', replaced, tries < TRIES ? 40_000 : 90_000).then(() => true, (error) => tries === TRIES && Promise.reject(error))) break
+      assert.equal(installed(), before, 'whoever is left behind still has the old version')
+      console.log(`NOTE  ${number}: ${before} ended without updating. Opening it and pressing again.`)
+    }
     await until('the new version started by itself', running, 60_000)
     const seconds = ((Date.now() - clicked) / 1000).toFixed(0)
     await pause(4000)
     assert.equal(running(), true)
     const open = windowsApi().list().filter((item) => item.process === 'Natta' && item.title)
     assert.deepEqual(open.map(({ title }) => title), [], 'after an update only the island is there')
-    console.log(`PASS  ${number}: One click on "حدّث دلوقتي" replaced ${before} with ${version} in ${seconds} s, and it started by itself with only the island`)
+    console.log(`PASS  ${number}: ${before} downloaded ${(sent / 1e6).toFixed(0)} MB. "حدّث دلوقتي" replaced it with ${version} in ${seconds} s, and it started by itself with only the island`)
     return true
   } catch (error) {
     console.error('FAIL ', number, error)
@@ -110,6 +127,6 @@ for (let number = 1; number <= Number(times); number++) good += await round(numb
 server.close()
 server.closeAllConnections()
 const failed = good < Number(times)
-console.log(`${good} of ${times} updates worked`)
-if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${good} of ${times} updates to ${version} worked\n`, { flag: 'a' })
+console.log(`${good} of ${times} updates ${itself ? 'by the new version' : 'from ' + basename(old)} worked`)
+if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${good} of ${times} updates ${itself ? 'by' : 'to'} ${version} worked\n`, { flag: 'a' })
 process.exit(failed ? 1 : 0)

@@ -1396,8 +1396,11 @@ export function createUpdater({
           '  exit 0',
           '}',
           'try {',
-          '  Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue',
-          '  if (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) { throw "Application is still running" }',
+          // Ask the process itself. Windows still lists one that has just ended, and one update in
+          // ten stopped here for that reason. Its number can also belong to somebody else by now.
+          '  $old = Get-Process -Id $OldPid -ErrorAction SilentlyContinue',
+          '  $name = [System.IO.Path]::GetFileNameWithoutExtension($TargetExe)',
+          '  if ($old -and $old.ProcessName -eq $name -and -not $old.WaitForExit(40000)) { throw "Application is still running" }',
           // Windows PowerShell may inherit a module path without Get-FileHash.
           '  $sha = [System.Security.Cryptography.SHA256]::Create()',
           '  try {',
@@ -1406,14 +1409,21 @@ export function createUpdater({
           '    finally { $file.Dispose() }',
           '  } finally { $sha.Dispose() }',
           '  if ($hash -ne $ExpectedSha) { throw "SHA-256 mismatch" }',
-          '  $proc = Start-Process -FilePath $Installer -ArgumentList "/S /D=$InstallRoot" -Wait -PassThru',
-          '  if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $TargetExe)) {',
-          '    Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue',
-          // An update nobody is waiting for must not open the app. The island is enough.
-          '    Start-Process -FilePath $TargetExe -ArgumentList "--hidden"',
+          // A virus scanner can hold the new file for some seconds.
+          '  $done = $false',
+          '  for ($i = 0; $i -lt 4 -and -not $done; $i++) {',
+          '    if ($i) { Start-Sleep -Seconds 4 }',
+          '    try {',
+          '      $proc = Start-Process -FilePath $Installer -ArgumentList "/S /D=$InstallRoot" -Wait -PassThru',
+          '      $done = $proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $TargetExe)',
+          '    } catch { Write-Output $_ }',
           '  }',
+          '  if ($done) { Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue }',
           '} finally {',
           '  Remove-Item -LiteralPath $SelfScript -Force -ErrorAction SilentlyContinue',
+          // Updated or not, nobody is left without Natta. An update nobody is waiting for must not
+          // open the app either. The island is enough.
+          '  try { Start-Process -FilePath $TargetExe -ArgumentList "--hidden" } catch { }',
           '}',
           '',
         ].join('\r\n'),

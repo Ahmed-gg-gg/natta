@@ -166,7 +166,21 @@ jobs:
           Start-Process $natta
           Start-Sleep 8
           if (-not (Get-Process Natta -ErrorAction SilentlyContinue)) { throw 'The old version did not start' }
+          # Like a virus scanner: as soon as the old version is closed, one of its files is held for a while.
+          $held = Start-Job -ArgumentList (Join-Path $app 'icudtl.dat') -ScriptBlock {
+            param($path)
+            for ($i = 0; $i -lt 1500; $i++) {
+              try { $file = [IO.File]::Open($path, 'Open', 'Read', 'None'); break } catch { Start-Sleep -Milliseconds 20 }
+            }
+            Start-Sleep 15
+            $file.Dispose()
+            "One file was held for 15 seconds after $($i * 20) ms"
+          }
+          Start-Sleep 3
+          $began = Get-Date
           Install (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
+          Write-Host "Installed in $([int]((Get-Date) - $began).TotalSeconds) s. $(Receive-Job $held -Wait)"
+          if ((Get-Item (Join-Path $app 'icudtl.dat')).Length -lt 1MB) { throw 'A file is missing after the upgrade' }
           $version = (Get-Content (Join-Path $app 'resources/app/package.json') -Raw | ConvertFrom-Json).version
           $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($version -ne $expected) { throw "Expected $expected after the upgrade, found $version" }
@@ -212,13 +226,14 @@ jobs:
           path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
 
-  # People already have 2.0.0. Its button for updates has to lead to this version.
+  # People already have 2.0.0. Its button for updates has to lead to this version, and the button of
+  # this version to the next one.
   update:
-    name: Update 2.0.0 by its own button
+    name: Update ${{ matrix.from }} by its own button
     needs: installers
     runs-on: windows-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { machine: [1, 2, 3, 4] } }
+    strategy: { fail-fast: false, matrix: { from: ['2.0.0', 'this version', 'this version again'] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -232,9 +247,13 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $ErrorActionPreference = 'Stop'
           tools/ordinary-windows.ps1
-          $published = Join-Path $env:RUNNER_TEMP 'published.exe'
-          curl.exe -fsSL --retry 3 -o $published "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Natta-2.0.0-windows-x64.exe"
-          node tools/check-update.mjs $published (Get-Item out/installers/Natta-*-windows-x64.exe).FullName 4
+          $new = (Get-Item out/installers/Natta-*-windows-x64.exe).FullName
+          $old = $new
+          if ('${{ matrix.from }}' -eq '2.0.0') {
+            $old = Join-Path $env:RUNNER_TEMP 'published.exe'
+            curl.exe -fsSL --retry 3 -o $old "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Natta-2.0.0-windows-x64.exe"
+          }
+          node tools/check-update.mjs $old $new 5
 
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() }}
