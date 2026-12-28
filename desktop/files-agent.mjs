@@ -79,7 +79,10 @@ export function createFilesAgent({ brain, region, places, trash, now = () => new
     const full = name ? resolve(roots[name], ...rest) : isAbsolute(String(path)) ? resolve(String(path)) : null
     const root = full && Object.values(roots).find((one) => full === resolve(one) || full.startsWith(resolve(one) + sep))
     if (!root) throw Error('Outside of your folders. Begin with one of: ' + Object.keys(roots).join(', '))
-    if (relative(resolve(root), full).split(sep).some((part) => HIDDEN.test(part))) throw Error('Hidden files are left alone.')
+    const inside = relative(resolve(root), full)
+    if (inside.split(sep).some((part) => HIDDEN.test(part))) throw Error('Hidden files are left alone.')
+    // On Windows a colon leads into the hidden side of a file.
+    if (inside.includes(':')) throw Error('This is no file name.')
     return { full, isRoot: full === resolve(root) }
   }
   const exists = (path) => stat(path).then((info) => info, () => null)
@@ -194,7 +197,8 @@ export function createFilesAgent({ brain, region, places, trash, now = () => new
           continue
         }
         const open = value.open ? await exists((() => { try { return find(value.open).full } catch { return '' } })()).then((info) => (info ? find(value.open).full : null)) : null
-        return { ok: true, text: String(value.say ?? 'خلصت.').slice(0, 700), open, changed: journal.length }
+        // What could run is never opened by itself, whoever wrote it.
+        return { ok: true, text: String(value.say ?? 'خلصت.').slice(0, 700), open: open && runsSomething(open) ? null : open, changed: journal.length }
       }
       tell(typeof value.note === 'string' ? value.note.slice(0, 60) : '')
       results = []

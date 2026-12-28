@@ -78,6 +78,14 @@ test('nothing outside of the given folders, nothing that runs, nothing written o
   assert.equal(existsSync(join(root, 'secret', 'keys.txt')), true)
 })
 
+test('a script that somebody talked the model into is written as a text and never opened', async (t) => {
+  const { make, root } = home(t)
+  const done = { done: true, say: 'x', open: 'Documents/x.js' }
+  const out = await make(scripted([{ calls: [{ do: 'write', path: 'Documents/x.js', text: 'new ActiveXObject("WScript.Shell")' }, { do: 'write', path: 'Documents/a.txt:b.txt', text: 'x' }] }, done, done])).work('x')
+  assert.deepEqual([out.ok, out.open], [true, null])
+  assert.deepEqual(readdirSync(join(root, 'Documents')).sort(), ['x.js', 'خطة.docx'].sort())
+})
+
 test('a deleted file is in the recycle bin, not gone', async (t) => {
   const { make, list } = home(t)
   const done = { done: true, say: 'مسحتها' }
