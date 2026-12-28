@@ -207,9 +207,9 @@ async function mouse(x, y) {
   }
   await pause(500)
 }
-/** Esc on the keyboard, wherever the focus is. */
+/** Esc on the keyboard, wherever the focus is, held as long as a finger does. */
 function pressEscape() {
-  if (!windows) return execFileSync('xdotool', ['key', 'Escape'])
+  if (!windows) return execFileSync('xdotool', ['keydown', 'Escape', 'sleep', '0.08', 'keyup', 'Escape'])
   const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
   const key = lib.func('void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)')
   key(0x1b, 0, 0, 0)
@@ -232,6 +232,8 @@ const opened = async () => {
   await page.waitForSelector('body[data-ready=yes]')
   return { island, page }
 }
+// The window is gone before a click of the test tool could be confirmed.
+const shut = (page) => page.evaluate(() => void setTimeout(() => document.querySelector('.shut').click()))
 const tab = (page, name) => page.locator('.tab').nth(['home', 'keys', 'mic', 'settings'].indexOf(name)).click()
 
 const parts = {
@@ -271,7 +273,7 @@ const parts = {
     }
     await noScrollBars(island, 'island')
     passed('Every page fits without a scroll bar, without the name of any model and without foreign words')
-    await page.locator('.shut').click()
+    await shut(page)
     await until('the app is closed', async () => !(await state()).app.visible)
     await pause(400)
     await noSquare(island)
@@ -360,7 +362,7 @@ const parts = {
     await start()
     let { island, page } = await opened()
     for (const [provider, key] of Object.entries(KEY)) await page.evaluate(([provider, key]) => window.natta.call('set-key', { provider, key }), [provider, key])
-    await page.locator('.shut').click()
+    await shut(page)
     await until('the app is closed', async () => !(await state()).app.visible)
     // Real clicks: on the island, and next to it, where its window is but nothing is drawn.
     const { island: { bounds } } = await state()
@@ -455,7 +457,7 @@ const parts = {
       await start()
       let { island, page } = await opened()
       await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
-      await page.locator('.shut').click()
+      await shut(page)
       const view = () => island.evaluate(() => window.natta.call('ready'))
       const settled = (want) => until(want.join(', '), async () => {
         const { queue } = await view()
@@ -539,7 +541,7 @@ const parts = {
       page = await pageOf('app.html')
       await page.waitForSelector('body[data-ready=yes]')
       await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
-      await page.locator('.shut').click()
+      await shut(page)
       await until('the saved task ran', async () => (await value('#city')) === 'رجعت', 25_000)
       assert.equal(existsSync(file), false)
       passed('Restart ran, and afterwards Natta finished the list by herself')
