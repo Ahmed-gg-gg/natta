@@ -2,6 +2,16 @@
 // The engine writes Chinese. ui/language.mjs knows most of its sentences; these are the rest.
 const LOOK = 'بص على الشاشة الأول.'
 const EXACT = {
+  'This step pays or orders something.': 'الخطوة دي فيها دفع أو طلب.',
+  'This cannot be undone.': 'دي حاجة مش بترجع تاني.',
+  'This changes who can get into something.': 'الخطوة دي بتدّي حد صلاحية.',
+  'This is a password or a secret.': 'دي كلمة سر أو بيانات خاصة.',
+  'This program can run commands.': 'البرنامج ده بينفّذ أوامر.',
+  'You did not ask to delete anything.': 'انت مطلبتش أمسح حاجة.',
+  'You did not ask to send anything.': 'انت مطلبتش أبعت حاجة.',
+  'You did not ask to publish anything.': 'انت مطلبتش أنشر حاجة.',
+  'You did not ask to install anything.': 'انت مطلبتش أثبّت حاجة.',
+  'This goes to many people.': 'دي هتوصل لناس كتير.',
   '应用已被隐私策略排除，已阻止打开或切换': 'البرنامج ده انت مانعني عنه.',
   '应用处于仅观察策略，已阻止打开或切换': 'البرنامج ده مسموحلي أشوفه بس.',
   '应用隐私策略未确认，已阻止打开或切换': 'مش قادرة أتأكد من البرنامج ده، فمفتحتوش.',

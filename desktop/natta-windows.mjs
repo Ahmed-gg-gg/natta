@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 // The window of the island never changes size, so nothing flickers. Only the black shape inside
 // it moves, and the mouse passes through everything around that shape.
-export const ISLAND = Object.freeze({ width: 480, height: 420, top: 0 })
+export const ISLAND = Object.freeze({ width: 480, height: 540, top: 0 })
 export const APP = Object.freeze({ width: 1040, height: 712, margin: 26 })
 const LOOK_MS = 90
 

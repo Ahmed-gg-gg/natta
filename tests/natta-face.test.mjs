@@ -24,9 +24,9 @@ test('a question for the person comes before everything else', () => {
   const task = { phase: 'review', id: 5, text: 'Shut down the computer', until: Date.now() + 9000, countdownMs: 10_000 }
   const asking = face({ task, voice: 'awake', note: { id: 1, at: Date.now(), code: 'lost' } }, { open: true, speaking: true })
   assert.equal(asking.kind, 'review')
-  assert.equal(asking.title, 'أقفل الجهاز؟')
+  assert.equal(asking.title, 'بقفل الجهاز')
   assert.match(asking.text, /\{n\}/)
-  assert.equal(face({ task: { ...task, text: '', message: { recipient: 'محمد', text: 'هتأخر' } } }).yes, 'أيوه، ابعتيها')
+  assert.equal(face({ task: { ...task, text: '', message: { recipient: 'محمد', text: 'هتأخر' } } }).yes, 'ابعتيها')
 })
 
 test('a finished sentence stays long enough to be read and then leaves by itself', () => {

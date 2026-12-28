@@ -54,7 +54,7 @@ test('the person’s own shutdown counts down, and a no leaves the computer on',
   const work = s.submit('اقفلي الجهاز')
   await new Promise((ready) => setTimeout(ready, 10))
   assert.equal(s.state.phase, 'review')
-  assert.equal(s.state.countdownMs, 10_000)
+  assert.equal(s.state.countdownMs, 3_000)
   s.review(s.state.id, false)
   await work
   assert.deepEqual(done, [])

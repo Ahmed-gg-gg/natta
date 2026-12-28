@@ -1,16 +1,54 @@
-// One brain from several keys. Google AI Studio, DeepSeek and OpenRouter can all be connected at
-// the same time and nobody has to pick a model: each question goes to the best model that is
-// answering right now. When it is slow, a second one is asked alongside it and the first good
-// answer wins, so one busy model can never block Natta.
+// One brain from several keys. Google AI Studio, Groq, NVIDIA, OpenRouter and others can all be
+// connected at the same time and nobody has to pick a model: each question goes to the model that
+// suits it and is answering right now, small quick ones for a decision, stronger ones when a step
+// did not work. When one is slow, a second one is asked alongside it and the first good answer
+// wins, so one busy model can never block Natta.
 import { createHash } from 'node:crypto'
 import { usableGeminiModels, nextQuotaDay } from './gemini-auto.mjs'
 
-export const PROVIDERS = Object.freeze(['google', 'deepseek', 'openrouter'])
+export const PROVIDERS = Object.freeze(['google', 'openrouter', 'groq', 'nvidia', 'deepseek', 'orcarouter'])
 export const ORIGINS = Object.freeze({
   google: 'https://generativelanguage.googleapis.com',
-  deepseek: 'https://api.deepseek.com',
   openrouter: 'https://openrouter.ai',
+  groq: 'https://api.groq.com',
+  nvidia: 'https://integrate.api.nvidia.com',
+  deepseek: 'https://api.deepseek.com',
+  orcarouter: 'https://api.orcarouter.ai',
 })
+// Everyone but Google talks the way OpenAI does. Which models exist changes every few weeks, so the
+// service is asked, and these patterns say which of them to use, best first. `usual` is used until
+// the service has answered.
+const SERVICE = {
+  openrouter: { base: '/api/v1' },
+  deepseek: { base: '' },
+  groq: {
+    base: '/openai/v1', usual: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'whisper-large-v3-turbo', 'whisper-large-v3'],
+    text: [/^openai\/gpt-oss-120b$/, /^openai\/gpt-oss-20b$/, /^qwen\/qwen3/, /^llama-3\.3/], see: [/^qwen\/qwen3\.[6-9]/, /^qwen\/qwen[4-9]/, /llama-4/], write: [/^whisper-large-v3-turbo$/, /^whisper-large-v3$/],
+  },
+  nvidia: {
+    base: '/v1', usual: ['stepfun-ai/step-5-preview', 'minimaxai/minimax-m3.1-flash', 'z-ai/glm-5.3-flash', 'moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
+    text: [/\/step-5/, /\/minimax-m3.*flash/, /\/glm-5.*flash/, /\/nemotron-3\.5-super/, /\/kimi-k3/, /\/gpt-oss/], see: [/\/glm-5.*flash/, /\/nemotron-3\.5-super-vl/, /\/kimi-k3/, /\/minimax-m3/, /\/gemma-4/, /llama-3\.2-90b-vision/],
+    strong: [/\/kimi-k3/, /\/glm-5/, /\/nemotron-3\.5-super-vl/],
+  },
+  orcarouter: {
+    base: '/v1', usual: ['orcarouter/free', 'z-ai/glm-5.3-flash-free'],
+    text: [/^orcarouter\/free$/, /deepseek.*-free$/, /glm.*-free$/, /-free$/], see: [/glm-5.*-free$/, /gemma-4.*-free$/, /-vl.*-free$/],
+  },
+}
+/**
+ * Who is asked first for which kind of question; a small number is early. Free and quick comes
+ * before strong for everything that has to feel immediate. The strongest free models answer only a
+ * few dozen times a day, so they are kept for `strong`: a step that has already failed once.
+ */
+const ORDER = {
+  quick: { groq: 0, lite: 1, nvidia: 4, deepseek: 5, router: 7, flash: 8, orcarouter: 12, free: 14 },
+  hear: { lite: 0, flash: 4, router: 8 },
+  see: { lite: 0, flash: 3, groq: 4, nvidia: 5, deepseek: 6, router: 9, orcarouter: 13, free: 14 },
+  strong: { flash: 0, nvidia: 3, deepseek: 5, router: 6, lite: 9, groq: 10, orcarouter: 13, free: 14 },
+  think: { groq: 0, lite: 1, nvidia: 3, flash: 4, deepseek: 5, router: 7, orcarouter: 12, free: 14 },
+}
+// One minute of a free Groq key is 8,000 tokens. A longer question would only be refused.
+const GROQ_MOST = 18_000
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
 const LIST_TTL = 6 * HOUR
@@ -19,6 +57,7 @@ const MAX_BODY = 4 * 1024 * 1024
 
 // Used until Google says which models the key can reach.
 const GOOGLE_DEFAULTS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash']
+const isLite = (model) => /lite/.test(model)
 // How much a Google model may think, least first. A model that refuses a level gets the next one.
 const LEVELS = ['MINIMAL', 'LOW', null]
 
@@ -102,6 +141,18 @@ export function classify(provider, status, body, { now = Date.now(), headers = n
       return verdict('quota', 'route', after || 30_000)
     }
   }
+  if (['groq', 'nvidia', 'orcarouter'].includes(provider)) {
+    const said = all + ' ' + body.slice(0, 600)
+    if (status === 403 && /authorization failed|invalid.{0,12}key|unauthorized/i.test(said)) return verdict('key', 'provider', DAY)
+    if (status === 403) return verdict('denied', 'route', HOUR)
+    if (status === 404 || status === 410) return verdict('gone', 'route', DAY)
+    // Longer than a minute of this key allows. The model itself is fine.
+    if (status === 413 || (status === 429 && /request too large/i.test(said))) return verdict('large', 'route', 0)
+    if (status === 429) {
+      if (/per day|daily|\b(?:RPD|TPD|ASD)\b/i.test(said)) return verdict('quota-day', 'route', after || HOUR)
+      return verdict('quota', 'route', after || 30_000)
+    }
+  }
   if (status === 429) return verdict('quota', 'provider', after || 30_000)
   if (status === 403) return verdict('denied', 'provider', 10 * 60_000)
   if (status === 408 || status >= 500) return verdict('busy', 'route', 45_000)
@@ -131,6 +182,19 @@ function googleBody(route, ask, level) {
   }
 }
 
+// Everything here only makes an answer quicker or tidier. A model that refuses one gets asked without it.
+const OPTIONAL = ['reasoning_effort', 'reasoning', 'thinking', 'chat_template_kwargs', 'plugins', 'provider', 'response_format']
+const EXTRA = {
+  deepseek: () => ({ thinking: { type: 'disabled' } }),
+  openrouter: (model, ask) => ({
+    reasoning: { effort: ask.quick ? 'minimal' : 'low' },
+    ...(model === 'openrouter/auto' && { plugins: [{ id: 'auto-router', cost_tier: 'low' }] }),
+    ...(ask.quick && { provider: { sort: 'latency' } }),
+  }),
+  groq: (model) => ({ reasoning_effort: /qwen/.test(model) ? 'none' : 'low' }),
+  nvidia: () => ({ chat_template_kwargs: { enable_thinking: false, thinking: false } }),
+  orcarouter: () => ({ reasoning_effort: 'low' }),
+}
 function chatBody(route, ask, dropped) {
   const content = [{ type: 'text', text: ask.text }]
   if (ask.image) {
@@ -138,9 +202,7 @@ function chatBody(route, ask, dropped) {
     content.push({ type: 'image_url', image_url: { url: ask.image, ...(route.provider === 'deepseek' && { detail: 'original' }) } })
   }
   if (ask.audio) content.push({ type: 'input_audio', input_audio: { data: ask.audio, format: 'wav' } })
-  const options = route.provider === 'deepseek'
-    ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
-    : { reasoning: { effort: ask.quick ? 'minimal' : 'low' }, response_format: { type: 'json_object' } }
+  const options = { response_format: { type: 'json_object' }, ...EXTRA[route.provider]?.(route.model, ask) }
   for (const name of dropped) delete options[name]
   return {
     model: route.model,
@@ -188,7 +250,7 @@ export function parseAnswer(text) {
 export function createBrain({
   getKey, send = fetch, now = Date.now, load = () => null, save = () => {}, onStatus = () => {}, onProblem = () => {}, origins = ORIGINS,
   // Patience before a second model is asked, for the first request and for the following ones.
-  patience = { see: [4000, 2500], hear: [2600, 1800], text: [3500, 2500] },
+  patience = { quick: [1200, 1000], hear: [1800, 1300], see: [2600, 1900], strong: [4500, 3000], think: [5000, 3500] },
   attemptMs = 45_000,
 } = {}) {
   // What is known about each key. Never contains the key itself.
@@ -201,7 +263,7 @@ export function createBrain({
     let state = known.get(provider)
     if (!state || state.id !== id) {
       const old = saved[provider]?.id === id ? saved[provider] : null
-      state = { id, models: old?.models ?? null, listedAt: old?.listedAt ?? 0, paused: new Map(Object.entries(old?.paused ?? {})), slow: new Map(Object.entries(old?.slow ?? {})), until: 0, last: null, good: 0, level: new Map(), dropped: new Map(), pace: new Map() }
+      state = { id, models: old?.models ?? null, listedAt: old?.listedAt ?? 0, paused: new Map(Object.entries(old?.paused ?? {})), slow: new Map(Object.entries(old?.slow ?? {})), blind: new Set(), until: 0, last: null, good: 0, level: new Map(), dropped: new Map(), pace: new Map() }
       known.set(provider, state)
     }
     return state
@@ -232,13 +294,14 @@ export function createBrain({
     return provider === 'google' ? { 'x-goog-api-key': key } : { Authorization: 'Bearer ' + key }
   }
 
-  async function call(provider, path, { signal, body } = {}) {
+  async function call(provider, path, { signal, body, form } = {}) {
     let response
     try {
       response = await send(origins[provider] + path, {
-        method: body ? 'POST' : 'GET',
+        method: body || form ? 'POST' : 'GET',
         headers: { ...authorize(provider), ...(body && { 'Content-Type': 'application/json' }) },
         ...(body && { body: JSON.stringify(body) }),
+        ...(form && { body: form }),
         redirect: 'error',
         credentials: 'omit',
         signal,
@@ -287,32 +350,71 @@ export function createBrain({
 
   const usable = (provider) => Boolean(getKey(provider)) && memory(provider).until <= now()
 
+  /** What one of the other services offers now. Asked in the background: nobody waits for a list. */
+  async function listModels(provider, signal, force = false) {
+    const state = memory(provider)
+    if (!force && state.models && now() - state.listedAt < LIST_TTL) return state.models
+    const { data, refused } = await call(provider, SERVICE[provider].base + '/models', { signal: AbortSignal.any([AbortSignal.timeout(9000), ...(signal ? [signal] : [])]) })
+    if (refused?.scope === 'provider') {
+      state.until = refused.until
+      note(provider, refused.code)
+      throw new BrainError(refused.code)
+    }
+    const names = (Array.isArray(data?.data) ? data.data : []).map((model) => String(model?.id ?? '')).filter((id) => /^[\w@~./:-]{2,120}$/.test(id))
+    const known = [SERVICE[provider].text, SERVICE[provider].see, SERVICE[provider].write].flat().filter(Boolean)
+    const useful = names.filter((id) => known.some((pattern) => pattern.test(id)))
+    if (useful.length) {
+      state.models = useful.slice(0, 40)
+      state.listedAt = now()
+      remember()
+    }
+    return state.models ?? SERVICE[provider].usual
+  }
+  function modelsOf(provider, job) {
+    const { usual, ...wanted } = SERVICE[provider]
+    const state = memory(provider)
+    if (!state.models || now() - state.listedAt >= LIST_TTL) void listModels(provider).catch(() => {})
+    const have = state.models ?? usual
+    return [...new Set((wanted[job] ?? wanted.see ?? []).flatMap((pattern) => have.filter((id) => pattern.test(id))))].slice(0, 3)
+  }
+
   /** Every way to answer this kind of question, best first. */
-  async function routes(kind, { signal, only = null } = {}) {
+  async function routes(kind, { signal, only = null, size = 0 } = {}) {
     const time = now()
-    const google = []
-    if ((!only || only === 'google') && usable('google')) {
+    const order = ORDER[kind]
+    const found = []
+    const add = (provider, model, group, place = 0) => {
+      if (order[group] !== undefined) found.push({ route: { id: model.startsWith(provider + '/') ? model : provider + '/' + model, provider, model }, at: order[group] + place * 0.6 })
+    }
+    const may = (provider) => (!only || only === provider) && usable(provider)
+    const seeing = kind === 'see' || kind === 'strong'
+    if (may('google')) {
       try {
         const models = await listGoogle(signal)
-        const lite = (model) => /lite/.test(model)
-        // Words need speed more than eyes: the small models hear just as well.
-        const ordered = kind === 'hear' ? [...models].sort((a, b) => Number(lite(b)) - Number(lite(a))) : models
-        google.push(...ordered.map((model) => ({ id: 'google/' + model, provider: 'google', model })))
+        models.filter(isLite).forEach((model, i) => add('google', model, 'lite', i))
+        // For a quick answer the smaller of the big ones is asked first.
+        const big = models.filter((model) => !isLite(model))
+        ;(kind === 'strong' ? big : big.toReversed()).slice(0, 5).forEach((model, i) => add('google', model, 'flash', i))
       } catch (error) {
         signal?.throwIfAborted()
         if (!(error instanceof BrainError)) throw error
       }
     }
-    const deepseek = kind !== 'hear' && (!only || only === 'deepseek') && usable('deepseek') ? [{ id: 'deepseek/deepseek-flash', provider: 'deepseek', model: 'deepseek-flash' }] : []
-    const router = (!only || only === 'openrouter') && usable('openrouter')
-      ? ['openrouter/auto', ...(kind === 'hear' ? [] : ['openrouter/free'])].map((model) => ({ id: model, provider: 'openrouter', model }))
-      : []
-    // Free first, then the cheapest, then OpenRouter's own choice, then whatever is left.
-    const order = [...google.slice(0, 2), ...deepseek, ...router.slice(0, 1), ...google.slice(2, 6), ...router.slice(1)]
-    return order
-      .filter((route) => (memory(route.provider).paused.get(route.id) ?? 0) <= time)
-      .map((route, index) => ({ route, index, late: (memory(route.provider).slow.get(route.id) ?? 0) > time }))
-      .sort((a, b) => Number(a.late) - Number(b.late) || a.index - b.index)
+    if (kind !== 'hear') {
+      for (const provider of ['groq', 'nvidia', 'orcarouter']) {
+        if (!may(provider) || (provider === 'groq' && size > GROQ_MOST)) continue
+        modelsOf(provider, kind === 'strong' ? 'strong' : seeing ? 'see' : 'text').forEach((model, i) => add(provider, model, provider, i))
+      }
+      if (may('deepseek')) add('deepseek', 'deepseek-flash', 'deepseek')
+    }
+    if (may('openrouter')) {
+      add('openrouter', 'openrouter/auto', 'router')
+      add('openrouter', 'openrouter/free', 'free')
+    }
+    return found
+      .filter(({ route }) => (memory(route.provider).paused.get(route.id) ?? 0) <= time && !(seeing && memory(route.provider).blind.has(route.id)))
+      .map((item, index) => ({ ...item, index, late: (memory(item.route.provider).slow.get(item.route.id) ?? 0) > time }))
+      .sort((a, b) => Number(a.late) - Number(b.late) || a.at - b.at || a.index - b.index)
       .map(({ route }) => route)
   }
 
@@ -324,7 +426,7 @@ export function createBrain({
       const google = route.provider === 'google'
       const record = ask.onRequest?.()
       const { data, refused } = await call(route.provider,
-        google ? `/v1beta/models/${encodeURIComponent(route.model)}:generateContent` : route.provider === 'deepseek' ? '/chat/completions' : '/api/v1/chat/completions',
+        google ? `/v1beta/models/${encodeURIComponent(route.model)}:generateContent` : SERVICE[route.provider].base + '/chat/completions',
         { signal, body: google ? googleBody(route, ask, LEVELS[level]) : chatBody(route, ask, dropped) }).catch((error) => {
         record?.()
         throw error
@@ -343,10 +445,17 @@ export function createBrain({
           state.level.set(route.id, ++level)
           continue
         }
-        const name = google ? null : ['reasoning', 'thinking', 'response_format'].find((option) => !dropped.has(option) && refused.body.includes(option))
-        if (name) {
-          state.dropped.set(route.id, dropped.add(name))
-          continue
+        if (ask.image && /image|vision|multimodal|modalit/i.test(refused.body)) {
+          state.blind.add(route.id)
+          throw new BrainError('blind', refused.message)
+        }
+        if (!google) {
+          const left = OPTIONAL.filter((option) => !dropped.has(option))
+          const name = left.find((option) => refused.body.includes(option))
+          // It said no without saying to what: leave out everything that can be left out, once.
+          for (const option of name ? [name] : left) dropped.add(option)
+          state.dropped.set(route.id, dropped)
+          if (name || left.length) continue
         }
       }
       throw new BrainError(refused.code, refused.message, { refused })
@@ -362,6 +471,7 @@ export function createBrain({
       return
     }
     onProblem({ route: route.id, code: error.code, status: error.refused?.status ?? 0, message: String(error.message ?? '').slice(0, 160), ms })
+    if (error.code === 'blind' || error.code === 'large') return
     const { refused } = error
     if (refused?.scope === 'provider') state.until = refused.until
     else if (refused?.until) state.paused.set(route.id, refused.until)
@@ -376,10 +486,10 @@ export function createBrain({
    * Ask one question. Starts with the best model, brings in the next one when the answer takes
    * long or fails, and returns the first acceptable answer.
    */
-  async function ask(question, { kind = question.audio ? 'hear' : question.image ? 'see' : 'text', signal, budgetMs = 75_000, only = null, waits = patience[kind] } = {}) {
+  async function ask(question, { kind = question.audio ? 'hear' : question.image ? 'see' : 'think', signal, budgetMs = 75_000, only = null, waits = patience[kind] } = {}) {
     signal?.throwIfAborted()
     if (!PROVIDERS.some((provider) => getKey(provider) && (!only || only === provider))) throw new BrainError('no-key')
-    const list = await routes(kind, { signal, only })
+    const list = await routes(kind, { signal, only, size: (question.system?.length ?? 0) + question.text.length })
     signal?.throwIfAborted()
     if (!list.length) throw new BrainError(resting(only), 'Every connected model is resting.')
     // A model that usually needs one second does not get four before help arrives.
@@ -392,7 +502,6 @@ export function createBrain({
     const outer = AbortSignal.any([race.signal, AbortSignal.timeout(budgetMs), ...(signal ? [signal] : [])])
     const failures = []
     const running = new Map()
-    let next = 0
     let timer = null
     let started = 0
     return new Promise((resolve, reject) => {
@@ -408,15 +517,17 @@ export function createBrain({
       const stop = () => finish(reject, signal?.aborted ? signal.reason : new BrainError('slow', 'No model answered in time.', { failures }))
       const launch = () => {
         clearTimeout(timer)
-        const route = list[next]
         // A provider that just refused the key has nothing more to say.
-        if (route && !usable(route.provider)) return next++, launch()
-        if (!route) {
+        for (let i = list.length - 1; i >= 0; i--) if (!usable(list[i].provider)) list.splice(i, 1)
+        if (!list.length) {
           if (!running.size) finish(reject, new BrainError(worst(failures), 'No model could answer.', { failures }))
           return
         }
         if (running.size >= MAX_RUNNING) return
-        next++
+        // When a whole service hangs, its other models hang too. The third to be asked is somebody else.
+        const asked = [...running.keys()].map(({ provider }) => provider)
+        const pick = list.findIndex(({ provider }) => asked.filter((one) => one === provider).length < 2)
+        const [route] = list.splice(pick < 0 ? 0 : pick, 1)
         const at = now()
         running.set(route, at)
         attempt(route, question, AbortSignal.any([outer, AbortSignal.timeout(attemptMs)])).then((value) => {
@@ -442,7 +553,7 @@ export function createBrain({
   }
 
   // The most useful reason to show when nothing worked: one the person can act on comes first.
-  const SEVERITY = ['key', 'blocked-key', 'disabled', 'region', 'credit', 'offline', 'quota-day', 'not-free', 'quota', 'denied', 'busy', 'slow', 'gone', 'length', 'blocked', 'invalid', 'empty', 'refused']
+  const SEVERITY = ['key', 'blocked-key', 'disabled', 'region', 'credit', 'offline', 'quota-day', 'not-free', 'quota', 'denied', 'busy', 'slow', 'gone', 'length', 'blocked', 'invalid', 'empty', 'refused', 'large', 'blind']
   const worst = (failures) => {
     const codes = new Set(failures.map(({ code }) => code))
     // One wrong key is no reason to blame it for everything when another provider is just busy.
@@ -474,6 +585,35 @@ export function createBrain({
     },
   }
 
+  // Some services have no free model with eyes. Theirs is a question in words.
+  const PROBE_WORDS = {
+    system: 'You check a connection. Answer with JSON only.', text: 'Answer {"color":"red"}.', quick: true, maxTokens: 1024, accept: PROBE.accept,
+  }
+
+  /** What was said in a recording, by a service that only writes down speech. Quick and exact, and it does not think about it. */
+  async function transcribe(wav, { signal, hint = '', language = 'ar', limitMs = 6000 } = {}) {
+    if (!usable('groq')) return null
+    const state = memory('groq')
+    for (const model of modelsOf('groq', 'write')) {
+      const id = 'groq/' + model
+      if ((state.paused.get(id) ?? 0) > now()) continue
+      const form = new FormData()
+      form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
+      for (const [name, value] of Object.entries({ model, language, temperature: '0', response_format: 'json', ...(hint && { prompt: hint }) })) form.append(name, value)
+      const at = now()
+      try {
+        const { data, refused } = await call('groq', SERVICE.groq.base + '/audio/transcriptions', { form, signal: AbortSignal.any([AbortSignal.timeout(limitMs), ...(signal ? [signal] : [])]) })
+        if (refused) throw new BrainError(refused.code, refused.message, { refused })
+        note('groq', 'ok', { ms: now() - at, model })
+        return typeof data?.text === 'string' ? data.text.trim() : ''
+      } catch (error) {
+        signal?.throwIfAborted()
+        settle({ id, provider: 'groq', model }, error instanceof BrainError ? error : new BrainError('slow'), now() - at)
+      }
+    }
+    return null
+  }
+
   /**
    * Try a key for the settings page. `ok` means the key itself is right. `ready` means a model
    * answered just now; a right key whose models are busy is still kept and used later.
@@ -486,8 +626,14 @@ export function createBrain({
     state.slow.clear()
     let detail = {}
     try {
+      state.blind.clear()
       if (provider === 'google') await listGoogle(signal, true)
-      else {
+      else if (SERVICE[provider].usual) {
+        await listModels(provider, signal, true).catch((error) => {
+          signal?.throwIfAborted()
+          if (error instanceof BrainError && error.code !== 'offline') throw error
+        })
+      } else {
         const { data, refused } = await call(provider, provider === 'deepseek' ? '/user/balance' : '/api/v1/key', { signal: AbortSignal.any([AbortSignal.timeout(9000), ...(signal ? [signal] : [])]) }).catch((error) => {
           signal?.throwIfAborted()
           return { data: null, failed: error }
@@ -506,7 +652,8 @@ export function createBrain({
         }
         if (provider === 'openrouter' && data?.data) detail = { left: data.data.limit_remaining ?? null }
       }
-      const { ms } = await ask({ ...PROBE, image }, { kind: 'see', signal, only: provider, budgetMs: 28_000, waits: [2200, 1500] })
+      const eyes = provider !== 'groq' && provider !== 'orcarouter'
+      const { ms } = await ask(eyes ? { ...PROBE, image } : PROBE_WORDS, { kind: eyes ? 'see' : 'quick', signal, only: provider, budgetMs: 28_000, waits: [2200, 1500] })
       return { ok: true, ready: true, code: 'ok', ms, ...detail }
     } catch (error) {
       signal?.throwIfAborted()
@@ -523,10 +670,13 @@ export function createBrain({
     routes,
     connected: () => PROVIDERS.filter((provider) => getKey(provider)),
     ready: () => PROVIDERS.some((provider) => usable(provider)),
-    hears: () => usable('google') || (usable('openrouter') && (memory('openrouter').paused.get('openrouter/auto') ?? 0) <= now()),
+    hears: () => usable('google') || usable('groq') || (usable('openrouter') && (memory('openrouter').paused.get('openrouter/auto') ?? 0) <= now()),
+    transcribe,
+    writes: () => usable('groq'),
     /** Find out early which models exist, so the first request after starting is quick. */
     async warm(signal) {
-      if (usable('google')) await listGoogle(signal).catch(() => {})
+      await Promise.all(PROVIDERS.filter((provider) => usable(provider) && (provider === 'google' || SERVICE[provider].usual))
+        .map((provider) => (provider === 'google' ? listGoogle(signal) : listModels(provider, signal)).catch(() => {})))
     },
     forget(provider) {
       known.delete(provider)

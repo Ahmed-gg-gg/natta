@@ -13,13 +13,14 @@ export const FOLLOW_MS = 7000
 const JOIN_MS = 1700
 const LEAD = ['يا نطة ', 'نطة ']
 
-const YES = /^(?:ا+ه|اهه|ايوه|ايوا|ايوه يا نطه|نعم|تمام|ماشي|اوك|اوكي|موافق|اعمليها|اعملها|نفذي|يلا|كملي|كمل|اه تمام|اه يلا|اه اعمليها)$/
-const NO = /^(?:لا+|لاء|لا لا|لا شكرا|الغي|الغيها|بلاش|سيبيها|سيبك|لا بلاش|متعمليش|متعمليهاش|استني لا)$/
+const SURE = '(?:ا+ه|اهه|ايوه|ايوا|ايواه|نعم|تمام|ماشي|اوك|اوكي|موافق|موافقه|متاكد|متاكده|متاكد جدا|مية في الميه|اكيد|طبعا|بالتاكيد|اعمليها|اعملها|اعمل|اعملي|نفذي|نفذ|يلا|كملي|كمل|دلوقتي|اقفل|اقفله|اقفليه|اقفلي|امسحي|امسحيه|امسحيها|ابعتي|ابعتيها|ادفعي|نزليه|نزليها|ثبتيه|ثبتيها|yes|ok|sure)'
+const YES = new RegExp(`^(?:انا )?${SURE}(?: (?:يا نطه|نطه|انا|${SURE}))*$`)
+const NO = /^(?:لا+|لاء|لا لا|لا شكرا|لا خلاص|الغي|الغيها|بلاش|سيبيها|سيبيه|سيبك|سيبه|لا بلاش|لا متقفليش|متقفليش|متقفليهوش|متعمليش|متعمليهاش|مش متاكد|مش عايز|لا مش عايز|استني|استني لا|وقفي|no)(?: يا نطه)?$/
 const unfinished = (text) => unfinishedArabic(text) || unfinishedArabic(commandText(text))
 const plain = (text) => normalizeArabic(text).replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim()
 
 export function createListener({
-  isKnown, phrases = () => [], hearing = null, context = () => ({}), onAwake = () => {}, onUnderstanding = () => {}, onRequest = () => {}, onAnswer = () => {}, onStop = () => {},
+  isKnown, phrases = () => [], hearing = null, context = () => ({}), onAwake = () => {}, onUnderstanding = () => {}, onRequest = () => {}, onAnswer = () => {}, onQuiet = () => {}, onStop = () => {},
   onLost = () => {}, onIgnored = () => {}, now = () => Date.now(), needName = () => true, useCloud = () => true, timers = { set: setTimeout, clear: clearTimeout },
 } = {}) {
   let awakeUntil = 0
@@ -57,19 +58,19 @@ export function createListener({
     return match && (!match.phrase.careful || match.score >= 0.78) ? match.text : null
   }
 
-  function give(text, source) {
+  function give(text, source, steps = null) {
     awakeUntil = 0
     timers.clear(timer)
     onAwake(false)
     followUntil = now() + FOLLOW_MS
-    onRequest(text, { source })
+    onRequest(text, { source, steps })
   }
 
-  async function listenAgain(samples, guess) {
+  async function listenAgain(samples, guess, sure) {
     if (!hearing || !useCloud() || !hearing.available()) return null
     current = new AbortController()
     try {
-      return await hearing.hear(samples, { guess, signal: current.signal })
+      return await hearing.hear(samples, { guess, sure, signal: current.signal })
     } catch {
       return null
     } finally {
@@ -79,13 +80,15 @@ export function createListener({
 
   async function understand({ text, samples }, run) {
     const said = plain(text)
-    const { asking = false, working = false } = context()
+    const { asking = false, working = false, ringing = false } = context()
     const name = findName(text)
     const bare = name ? plain(name.rest) : said
     if (asking) {
       if (YES.test(bare)) return onAnswer(true)
       if (NO.test(bare)) return onAnswer(false)
     }
+    // "تمام", "خلاص", "شكرا": the reminder was heard.
+    if (ringing && (YES.test(bare) || NO.test(bare) || /^(?:خلاص|شكرا|عرفت|حاضر|اسكتي|كفايه)$/.test(bare))) return onQuiet()
     if ((working || asking) && arabicControl(name ? name.rest : text) === 'stop') return onStop()
 
     const called = Boolean(name)
@@ -104,7 +107,7 @@ export function createListener({
     // Not certain that she was called: ask the model that can hear, or let it go.
     if (!sure && !(hearing && useCloud() && hearing.available())) return onIgnored(text)
     if (sure) onUnderstanding(true)
-    const heard = await listenAgain(samples, text)
+    const heard = await listenAgain(samples, text, sure)
     if (run !== generation) return
     if (sure) onUnderstanding(false)
     if (heard) {
@@ -117,7 +120,7 @@ export function createListener({
       if (arabicControl(words) === 'stop' && (working || asking)) return onStop()
       // Without a name in an open microphone only things said to an assistant count.
       if (!needName() && !again && !awake() && !heard.called && !isKnown(words) && !soundsLikeRequest(words)) return onIgnored(words)
-      return give(words, 'cloud')
+      return give(words, 'cloud', heard.steps ?? null)
     }
     if (!sure) return onIgnored(text)
     const guess = local(request, name ? text : null, 0.6)

@@ -328,6 +328,8 @@ function request(text) {
 
 // The folded command without courtesy words, for other local grammars.
 export const commandText = (text) => request(text).text
+/** The same, with a way back to the words as they were written: `{ text, original(from, to) }`. */
+export const readCommand = (text) => request(text)
 
 const A_LITTLE = '(?: (?<little>شويه|شوي|حبه|سنه|قليلا|بسيط))?'
 const DISTANCE = '(?: (?<px>\\d{1,4})(?: ?(?:بكسل|px))?)?'

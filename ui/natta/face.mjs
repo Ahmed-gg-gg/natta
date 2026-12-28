@@ -1,5 +1,5 @@
 // Which face the island shows. Pure rules, so they can be tested without a window.
-import { askText, doneText, engineText, NOTE, NOTE_TITLE, workText } from './copy.mjs'
+import { askText, doingText, doneText, engineText, NOTE, NOTE_TITLE, workText } from './copy.mjs'
 
 // One line fits in the bar. Longer sentences get a card.
 export const LINE = 40
@@ -11,6 +11,17 @@ const told = (failed, text, key, at) => ({
   kind: failed ? 'error' : 'done', size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? (failed ? 'منفعتش' : 'تمام') : text, text, key, until: at + stays(text, failed ? 5000 : 3000),
 })
 
+/** An answer with more to it than one sentence: a choice, other choices, points, sources. */
+export const hasMore = (result) => Boolean(result && (result.best || result.others?.length || result.points?.length || result.message))
+function answered(task, key) {
+  const { result } = task
+  const text = doneText(task)
+  const long = hasMore(result) || [...text].length > LINE
+  const size = [...text].length + (result.points ?? []).join('').length + (result.best ? 90 + (result.others?.length ?? 0) * 40 : 0)
+  return { kind: 'done', size: long ? 'card' : 'wide', title: result.best ? 'لقيت لك الأحسن' : long ? 'نطّة' : text, text, key, result, until: task.at + (long ? Math.min(75_000, 9000 + size * 75) : stays(text, 4500)) }
+}
+const RINGS_MS = 3 * 60_000
+
 const HELD = {
   condition: 'مش قادرة أتأكد إذا كانت موجودة. أكمّل باقي الحاجات؟',
   failed: 'الحاجة دي منفعتش. أكمّل الباقي؟',
@@ -19,6 +30,9 @@ const HELD = {
 export function faceOf({ view, open = false, speaking = false, now = Date.now(), dismissed = null }) {
   const { task, queue, voice, note, mic } = view
   const seen = (key) => dismissed === key
+  const { ringing } = view
+  if (ringing && !seen('ring' + ringing.id) && now - ringing.at < RINGS_MS && task.phase !== 'review')
+    return { kind: 'ringing', size: 'card', title: ringing.late ? 'فات ميعاده' : 'تذكير', text: ringing.text || 'الميعاد جه.', key: 'ring' + ringing.id, until: ringing.at + RINGS_MS }
   if (task.phase === 'review') return { kind: 'review', size: 'card', ...askText(task), key: 'review' + task.id }
   if (queue?.held) return { kind: 'held', size: 'card', title: 'أكمّل؟', text: HELD[queue.held.reason] ?? HELD.failed, key: 'held' }
   if (task.phase === 'paused') return { kind: 'paused', size: 'card', title: 'وقفت', text: engineText(task.text), key: 'paused' }
@@ -38,11 +52,11 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   if (['thinking', 'running'].includes(task.phase)) {
     const items = queue?.active ? queue.items : []
     const at = items.filter((item) => !['waiting', 'running'].includes(item.status)).length + 1
-    return { kind: 'working', size: 'wide', title: task.phase === 'running' ? workText(task.text) : 'بشوف…', step: items.length > 1 ? `${Math.min(at, items.length)}/${items.length}` : '', key: 'working' }
+    return { kind: 'working', size: 'wide', title: task.doing ? doingText(task.doing) : task.phase === 'running' ? workText(task.text) : 'بشوف…', step: items.length > 1 ? `${Math.min(at, items.length)}/${items.length}` : '', key: 'working' }
   }
   if (task.phase === 'done' || task.phase === 'error') {
     const failed = task.phase === 'error'
-    const face = told(failed, failed ? engineText(task.text) : doneText(task), task.phase + task.at, task.at)
+    const face = !failed && task.result ? answered(task, task.phase + task.at) : told(failed, failed ? engineText(task.text) : doneText(task), task.phase + task.at, task.at)
     if (!seen(face.key) && now < face.until) return face
   }
   const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'

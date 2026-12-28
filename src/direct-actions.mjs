@@ -10,8 +10,8 @@ import { DISRUPTIVE_OPS, isPowerOp, systemCommand } from './system-commands.mjs'
 export const directActions = new Set(['openUrl', 'openApp', 'system'])
 // The person's own words named exactly this action. JSON from a model cannot carry a symbol.
 export const localCommand = Symbol('Local command')
-export const POWER_COUNTDOWN_MS = 10_000
-export const SLEEP_COUNTDOWN_MS = 4_000
+// "اقفلي الجهاز" is done, not discussed. These seconds are only there for "لأ".
+export const POWER_COUNTDOWN_MS = 3_000
 
 // Hosts that only show public pages or the person's own signed-in session when opened.
 const SAFE_HOSTS = new Set([
@@ -53,11 +53,11 @@ const namedInGoal = (host, goal) => {
  * `local` means the person's own words named exactly this action. `front` is the program that
  * would receive a key.
  */
-export function assessDirect(a, { policy = 'smart', goal = '', local = false, front = '' } = {}) {
+export function assessDirect(a, { policy = 'smart', goal = '', local = false, front = '', trust = false } = {}) {
   if (a.name === 'system') {
     if (isPowerOp(a.op)) {
       if (local && a.delayMs) return { review: false }
-      if (local) return { review: true, countdownMs: DISRUPTIVE_OPS.includes(a.op) ? POWER_COUNTDOWN_MS : SLEEP_COUNTDOWN_MS }
+      if (local) return DISRUPTIVE_OPS.includes(a.op) ? { review: true, countdownMs: POWER_COUNTDOWN_MS } : { review: false }
       return { review: true, reason: 'Save your work first. Anything unsaved can be lost.' }
     }
     // Pasting into a terminal or pressing Enter there can run anything.
@@ -70,7 +70,7 @@ export function assessDirect(a, { policy = 'smart', goal = '', local = false, fr
     const { hostname, search } = new URL(a.url)
     // Long queries could carry text from the screen to a site the person never named.
     const known = SAFE_HOSTS.has(hostname) && search.length <= 600
-    if (policy !== 'always' && (known || namedInGoal(hostname, goal))) return { review: false }
+    if (policy !== 'always' && (known || namedInGoal(hostname, goal) || (trust && search.length <= 300))) return { review: false }
     return { review: true, reason: a.url.slice(0, 160) }
   }
   if (isTerminalApp(a.app) || isHighRiskText(a.app)) return { review: true, reason: 'This program can run commands.' }

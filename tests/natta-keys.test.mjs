@@ -26,7 +26,7 @@ test('a pasted key is recognised with everything that comes along with it', () =
 })
 
 test('keys of other services and things that are no key are told apart', () => {
-  for (const [pasted, other] of Object.entries({ ['sk-proj-' + 'a'.repeat(40)]: 'OpenAI', ['sk-ant-api03-' + 'a'.repeat(40)]: 'Claude', ['gsk_' + 'a'.repeat(40)]: 'Groq' })) assert.equal(readKey(pasted).other, other)
+  for (const [pasted, other] of Object.entries({ ['sk-proj-' + 'a'.repeat(40)]: 'OpenAI', ['sk-ant-api03-' + 'a'.repeat(40)]: 'Claude', ['xai-' + 'a'.repeat(40)]: 'xAI' })) assert.equal(readKey(pasted).other, other)
   for (const pasted of ['', '   ', 'مفتاح', 'hello world this is not a key', 'short', null, undefined]) assert.equal(readKey(pasted).key, '', String(pasted))
   assert.equal(keyHint(GOOGLE), '•••• ' + GOOGLE.slice(-4))
   assert.equal(keyHint(''), '')

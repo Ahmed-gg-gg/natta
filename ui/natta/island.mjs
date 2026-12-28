@@ -1,5 +1,5 @@
 // The island: a face, a wave that follows the voice, and a card when there is something to say.
-import { doneText, engineText, MIC, secondsText } from './copy.mjs'
+import { doneText, engineText, facts, MIC, secondsText } from './copy.mjs'
 import { faceOf } from './face.mjs'
 import { ICONS } from './icons.mjs'
 import { createMic } from './mic.mjs'
@@ -9,6 +9,7 @@ const WINDOW = 480
 const TOP = 8
 const WIDTH = { pill: 176, wide: 324, card: 408 }
 const BAR = { pill: 38, wide: 48, card: 48 }
+const MOST = 440
 const root = document.getElementById('island')
 
 const make = (tag, className = '', props = {}, ...children) => {
@@ -49,7 +50,13 @@ const dot = make('i', 'dot')
 const hintText = make('span')
 const hint = make('p', 'hint', {}, dot, hintText)
 const list = make('ul', 'list')
-const card = make('div', 'card', {}, say, message, why, row, ask, list, hint)
+// The answer of a comparison: the best one large, the others below it, and where it was read.
+const best = make('button', 'best', { type: 'button' })
+const points = make('ul', 'points')
+const others = make('div', 'others')
+const sources = make('div', 'sources')
+const heard = make('button', 'big yes', { type: 'button', onclick: () => bridge.call('hush') }, make('span', '', { textContent: 'تمام' }))
+const card = make('div', 'card', {}, best, say, points, others, sources, message, why, row, heard, ask, list, hint)
 const live = make('span', 'live')
 live.setAttribute('aria-live', 'polite')
 const glass = make('div', 'glass', {}, make('div', 'bar', {}, face, wave, mic, halt, close), card)
@@ -99,7 +106,7 @@ const setText = (node, text) => {
 }
 function render() {
   if (!view) return
-  const now = faceOf({ view, open, speaking, dismissed })
+  const now = faceOf({ view, open, speaking, dismissed, ...(hover && shown?.result && { now: Math.min(Date.now(), shown.until - 1) }) })
   const before = shown
   shown = now
   root.dataset.kind = now.kind
@@ -113,8 +120,8 @@ function render() {
   setText(step, now.step ?? '')
   step.hidden = !now.step
   marks.done.dataset.off = String(now.kind !== 'done')
-  marks.warn.dataset.off = String(!['error', 'review'].includes(now.kind))
-  marks.logo.dataset.off = String(['done', 'error', 'review'].includes(now.kind))
+  marks.warn.dataset.off = String(!['error', 'review', 'ringing'].includes(now.kind))
+  marks.logo.dataset.off = String(['done', 'error', 'review', 'ringing'].includes(now.kind))
 
   const working = now.kind === 'working'
   const asking = ['review', 'held', 'paused'].includes(now.kind)
@@ -125,7 +132,7 @@ function render() {
   mic.classList.toggle('off', !view.mic.on)
   mic.innerHTML = view.mic.on && !now.quiet ? ICONS.mic : ICONS.micOff
   mic.title = view.mic.on ? 'اقفل المايك' : 'افتح المايك'
-  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open'].includes(now.kind)
+  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind)
   close.hidden = !(now.kind === 'open' || (now.size === 'card' && ['done', 'error', 'note'].includes(now.kind)))
 
   // The card.
@@ -137,6 +144,9 @@ function render() {
   why.hidden = !why.textContent
   message.hidden = !(now.kind === 'review' && task.message?.text)
   if (!message.hidden) message.replaceChildren(...(task.message.recipient ? [make('b', '', { textContent: 'لـ ' + task.message.recipient })] : []), task.message.text)
+  showResult(now.size === 'card' ? now.result : null)
+  heard.hidden = now.kind !== 'ringing'
+  if (now.kind === 'ringing' && before?.key !== now.key) void ring(now.key)
   row.hidden = !asking
   setText(yes.firstChild, now.kind === 'review' ? now.yes : 'كمّلي')
   setText(no, now.kind === 'review' ? 'لأ' : now.kind === 'held' && queue.held.reason === 'condition' ? 'عدّيها' : 'خلاص كده')
@@ -163,6 +173,43 @@ function render() {
   animate()
 }
 
+const chip = (text, className = '') => make('span', className, { textContent: text, dir: 'auto' })
+let drawn = null
+function showResult(result) {
+  if (drawn === (result?.id ?? null)) return
+  drawn = result?.id ?? null
+  const go = (it) => ({ type: 'button', disabled: it.n === undefined, onclick: () => bridge.call('link', { id: result.id, n: it.n }) })
+  best.hidden = !result?.best
+  if (result?.best) {
+    Object.assign(best, go(result.best))
+    best.replaceChildren(make('b', '', { textContent: result.best.name, dir: 'auto' }), make('span', 'facts', {}, ...facts(result.best).map((text, i) => chip(text, i ? '' : 'price'))), ...(result.best.why ? [make('small', '', { textContent: result.best.why, dir: 'auto' })] : []))
+  }
+  points.replaceChildren(...(result?.points ?? []).map((text) => make('li', '', { textContent: text, dir: 'auto' })))
+  points.hidden = !points.children.length
+  others.replaceChildren(...(result?.others ?? []).map((it) => make('button', '', { ...go(it), title: it.why ?? '' }, make('b', '', { textContent: it.name, dir: 'auto' }), make('span', '', { textContent: facts(it).filter((_, i) => i !== 1 || !it.stars).join(' · '), dir: 'auto' }))))
+  others.hidden = !others.children.length
+  sources.replaceChildren(...(result?.sources ?? []).slice(0, 5).map((it) => make('button', '', { ...go(it), textContent: it.site, title: it.title ?? it.site, dir: 'ltr' })))
+  sources.hidden = !sources.children.length
+}
+/** A soft bell, three times. Reminders are the only thing Natta makes a sound for. */
+async function ring(key) {
+  const sound = new AudioContext()
+  for (let n = 0; n < 3 && shown?.key === key; n++) {
+    for (const [i, tone] of [880, 1174.7, 1568].entries()) {
+      const at = sound.currentTime + i * 0.16
+      const bell = new OscillatorNode(sound, { frequency: tone })
+      const loud = new GainNode(sound, { gain: 0 })
+      loud.gain.linearRampToValueAtTime(0.16, at + 0.02)
+      loud.gain.exponentialRampToValueAtTime(0.0008, at + 1.1)
+      bell.connect(loud).connect(sound.destination)
+      bell.start(at)
+      bell.stop(at + 1.2)
+    }
+    await new Promise((next) => setTimeout(next, 2200))
+  }
+  await sound.close()
+}
+
 const left = () => (view?.task.until ? Math.max(0, view.task.until - Date.now()) : 0)
 const counted = (text) => text.replace('{n}', secondsText(Math.max(1, Math.ceil(left() / 1000))))
 
@@ -174,7 +221,7 @@ function lastWords() {
 
 function layout(now) {
   const width = now.size === 'pill' ? WIDTH.pill + (hover && !now.quiet ? 6 : 0) : WIDTH[now.size]
-  const height = BAR[now.size] + (now.size === 'card' ? Math.min(330, card.offsetHeight) : 0)
+  const height = BAR[now.size] + (now.size === 'card' ? Math.min(MOST, card.offsetHeight) : 0)
   root.style.width = width + 'px'
   root.style.height = height + 'px'
   const shape = { x: (WINDOW - width) / 2, y: TOP, width, height }
@@ -193,7 +240,7 @@ function animate() {
 function tick(time) {
   frame = 0
   if (!shown) return
-  const target = { speaking: 0.32 + level * 0.68, awake: 0.8 + level * 0.2, understanding: 0.72, working: 0.6, review: 0.85, held: 0.5, paused: 0.4, done: 0.55, error: 0.75 }[shown.kind] ?? 0
+  const target = { speaking: 0.32 + level * 0.68, awake: 0.8 + level * 0.2, understanding: 0.72, working: 0.6, review: 0.85, ringing: 0.9, held: 0.5, paused: 0.4, done: 0.55, error: 0.75 }[shown.kind] ?? 0
   glow += (target - glow) * (target > glow ? 0.22 : 0.07)
   level *= 0.88
   root.style.setProperty('--glow', glow.toFixed(3))

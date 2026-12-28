@@ -9,6 +9,7 @@ export const DEFAULTS = Object.freeze({
   needName: true, // only sentences with "يا نطة" count
   cloud: true, // a connected model listens again to sentences meant for her
   policy: 'turbo', // turbo: asks only before risky steps; smart: asks more; always: asks every time
+  openPages: true, // after a comparison the pages of the best choices open in the browser
   atLogin: true,
   hideInFullscreen: true,
   welcomed: false,

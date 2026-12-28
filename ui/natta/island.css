@@ -208,3 +208,24 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
 }
+
+/* An answer with a choice in it. */
+.best, .others button, .sources button { font: inherit; color: inherit; border: 0; cursor: pointer; text-align: start; }
+.best:disabled, .others button:disabled, .sources button:disabled { cursor: default; }
+.best { display: grid; gap: 7px; width: 100%; margin: 0 0 11px; padding: 13px 15px; border-radius: 20px; background: linear-gradient(160deg, rgba(124, 196, 255, 0.2), rgba(154, 140, 255, 0.12)); box-shadow: inset 0 0 0 0.8px rgba(160, 212, 255, 0.34); transition: background 0.2s; }
+.best:hover:enabled { background: linear-gradient(160deg, rgba(124, 196, 255, 0.3), rgba(154, 140, 255, 0.18)); }
+.best b { font-size: 15.5px; font-weight: 700; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.best small { font-size: 12.5px; line-height: 1.6; color: rgba(236, 243, 255, 0.82); }
+.facts { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12.5px; color: var(--soft); }
+.facts .price { font-size: 15px; font-weight: 700; color: var(--mint); }
+.points { margin: 8px 0 0; padding: 0 16px 0 0; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.65; color: rgba(236, 243, 255, 0.88); max-height: 170px; overflow: auto; user-select: text; }
+.points li::marker { color: var(--blue); }
+.others { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 11px; }
+.others button { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 9px 13px; border-radius: 15px; background: rgba(255, 255, 255, 0.07); font-size: 13px; transition: background 0.2s; }
+.others button:hover:enabled { background: rgba(255, 255, 255, 0.14); }
+.others b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.others span { flex: none; color: var(--soft); font-size: 12.5px; }
+.sources { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 11px; }
+.sources button { padding: 3px 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.06); font-size: 11px; color: var(--faint); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sources button:hover:enabled { color: #fff; background: rgba(255, 255, 255, 0.13); }
+.card > .big.yes { width: 100%; margin-top: 13px; }

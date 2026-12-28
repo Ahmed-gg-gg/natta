@@ -16,6 +16,7 @@ import {
   mentionsEveryoneArabic,
   stripSendArabic,
 } from './arabic.mjs'
+import { assessTrustedFloor } from './trusted-floor.mjs'
 
 export const ASK_POLICIES = Object.freeze(['always', 'smart', 'turbo'])
 const ASK_POLICY_SET = new Set(ASK_POLICIES)
@@ -602,6 +603,13 @@ export function evaluateApproval(a, config, ctx = {}) {
   }
 
   const isFlow = Boolean(ctx.flow || ctx.workflow)
+  // The person said what to do and wants no further questions about it, except the few that matter.
+  if (config.trustRequest === true && explicitPolicy === 'turbo' && !isFlow && !ctx.external && !ctx.live) {
+    const floor = assessTrustedFloor(a, ctx)
+    return {
+      policy, requiresReview: floor.blocked, safetyFloor: floor.reason, reviewReason: floor.message, allowCountdown: false, allowGrouped: false, reuseApproval: false, autoAllowed: !floor.blocked,
+    }
+  }
   const allowTurboSend = canUseTurboSend(config, { ...ctx, flow: isFlow })
 
   // Stage ②: Unwaivable safety floor across all three policies.

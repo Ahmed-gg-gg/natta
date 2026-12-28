@@ -5,14 +5,15 @@ const INVISIBLE = /[\u0000-\u001f\u007f\u00a0\u00ad\u061c\u200b-\u200f\u2028-\u2
 const SHAPES = [
   ['google', /AIza[\w-]{30,}|AQ\.[\w-]{20,}/],
   ['openrouter', /sk-or-[\w-]{20,}/],
+  ['groq', /gsk_\w{20,}/],
+  ['nvidia', /nvapi-[\w-]{20,}/],
+  ['orcarouter', /sk-orca[\w-]{16,}/],
   ['deepseek', /sk-[0-9a-f]{32}(?![\w-])/],
 ]
 // Real keys of services Natta does not use. Saying so beats "wrong key".
 const OTHERS = [
   ['OpenAI', /sk-(?:proj|svcacct|admin)-[\w-]{20,}/],
   ['Claude', /sk-ant-[\w-]{20,}/],
-  ['Groq', /gsk_\w{20,}/],
-  ['NVIDIA', /nvapi-[\w-]{20,}/],
   ['xAI', /xai-\w{20,}/],
   ['Hugging Face', /hf_\w{20,}/],
 ]

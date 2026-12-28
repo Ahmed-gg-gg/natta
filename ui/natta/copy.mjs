@@ -3,9 +3,12 @@ import { t } from '../language.mjs'
 import { engineArabic, errorCode } from './engine-ar.mjs'
 
 export const PROVIDER = {
-  google: { name: 'جوجل', full: 'Google AI Studio', about: 'ليه رصيد مجاني كل يوم. ابدأ بيه.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
+  google: { name: 'جوجل', full: 'Google AI Studio', about: 'الأساس: مجاني كل يوم، وبيشوف ويسمع. ابدأ بيه.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
+  nvidia: { name: 'إنفيديا', full: 'NVIDIA', about: 'مجاني، 40 طلب في الدقيقة، وبيشوف الشاشة. بيطلب رقم موبايل.', page: 'build.nvidia.com', starts: 'المفتاح بيبدأ بـ nvapi-' },
+  groq: { name: 'جروك', full: 'Groq', about: 'مجاني وأسرع واحد في الرد والسمع. حوالي 100 طلب في اليوم.', page: 'console.groq.com', starts: 'المفتاح بيبدأ بـ gsk_' },
   deepseek: { name: 'ديب سيك', full: 'DeepSeek', about: 'رخيص جدًا وسريع. محتاج شحن رصيد بسيط.', page: 'platform.deepseek.com', starts: 'المفتاح بيبدأ بـ sk-' },
   openrouter: { name: 'أوبن راوتر', full: 'OpenRouter', about: 'هو اللي بيختار النموذج المناسب لوحده.', page: 'openrouter.ai', starts: 'المفتاح بيبدأ بـ sk-or-' },
+  orcarouter: { name: 'أوركا راوتر', full: 'OrcaRouter', about: 'فيه نماذج مجانية. لازم تربط حساب جيت هاب قديم شوية.', page: 'orcarouter.ai', starts: 'انسخ المفتاح كامل زي ما هو' },
 }
 
 // Why a model did not answer. `who` is the provider, when it is known.
@@ -86,14 +89,32 @@ export function workText(raw) {
   return other ? short(site(other), 40) : 'بشتغل عليها…'
 }
 
-const POWER = { 'Shut down the computer': ['أقفل الجهاز؟', 'هيقفل'], 'Restart the computer': ['أعمل ريستارت؟', 'هيعمل ريستارت'], 'Put the computer to sleep': ['أنيّم الجهاز؟', 'هينام'], 'Hibernate the computer': ['أنيّم الجهاز؟', 'هينام'], 'Sign out of the computer': ['أسجّل خروج؟', 'هيخرج من حسابك'] }
+/** The same for the things she does without the mouse. */
+export function doingText({ stage, site: place, name = '' } = {}) {
+  const what = short(String(name), 20)
+  return {
+    search: 'بدوّر…', read: `بشوف ${short(String(place ?? 'موقع'), 20)}…`, compare: 'بقارن بينهم…', weather: 'بشوف الجو…', money: 'بشوف السعر…', prayer: 'بشوف المواعيد…', play: `بشغّل ${what}…`, write: 'بكتب…', file: 'بدوّر على الملف…',
+    look: 'ببص على الشاشة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
+  }[stage] ?? 'بشتغل عليها…'
+}
+/** "2,199 جنيه", "★ 4.4 (1,203)", "أمازون" */
+export const facts = ({ price, stars, votes, site: place }) => [price, stars && `★ ${stars}${votes ? ` (${votes.toLocaleString('en-US')})` : ''}`, place].filter(Boolean)
+
+// With a countdown it is under way already. Without one only a model thinks that this was meant.
+const POWER = { 'Shut down the computer': ['بقفل الجهاز', 'أقفل الجهاز؟'], 'Restart the computer': ['بعمل ريستارت', 'أعمل ريستارت؟'], 'Put the computer to sleep': ['بنيّم الجهاز', 'أنيّم الجهاز؟'], 'Hibernate the computer': ['بنيّم الجهاز', 'أنيّم الجهاز؟'], 'Sign out of the computer': ['بسجّل خروج', 'أسجّل خروج؟'] }
+const MINE = { shutdown: 'أقفل الجهاز؟', restart: 'أعمل ريستارت؟', sleep: 'أنيّم الجهاز؟' }
+const SURE = 'قول «متأكد» أو «لأ».'
 /** The question she asks before a step that needs a yes. */
 export function askText(task) {
   // The engine has no description for opening a program, only the reason why it asks.
   const raw = String(task.text && task.text !== 'undefined' ? task.text : task.review ?? '')
   const reasonText = engineText(task.review)
-  if (task.message) return { title: 'أبعتها؟', text: '', why: '', yes: 'أيوه، ابعتيها' }
-  if (POWER[raw]) return { title: POWER[raw][0], text: task.until ? `${POWER[raw][1]} لوحده بعد {n}. لو مش عايز قول «لأ».` : reasonText || 'احفظ شغلك الأول.', why: '', yes: 'دلوقتي' }
+  if (task.question) {
+    const { what, name } = task.question
+    return { title: 'متأكد؟', text: what === 'install' ? `هنزّل ${name} وأثبّته على الجهاز.` : MINE[what] ?? '', why: SURE, yes: 'متأكد' }
+  }
+  if (task.message) return { title: 'أبعتها؟', text: '', why: SURE, yes: 'ابعتيها' }
+  if (POWER[raw]) return task.until ? { title: POWER[raw][0], text: 'بعد {n}. لو غيّرت رأيك قول «لأ».', why: '', yes: 'دلوقتي' } : { title: 'متأكد؟', text: POWER[raw][1], why: SURE, yes: 'متأكد' }
   const program = PROGRAM.exec(raw)
   if (program) return { title: program[1] === '打开' ? 'أفتح ده؟' : 'أروح على ده؟', text: program[2], why: '', yes: program[1] === '打开' ? 'أيوه، افتحيه' : 'أيوه، روحي' }
   const opened = /^Open · (.+)$/.exec(raw)
@@ -102,7 +123,7 @@ export function askText(task) {
   if (typed) return { title: 'أكتب ده؟', text: typed[1], why: reasonText, yes: 'أيوه، اكتبيه' }
   const clicked = /^(?:点击|双击|右击)(?: \([^)]*\))?(?: · (.+))?$/.exec(raw)
   if (clicked) return { title: 'أدوس هنا؟', text: clicked[1] ? `على «${clicked[1]}»` : reasonText || 'في المكان اللي متعلّم على الشاشة.', why: clicked[1] ? reasonText : '', yes: 'أيوه، دوسي' }
-  return { title: 'أعملها؟', text: engineText(raw), why: reasonText, yes: 'أيوه، اعمليها' }
+  return { title: 'متأكد؟', text: engineText(raw), why: reasonText || SURE, yes: 'متأكد' }
 }
 export const secondsText = (n) => (n <= 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : n < 11 ? `${n} ثواني` : `${n} ثانية`)
 

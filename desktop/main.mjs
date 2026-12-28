@@ -24,7 +24,7 @@ import {
 } from './openai-realtime.mjs'
 import { IncrementalPlan, speechRoute, VoiceOnset } from './incremental.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { join, dirname } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
@@ -169,7 +169,8 @@ import { createSystemControl } from './system-control.mjs'
 import { createIslandStart } from './island-start.mjs'
 import { createNatta } from './natta-shell.mjs'
 import { createContinuation, loginItemApp } from './autostart.mjs'
-import { arabicControl, normalizeArabic } from '../src/arabic.mjs'
+import { arabicAppNames, arabicControl, normalizeArabic } from '../src/arabic.mjs'
+import { isTerminalApp } from '../src/safety-floor.mjs'
 import { clearsQueue, createTaskQueue, laterTasks, splitTasks } from '../src/task-queue.mjs'
 import { closingApp, isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
 import { browserAddress, quickPlan } from '../src/fast.mjs'
@@ -2150,7 +2151,7 @@ const host = {
                 ? 220
                 : 0
         // Give desktop UI transitions, focus/selection updates, smooth scrolling, search popovers and dropdown results a brief window to paint.
-        if (settleMs) await delay(settleMs, signal)
+        if (settleMs) await delay(nattaMode ? Math.round(settleMs * 0.7) : settleMs, signal)
         // Switching/opening another app (e.g. via Dock, Spotlight Enter, or double-click) takes longer to finish painting.
         if (!hasMoreInBatch && focusBefore != null) {
           if (focusToken() !== focusBefore) {
@@ -2779,7 +2780,7 @@ function handsSettings() {
   const ready = Boolean(config.brain?.connected().length)
   return {
     mode: ready ? 'vision' : 'local', ...(ready && { modelSlot: 'natta' }), brain: 'single', desktop: true, guide: false, dryRun: false, region: null, displayId: null,
-    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo', trustDirect: true,
+    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo', trustDirect: true, trustRequest: true,
   }
 }
 async function takeHands() {
@@ -2841,6 +2842,40 @@ const engine = {
   },
   aside: async (text) => systemControl.perform(parseSystemCommand(text)),
   takeHands,
+  // ---- single things for Natta's own steps. None of them needs a task or a picture. ----
+  openUrl: (url, signal = new AbortController().signal) => host.openAddress({ url }, signal),
+  async openApp(name, signal = new AbortController().signal) {
+    let { note } = await openAppByName(name, signal)
+    if (note) {
+      // Installed a minute ago, or called by its Arabic name.
+      const other = arabicAppNames(name)[0]
+      await Promise.race([startApps.refresh({ force: true }), delay(2500, signal)])
+      knownAppIndex.refresh()
+      ;({ note } = await openAppByName(name, signal))
+      if (note && other) ({ note } = await openAppByName(other, signal))
+    }
+    return { missing: Boolean(note) }
+  },
+  openPath: (path) => openInFront([basename(path), basename(path, extname(path))], () => shell.openPath(path), { signal: new AbortController().signal, changed: true, limit: 6000 }),
+  system: (command, signal) => systemControl.perform(command, signal),
+  /** Puts what was copied into the window in front. False when there is none, or when it could run there as a command. */
+  async paste(signal) {
+    if (process.platform === 'win32' || process.platform === 'linux') {
+      const names = systemControl.windows.frontNames()
+      if (!names.length || names.some(isTerminalApp)) return false
+    }
+    await takeHands()
+    signal?.throwIfAborted()
+    await systemControl.perform({ op: 'press', press: 'paste' }, signal)
+    return true
+  },
+  async picture(signal) {
+    await takeHands()
+    return image(signal, false)
+  },
+  front: () => systemControl.windows.frontNames().at(-1) ?? '',
+  /** One job on the screen, in the words of the mind. It is not taken apart again. */
+  run: (goal) => void Promise.resolve(session.submit(goal, { voice: false })).catch((error) => send('error', error.message)),
   /** From here on everything the engine says is about this request. */
   submit(text, { voice = false } = {}) {
     if (tryQueue(text, { voice, flow: null })) return

@@ -106,7 +106,7 @@ function renderHome() {
 const cards = {}
 const keysBox = make('div', 'keys')
 const keysNote = make('p', 'fine')
-pages.keys.append(make('h1', '', { textContent: 'المفاتيح' }), make('p', 'lead', { textContent: 'اربط واحد، أو التلاتة مع بعض وده الأحسن: لو واحد اتأخر أو خلص رصيده، التاني بيرد مكانه في ثانيتها. النموذج بيتحدد لوحده، مش هتختار حاجة.' }), keysBox, keysNote)
+pages.keys.append(make('h1', '', { textContent: 'المفاتيح' }), make('p', 'lead', { textContent: 'جوجل لوحده كفاية. وكل ما تربط أكتر تبقى أسرع وأقوى: لو واحد خلص رصيده، التاني بيرد مكانه في ثانيتها. النموذج بيتحدد لوحده.' }), keysBox, keysNote)
 for (const provider of Object.keys(PROVIDER)) {
   const { name, full, page: address, starts } = PROVIDER[provider]
   const tag = make('span', 'tag')
@@ -135,7 +135,7 @@ for (const provider of Object.keys(PROVIDER)) {
     const pasted = input.value
     const read = readKey(pasted)
     if (!pasted.trim()) return input.focus()
-    if (read.other) return fail(`ده مفتاح ${read.other}. أنا بشتغل بمفاتيح جوجل وديب سيك وأوبن راوتر.`)
+    if (read.other) return fail(`ده مفتاح ${read.other}. الخدمات اللي بشتغل بيها هي اللي قدامك هنا.`)
     if (!read.key) return fail(`ده مش شكل مفتاح. ${starts}.`)
     save.disabled = true
     const placed = await bridge.call('set-key', { provider, key: pasted })

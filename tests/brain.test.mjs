@@ -6,6 +6,7 @@ const can = (name) => ({ name: 'models/' + name, supportedGenerationMethods: ['g
 const MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].map(can)
 const image = 'data:image/png;base64,iVBORw0KGgo='
 const KEYS = { google: 'AIzaTestGoogleKey', deepseek: 'sk-deepseek-test', openrouter: 'sk-or-v1-test' }
+const MORE = { groq: 'gsk_test', nvidia: 'nvapi-test' }
 const googleSays = (value) => Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'hmm', thought: true }, { text: JSON.stringify(value) }] } }] })
 const chatSays = (value) => Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(value) } }] })
 const refuse = (status, error = {}, headers = {}) => Response.json({ error: { code: status, ...error } }, { status, headers })
@@ -20,7 +21,7 @@ function world(reply, { keys = KEYS, models = MODELS, waits = [40, 30], ...optio
   const bodies = []
   const send = async (target, init) => {
     const url = new URL(target)
-    const provider = { 'generativelanguage.googleapis.com': 'google', 'api.deepseek.com': 'deepseek', 'openrouter.ai': 'openrouter' }[url.hostname]
+    const provider = { 'generativelanguage.googleapis.com': 'google', 'api.deepseek.com': 'deepseek', 'openrouter.ai': 'openrouter', 'api.groq.com': 'groq', 'integrate.api.nvidia.com': 'nvidia' }[url.hostname]
     const key = provider === 'google' ? init.headers['x-goog-api-key'] : init.headers.Authorization.replace('Bearer ', '')
     assert.equal(key, keys[provider], 'each key only ever goes to its own service')
     assert.equal(target.includes(key), false, 'a key never appears in an address')
@@ -28,6 +29,8 @@ function world(reply, { keys = KEYS, models = MODELS, waits = [40, 30], ...optio
     if (url.pathname === '/v1beta/models') return (await reply?.('list', {}, init.signal)) ?? Response.json({ models })
     if (url.pathname === '/user/balance') return (await reply?.('balance', {}, init.signal)) ?? Response.json({ is_available: true })
     if (url.pathname === '/api/v1/key') return (await reply?.('key', {}, init.signal)) ?? Response.json({ data: { limit_remaining: 5 } })
+    if (/\/v1\/models$/.test(url.pathname)) return (await reply?.('list ' + provider, {}, init.signal)) ?? Response.json({ data: [{ id: 'openai/gpt-oss-120b' }, { id: 'whisper-large-v3-turbo' }, { id: 'qwen/qwen3.8-27b' }, { id: 'z-ai/glm-5.3-flash' }, { id: 'nvidia/embed' }] })
+    if (init.body instanceof FormData) return (await reply?.(init.body.get('model'), init.body, init.signal)) ?? Response.json({ text: ' يا نطة افتحي جوجل ' })
     const body = JSON.parse(init.body)
     const model = provider === 'google' ? /models\/([^:]+):/.exec(url.pathname)[1] : body.model
     asked.push(model)
@@ -35,28 +38,28 @@ function world(reply, { keys = KEYS, models = MODELS, waits = [40, 30], ...optio
     return (await reply?.(model, body, init.signal)) ?? (provider === 'google' ? googleSays({ from: model }) : chatSays({ from: model }))
   }
   let stored = null
-  const brain = createBrain({ getKey: (provider) => keys[provider] ?? '', send, patience: { see: waits, hear: waits, text: waits }, load: () => stored, save: (data) => (stored = structuredClone(data)), ...options })
+  const brain = createBrain({ getKey: (provider) => keys[provider] ?? '', send, patience: { quick: waits, see: waits, strong: waits, hear: waits, think: waits }, load: () => stored, save: (data) => (stored = structuredClone(data)), ...options })
   return { brain, asked, bodies, stored: () => stored }
 }
 const see = { system: 'JSON', text: 'go', image }
 
-test('the best Google model answers and nothing else is asked', async () => {
+test('a quick Google model answers and nothing else is asked', async () => {
   const { brain, asked, bodies } = world()
   const { value, provider } = await brain.ask(see)
-  assert.deepEqual(value, { from: 'gemini-helium' })
+  assert.deepEqual(value, { from: 'gemini-3.5-flash-lite' })
   assert.equal(provider, 'google')
-  assert.deepEqual(asked, ['gemini-helium'])
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite'])
   assert.deepEqual(bodies[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'LOW' })
   assert.equal(brain.status().google.state, 'ok')
 })
 
 test('a model that hangs does not hold anything up: the next one is asked alongside it and wins', async () => {
-  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-helium' ? wait(5000, signal) : undefined))
+  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-3.5-flash-lite' ? wait(5000, signal) : undefined))
   const started = performance.now()
   const { value } = await brain.ask(see)
-  assert.deepEqual(value, { from: 'gemini-4-hydrogen' })
+  assert.deepEqual(value, { from: 'gemini-3.1-flash-lite' })
   assert.ok(performance.now() - started < 1000)
-  assert.deepEqual(asked, ['gemini-helium', 'gemini-4-hydrogen'])
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
 })
 
 test('the failure from the video: Google holds requests for half a minute and then says 503', async () => {
@@ -70,23 +73,23 @@ test('the failure from the video: Google holds requests for half a minute and th
 test('a slow model is started later the next time', async () => {
   let clock = 1_000_000
   const { brain, asked } = world(async (model, _body, signal) => {
-    if (model !== 'gemini-helium') return undefined
+    if (model !== 'gemini-3.5-flash-lite') return undefined
     clock += 9000
     return wait(5000, signal)
   }, { now: () => clock })
   await brain.ask(see)
   asked.length = 0
   await brain.ask(see)
-  assert.deepEqual(asked, ['gemini-4-hydrogen'])
+  assert.deepEqual(asked, ['gemini-3.1-flash-lite'])
 })
 
 test('a daily limit moves on at once, without waiting, and stays moved on', async () => {
   const daily = () => refuse(429, { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }, { retryDelay: '20s' }] })
-  const { brain, asked, stored } = world((model) => (model === 'gemini-helium' ? daily() : undefined))
+  const { brain, asked, stored } = world((model) => (model === 'gemini-3.5-flash-lite' ? daily() : undefined))
   await brain.ask(see)
   await brain.ask(see)
-  assert.deepEqual(asked, ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-hydrogen'])
-  assert.ok(stored().google.paused['google/gemini-helium'] > Date.now())
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite'])
+  assert.ok(stored().google.paused['google/gemini-3.5-flash-lite'] > Date.now())
   assert.equal(JSON.stringify(stored()).includes('Test'), false, 'what is remembered never contains a key')
 })
 
@@ -115,7 +118,7 @@ test('a wrong key is only reported for its own provider and does not stop the ot
 
 test('optional settings a model does not know are dropped for that model only', async () => {
   const { brain, bodies } = world((model, body) => {
-    if (model === 'gemini-helium' && body.generationConfig.thinkingConfig) return refuse(400, { message: 'Thinking level is not supported for this model.' })
+    if (model === 'gemini-3.5-flash-lite' && body.generationConfig.thinkingConfig) return refuse(400, { message: 'Thinking level is not supported for this model.' })
     if (model === 'openrouter/auto' && body.reasoning) return refuse(400, { message: 'Unsupported parameter: reasoning' })
     return undefined
   })
@@ -129,10 +132,10 @@ test('optional settings a model does not know are dropped for that model only', 
 })
 
 test('an answer that is not usable counts as no answer', async () => {
-  const { brain, asked } = world((model) => (model === 'gemini-helium' ? Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Sure! I will click it.' }] } }] })
-    : model === 'gemini-4-hydrogen' ? Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"a":' }] } }] }) : undefined))
-  assert.deepEqual((await brain.ask(see)).value, { from: 'deepseek-flash' })
-  assert.deepEqual(asked, ['gemini-helium', 'gemini-4-hydrogen', 'deepseek-flash'])
+  const { brain, asked } = world((model) => (model === 'gemini-3.5-flash-lite' ? Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Sure! I will click it.' }] } }] })
+    : model === 'gemini-3.1-flash-lite' ? Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"a":' }] } }] }) : undefined))
+  assert.deepEqual((await brain.ask(see)).value, { from: 'gemini-3.8-flash' })
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'])
 })
 
 test('when nothing works the reason names something true about every provider', async () => {
@@ -212,23 +215,23 @@ test('an answer wrapped in words or a code fence is still read', () => {
 
 test('a model that lost against a later one is asked after it from then on', async () => {
   let time = 1_000_000
-  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-helium' ? (time += 3000, wait(5000, signal)) : (time += 400, undefined)), { now: () => time })
+  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-3.5-flash-lite' ? (time += 3000, wait(5000, signal)) : (time += 400, undefined)), { now: () => time })
   await brain.ask(see)
-  assert.deepEqual(asked, ['gemini-helium', 'gemini-4-hydrogen'])
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
   asked.length = 0
   await brain.ask(see)
-  assert.deepEqual(asked, ['gemini-4-hydrogen'], 'the fast one goes first and nobody waits for the slow one')
+  assert.deepEqual(asked, ['gemini-3.1-flash-lite'], 'the fast one goes first and nobody waits for the slow one')
 })
 
 test('help for a model that is usually quick arrives earlier than for an unknown one', async () => {
   let calls = 0
-  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-helium' && ++calls > 1 ? wait(5000, signal) : undefined), { waits: [600, 600] })
+  const { brain, asked } = world((model, _body, signal) => (model === 'gemini-3.5-flash-lite' && ++calls > 1 ? wait(5000, signal) : undefined), { waits: [600, 600] })
   await brain.ask(see)
   const started = performance.now()
   await brain.ask(see)
   const ms = performance.now() - started
   assert.ok(ms < 450, `waited ${ms} ms although this model answers at once on other days`)
-  assert.deepEqual(asked, ['gemini-helium', 'gemini-helium', 'gemini-4-hydrogen'])
+  assert.deepEqual(asked, ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
 })
 
 test('a DeepSeek account without credit is not asked again for a while', async () => {
@@ -237,4 +240,37 @@ test('a DeepSeek account without credit is not asked again for a while', async (
   await brain.ask(see)
   assert.deepEqual(asked, ['openrouter/auto'])
   assert.equal(brain.status().deepseek.state, 'credit')
+})
+
+test('a decision goes to the quickest service, a failed step to the strongest model', async () => {
+  const { brain } = world(null, { keys: { ...KEYS, ...MORE } })
+  await brain.warm()
+  const names = async (kind, options) => (await brain.routes(kind, options)).map(({ id }) => id)
+  assert.deepEqual((await names('quick')).slice(0, 3), ['groq/openai/gpt-oss-120b', 'groq/qwen/qwen3.8-27b', 'google/gemini-3.5-flash-lite'])
+  assert.equal((await names('see'))[0], 'google/gemini-3.5-flash-lite')
+  assert.equal((await names('see')).includes('groq/openai/gpt-oss-120b'), false, 'a model without eyes is never shown a picture')
+  assert.equal((await names('strong'))[0], 'google/gemini-helium')
+  assert.equal((await names('think', { size: 30_000 })).some((id) => id.startsWith('groq')), false, 'one question may not be longer than a minute of the key')
+  assert.equal((await names('quick')).some((id) => id.includes('embed')), false)
+})
+
+test('a service that hangs does not take up every place', async () => {
+  const { brain, asked } = world((model, _body, signal) => (model.startsWith('gemini') ? wait(5000, signal) : undefined), { keys: { google: KEYS.google, openrouter: KEYS.openrouter } })
+  assert.equal((await brain.ask(see)).provider, 'openrouter')
+  assert.equal(asked.length, 3)
+})
+
+test('refusals of the newer services: a wrong key, a full day, a question that is too long', async () => {
+  assert.equal(classify('groq', 401, '{"error":{"message":"Invalid API Key","code":"invalid_api_key"}}').code, 'key')
+  assert.equal(classify('nvidia', 403, '{"status":403,"title":"Forbidden","detail":"Authorization failed"}').code, 'key')
+  assert.equal(classify('groq', 429, '{"error":{"message":"Rate limit reached for model x on requests per day (RPD): Limit 100"}}').code, 'quota-day')
+  assert.equal(classify('groq', 413, '{"error":{"message":"Request too large for model x on tokens per minute (TPM)"}}').code, 'large')
+  const { brain } = world((model, body) => (body.chat_template_kwargs ? refuse(400, { message: 'Extra inputs are not permitted' }) : undefined), { keys: { nvidia: MORE.nvidia } })
+  assert.equal((await brain.ask({ system: 'JSON', text: 'go' }, { kind: 'quick' })).provider, 'nvidia', 'asked again without the extras')
+})
+
+test('Groq writes down speech, and says nothing when it is not connected', async () => {
+  const { brain } = world(null, { keys: MORE })
+  assert.equal(await brain.transcribe(new Uint8Array(44), { hint: 'يا نطة' }), 'يا نطة افتحي جوجل')
+  assert.equal(await world().brain.transcribe(new Uint8Array(44)), null)
 })

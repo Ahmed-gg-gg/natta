@@ -1,0 +1,200 @@
+// Everyday requests that need no model at all: a song, the weather, the dollar, a reminder, a thank
+// you. The whole sentence has to fit one of these forms. Anything else is for the mind to decide.
+import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
+import { arabicDuration } from './system-commands.mjs'
+
+const DAY = '(?<day>النهارده|انهارده|اليوم|دلوقتي|الليله|بكره|بكرا|بكرة|بعد بكره|بعد بكرا)'
+const days = { بكره: 1, بكرا: 1, 'بعد بكره': 2, 'بعد بكرا': 2 }
+const NOW = '(?: (?:دلوقتي|النهارده|انهارده|اليوم|الان|حاليا))?'
+
+// ---- a song, a sura, a film ------------------------------------------------------------------
+const PLAY = '(?:شغل|شغللي|شغلي|سمعني|سمعيني|سمعنا|سمعينا)'
+const MEDIA = '(?:(?:ال)?(?:اغنيه|اغاني|سوره|سور|قران|موسيقي|مزيكا|ميوزك|مهرجان|مهرجانات|كليب|فيديو|فيلم|مسلسل|حلقه|بودكاست|نشيد|اناشيد|اذان|رقيه|دعاء|ادعيه|خطبه|تريلر|اعلان|ماتش|مباراه|ملخص|كرتون|درس|شرح|قناه|راديو|اذاعه)|ايه الكرسي|القران الكريم)'
+const PLAYS = new RegExp(`^${PLAY}(?:لي)? (?<query>${MEDIA} .+?)(?: (?:علي|من|في) (?:ال)?(?:يوتيوب|youtube|نت))?$`, 'du')
+const PLAYS_KIND = new RegExp(`^${PLAY}(?:لي)? (?<query>(?:ال)?(?:قران|قران كريم|اغاني|مزيكا|موسيقي هاديه|رقيه شرعيه|الرقيه الشرعيه|القران الكريم|ايه الكرسي|مهرجانات|اناشيد))$`, 'du')
+const PLAYS_THERE = new RegExp(`^(?:${PLAY}|افتح|افتحلي|هات|هاتلي)(?:لي)? (?<query>.{2,100}?) (?:علي|من|في) (?:ال)?(?:يوتيوب|youtube)$`, 'du')
+// "شغلي الفيديو" means the one that is open. Two requests in one sentence are for the mind.
+const SECOND = / و ?(?:افتح|اكتب|دوس|اضغط|شغل|ابعت|احفظ|نزل|هات|اقفل|وطي|علي|قول|فكر|دور|ابحث)/
+
+// ---- weather ------------------------------------------------------------------------------------
+const WEATHER = new RegExp(`^(?:(?:ايه|عامل ايه|كام) )?(?:اخبار |حاله )?(?:الجو|الطقس|درجه الحراره|درجات الحراره|الحراره)(?: (?:عامل|عامله|هيبقي|هتبقي|هيكون|هتكون|اخباره|اخبارها|شكله|كام|ايه|حر|برد|حلو))*(?: ${DAY})?(?: (?:في|ف|ب) (?<place>.{2,30}?))?(?: (?:عامل|عامله|هيبقي|هيكون|كام|ايه))*(?: ${DAY.replace('day', 'later')})?$`, 'du')
+const RAIN = new RegExp(`^(?:هي |هو )?(?:الدنيا |الجو )?(?:هتمطر|بتمطر|هيبقي فيه مطر|فيه مطر|هتبقي حر|هتبقي برد|هيبقي حر|هيبقي برد)(?: ${DAY})?(?: (?:في|ف|ب) (?<place>.{2,30}))?$`, 'du')
+
+// ---- money --------------------------------------------------------------------------------------
+const COINS = [
+  ['USD', '(?:ال)?دولار(?:ات)?(?: (?:ال)?امريكي)?'], ['EUR', '(?:ال)?يورو(?:هات)?'], ['SAR', '(?:ال)?ريال(?:ات)?(?: (?:ال)?سعودي)?'], ['KWD', '(?:ال)?دينار(?: (?:ال)?كويتي)?'],
+  ['AED', '(?:ال)?درهم(?: (?:ال)?(?:اماراتي|امارات))?'], ['GBP', '(?:ال)?(?:جنيه )?(?:ال)?استرليني'], ['QAR', '(?:ال)?ريال (?:ال)?قطري'], ['OMR', '(?:ال)?ريال (?:ال)?عماني'],
+  ['TRY', '(?:ال)?ليره(?: (?:ال)?تركي(?:ه)?)?'], ['EGP', '(?:ال)?جنيه(?:ات)?(?: (?:ال)?مصري)?'],
+]
+const coin = (said) => COINS.toReversed().find(([, pattern]) => new RegExp(`^${pattern}$`).test(said))?.[0] ?? COINS.find(([, pattern]) => new RegExp(`^${pattern}$`).test(said))?.[0]
+const ANY_COIN = `(?:${COINS.map(([, pattern]) => pattern).join('|')})`
+const RATE = new RegExp(`^(?:كام )?(?:سعر |اسعار )?(?<from>${ANY_COIN})(?: (?:بكام|كام|عامل|عامله|وصل|وصل ل|بقي|ل ?كام|ايه|مقابل ${ANY_COIN}))*${NOW}(?: (?:بكام|كام))?$`, 'u')
+const CHANGE = new RegExp(`^(?:حول(?:لي|يلي)? |احسب(?:لي|يلي)? |كام )?(?<amount>[\\d.,]+|[\\p{L} ]{2,24}?) (?<from>${ANY_COIN})(?: (?:ب|يعني|يعملوا|يعمل|يساوي|يساوو|تساوي|يبقوا|يبقي|تبقي|ل|الي|بكام|كام|بقي|لل|بال))*(?: ?(?:بال|لل|ب|ل)?(?<to>${ANY_COIN}))?(?: (?:بكام|كام))?${NOW}$`, 'u')
+
+// ---- reminders ----------------------------------------------------------------------------------
+const REMIND = '(?:فكرني|فكريني|فكر|نبهني|نبهيني|صحيني|صحني|رن|رني)'
+const ALARM = '(?:(?:اعمل|اعملي|اعمللي|اعمليلي|حط|حطي|حطلي|اضبط|اضبطي|ظبط|ظبطي|شغل|شغلي)(?:لي)? )?(?:ال)?(?:منبه|تايمر|تيمر|مؤقت|موقت|الارم|alarm|timer|تذكير|تنبيه)'
+const LEAD = new RegExp(`^(?<lead>${REMIND}|${ALARM})(?=$| )`, 'du')
+const LENGTH = '(?<length>(?:نص|نصف|ربع|تلت|ثلث) ساعه|ساعه ونص|ساعه ونصف|ساعه وربع|ساعه الا ربع|ساعتين ونص|ساعتين|ساعه|دقيقتين|دقيقه|(?:\\d{1,4}|\\p{L}+(?: ?و ?\\p{L}+)?) ?(?:ثانيه|ثواني|دقيقه|دقايق|ساعه|ساعات))'
+const IN = new RegExp(`(?<= )(?:بعد|كمان|لمده|مده) ${LENGTH}(?= |$)`, 'du')
+const LASTS = new RegExp(`(?<= )(?:ل ?|علي )?(?!الساعه)${LENGTH}(?= |$)`, 'du')
+const TIME = '(?<time>الصبح|صباحا|ص|الفجر|الضهر|الظهر|العصر|المغرب|العشا|العشاء|بالليل|الليل|مساء|م)'
+const HOUR = '(?<hour>\\d{1,2}(?::\\d{2})?|واحده|اتنين|تلاته|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|حداشر|اتناشر)(?: ?و ?(?<part>نص|نصف|ربع|تلت|ثلث|خمسه|عشره))?(?: ?الا ?(?<less>ربع|تلت|ثلث|خمسه|عشره))?'
+// "خمسة كيلو لحمة" is not five o'clock. It takes the word "الساعة" or a part of the day.
+const AT = [new RegExp(`(?<= )(?:(?:علي|في) )?(?:ال)?ساعه ${HOUR}(?: ${TIME})?(?= |$)`, 'du'), new RegExp(`(?<= )(?:(?:علي|في) )?${HOUR} ${TIME}(?= |$)`, 'du')]
+const ON = new RegExp(`(?<= )${DAY}(?= |$)`, 'du')
+const PARTS = { نص: 30, نصف: 30, ربع: 15, تلت: 20, ثلث: 20, خمسه: 5, عشره: 10 }
+
+function clock({ hour: written, part, less, time = '' }, day, now) {
+  const [hours, minutes = 0] = written.includes(':') ? written.split(':').map(Number) : [/^\d/.test(written) ? Number(written) : arabicNumber(written)]
+  if (!(hours >= 0 && hours <= 24) || minutes > 59) return null
+  let hour = hours
+  // "الساعة ١٢ بالليل" is midnight, "الساعة ٢ بالليل" two hours later. "٨ بالليل" is the evening.
+  if (/الليل|لليل/.test(time)) hour = hours === 12 ? 24 : hours <= 4 ? hours + 24 : hours + 12
+  else if (/^(?:الصبح|صباحا|ص|الفجر)$/.test(time)) hour = hours === 12 ? 0 : hours
+  else if (time) hour = hours === 12 ? 12 : hours + 12
+  // Tomorrow at five is the afternoon, tomorrow at nine the morning.
+  else if (day && hours >= 1 && hours <= 6) hour = hours + 12
+  const at = new Date(now)
+  // After midnight people still call it "tonight".
+  if (hour > 24 && !day && at.getHours() < 5) hour -= 24
+  at.setDate(at.getDate() + day)
+  at.setHours(hour, minutes + (PARTS[part] ?? 0) - (PARTS[less] ?? 0), 0, 0)
+  // Without a part of the day it is the next time the clock shows this hour.
+  if (!day) while (at - now < 30_000) at.setTime(at.getTime() + (time || hours > 12 ? 24 : 12) * 3_600_000)
+  return at
+}
+const aim = (words) => words.replace(/^(?:(?:ان|إن|أن)(?:ي|ه|ها)?|عشان|علشان) /, '').trim()
+
+function reminder(command, now) {
+  const said = command.text
+  const lead = LEAD.exec(said)
+  if (!lead) return null
+  const rest = said.slice(lead[0].length)
+  const alarm = new RegExp(`^${ALARM}$`, 'u').test(lead[0])
+  const after = IN.exec(rest) ?? (alarm ? LASTS.exec(rest) : null)
+  const at = after ? null : AT.map((pattern) => pattern.exec(rest)).find(Boolean)
+  if (!after && !at) return null
+  const on = after ? null : ON.exec(rest)
+  const spans = [after ?? at, on].filter(Boolean).map((match) => match.indices[0]).sort((a, b) => a[0] - b[0])
+  const words = []
+  let from = 0
+  for (const [start, end] of [...spans, [rest.length, rest.length]]) {
+    if (rest.slice(from, start).trim()) words.push(command.original(lead[0].length + from + /^ */.exec(rest.slice(from))[0].length, lead[0].length + from + rest.slice(from, start).trimEnd().length))
+    from = Math.max(from, end)
+  }
+  const text = aim(words.join(' ')).slice(0, 200)
+  if (after) {
+    const { length } = after.groups
+    const ms = ({ 'ساعه الا ربع': 45, 'ساعتين ونص': 150 }[length] ?? 0) * 60_000 || arabicDuration(length)
+    return ms >= 1000 ? [{ do: 'remind', minutes: ms / 60_000, text }] : null
+  }
+  const time = clock(at.groups, days[on?.groups.day] ?? 0, now)
+  return time ? [{ do: 'remind', at: local(time), text }] : null
+}
+const two = (n) => String(n).padStart(2, '0')
+const local = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+
+// ---- a word between people ---------------------------------------------------------------------
+const TALK = [
+  [/^(?:شكرا|شكرا (?:جدا|اوي|يا نطه|ليكي|لك)|تسلمي|تسلم(?: ايدك)?|متشكر|متشكره|ميرسي|حبيبتي|برافو(?: عليكي)?|جدعه|شاطره|عاش)$/, 'العفو! أنا موجودة.'],
+  [/^(?:ازيك|ازيك يا نطه|عامله ايه|عامل ايه|اخبارك(?: ايه)?|ايه الاخبار)$/, 'تمام الحمد لله. أؤمرني.'],
+  [/^(?:صباح الخير|صباح النور|صباح الفل)$/, 'صباح النور!'],
+  [/^(?:مساء الخير|مساء النور)$/, 'مساء النور!'],
+  [/^(?:السلام عليكم|السلام عليكم ورحمه الله(?: وبركاته)?|سلام عليكم)$/, 'وعليكم السلام ورحمة الله.'],
+  [/^(?:هاي|هالو|اهلا|اهلا بيكي|هلا)$/, 'أهلًا بيك!'],
+  [/^(?:تصبحي? علي خير|باي|سلام|مع السلامه)$/, 'مع السلامة!'],
+  [/^(?:انت|انتي) مين$|^(?:مين انت|مين انتي|اسمك ايه|عرفيني بنفسك)$/, 'أنا نطّة. قول لي عايز إيه وأنا أعمله على الجهاز.'],
+]
+
+// ---- something out of the last list --------------------------------------------------------------
+const PLACE = { الاول: 1, الاولي: 1, اول: 1, اولهم: 1, الاولاني: 1, الاولانيه: 1, التاني: 2, التانيه: 2, الثاني: 2, الثانيه: 2, التالت: 3, التالته: 3, الثالث: 3, الثالثه: 3, الرابع: 4, الرابعه: 4 }
+const PICK = new RegExp(`^(?:افتح|افتحلي|هات|هاتلي|وريني)(?:لي)? (?:(?:ال)?(?:اختيار|حاجه|صفحه|لينك|موقع|واحد|واحده) )?(?<which>${Object.keys(PLACE).join('|')})$`)
+const PICK_BEST = /^(?:افتح|افتحلي|هات|هاتلي|وريني)(?:لي)? (?:ها|ه|(?:ال)?صفحته|(?:ال)?صفحتها|(?:ال)?لينك(?: بتاعه| بتاعها)?|الاحسن|احسن واحد|احسن واحده|اللي اخترتيها|اللي اخترتيه|اللي قلتي عليها|اللي قلتي عليه)$|^(?:افتحها|افتحه|وريهالي|وريهولي)$/
+
+const GOLD = /^(?:كام )?(?:سعر |اسعار )?(?:جرام )?(?:ال)?(?:دهب|ذهب)(?: عيار (?<karat>\d\d))?(?: (?:بكام|كام|عامل كام|وصل كام|وصل ل ?كام|النهارده|انهارده|دلوقتي|اليوم|في مصر))*$|^(?:سعر )?(?:(?:جرام )?عيار )(?<other>\d\d)(?: (?:بكام|كام|عامل كام|النهارده|دلوقتي|اليوم))*$/
+const PRAYER = { الفجر: 'fajr', الضهر: 'dhuhr', الظهر: 'dhuhr', العصر: 'asr', المغرب: 'maghrib', العشا: 'isha', العشاء: 'isha' }
+const PRAY = new RegExp(`^(?:(?:ميعاد |معاد |صلاه |اذان |هو |امتي )*)(?<name>${Object.keys(PRAYER).join('|')})(?: (?:امتي|الساعه كام|بياذن امتي|هياذن امتي|بتاذن امتي|كام|النهارده|فاضل عليه كام))+$|^(?:امتي |ميعاد |معاد )(?:(?:صلاه |اذان )?)(?<later>${Object.keys(PRAYER).join('|')})$|^(?:مواعيد|مواقيت) (?:ال)?(?:صلاه|اذان)(?: (?:النهارده|ايه|اليوم))*$|^(?:ايه )?(?:ال)?صلاه (?:الجايه|اللي جايه)(?: (?:امتي|ايه|الساعه كام))*$`)
+
+const ALARMS = '(?:ال)?(?:منبه|منبهات|تايمر|تيمر|مؤقت|تذكير|تذكيرات|تنبيه|تنبيهات)'
+const LIST_ALARMS = new RegExp(`^(?:(?:ايه|وريني|قولي|قوليلي|اعرض|هات|هاتلي|عندي|فيه) )*(?:ايه )?(?:ال)?${ALARMS}(?: (?:ايه|اللي عندي|بتاعتي|عندي|الجايه|كلها))*$`, 'u')
+const DROP_ALARMS = new RegExp(`^(?:الغي|الغيلي|امسح|شيل|وقف|اقفل|بلاش) (?:كل )?${ALARMS}(?: (?:كلها|بتاعتي|بتاعي|ده|دي))?$`, 'u')
+
+/**
+ * @param {string} text
+ * @param {{now?: number, items?: {url?: string}[], closed?: boolean}} options `items` is what the last
+ * answer listed, best first. `closed` leaves out everything with words of the person's own in it, because
+ * a small recognizer often gets those wrong.
+ * @returns {object[]|null} steps, in the shape the mind returns them
+ */
+export function quickIntent(text, { closed = false, ...options } = {}) {
+  const steps = everyday(text, options)
+  const own = ({ do: kind, text: words, place }) => kind === 'play' || (kind === 'remind' && words) || (kind === 'weather' && place)
+  return closed && steps?.some(own) ? null : steps
+}
+function everyday(text, { now = Date.now(), items = [] }) {
+  if (typeof text !== 'string' || text.length > 220 || !hasArabic(text)) return null
+  const command = readCommand(text)
+  const said = command.text
+  if (!said) return null
+  const whole = normalizeArabic(text).replace(/[.!?, ]+$/, '')
+  for (const [pattern, answer] of TALK) if (pattern.test(whole) || pattern.test(said)) return [{ do: 'say', text: answer }]
+
+  if (items.length) {
+    const which = PICK.exec(said)?.groups.which
+    const item = which ? items[PLACE[which] - 1] : PICK_BEST.test(said) ? items[0] : null
+    if (item?.url) return [{ do: 'open', url: item.url }]
+    if (item?.path) return [{ do: 'open-file', path: item.path, name: item.name ?? '' }]
+  }
+  if (said.includes(' ') && LIST_ALARMS.test(said)) return [{ do: 'reminders' }]
+  if (DROP_ALARMS.test(said)) return [{ do: 'reminders-cancel' }]
+  if (!SECOND.test(said)) {
+    const play = PLAYS.exec(said) ?? PLAYS_KIND.exec(said) ?? PLAYS_THERE.exec(said)
+    if (play) return [{ do: 'play', query: command.original(...play.indices.groups.query) }]
+  }
+  const weather = WEATHER.exec(said) ?? RAIN.exec(said)
+  if (weather) {
+    const { day, later, place } = weather.groups
+    const range = weather.indices.groups.place
+    return [{ do: 'weather', place: place ? command.original(...range) : '', day: days[day ?? later] ?? 0 }]
+  }
+  const gold = GOLD.exec(said)
+  if (gold) return [{ do: 'gold', karat: [24, 21, 18].includes(Number(gold.groups.karat ?? gold.groups.other)) ? Number(gold.groups.karat ?? gold.groups.other) : 21 }]
+  const pray = PRAY.exec(said)
+  if (pray) return [{ do: 'prayer', name: PRAYER[pray.groups.name ?? pray.groups.later] ?? '', place: '' }]
+  const rate = RATE.exec(said)
+  if (rate) {
+    const from = coin(rate.groups.from)
+    if (from && from !== 'EGP') return [{ do: 'money', from, to: '', amount: 1 }]
+  }
+  const change = CHANGE.exec(said)
+  if (change) {
+    const { amount: many, from: one, to: other } = change.groups
+    const amount = /\d/.test(many) ? Number(many.replace(/,/g, '')) : wordNumber(many)
+    const from = coin(one)
+    const to = other ? coin(other) : ''
+    if (amount > 0 && from && from !== to && (to || from !== 'EGP')) return [{ do: 'money', from, to, amount }]
+  }
+  return reminder(command, now)
+}
+
+/** "الف", "خمس تلاف", "ميه وخمسين", "الفين" */
+export function wordNumber(text) {
+  const s = normalizeArabic(text).trim()
+  const small = arabicNumber(s)
+  if (small !== undefined) return small
+  const HUNDREDS = { ميه: 100, مايه: 100, مئه: 100, ميتين: 200, متين: 200, تلتميه: 300, ربعميه: 400, خمسميه: 500, ستميه: 600, سبعميه: 700, تمنميه: 800, تسعميه: 900 }
+  // "تلاتة وعشرين ألف"
+  const thousands = /^(.+?) (?:الف|تلاف|الاف)(?: و ?(.+))?$/.exec(s)
+  const many = thousands && arabicNumber(thousands[1])
+  if (many !== undefined && many !== null) return many * 1000 + (thousands[2] ? wordNumber(thousands[2]) ?? NaN : 0) || undefined
+  let total = 0
+  for (const part of s.split(/ و ?/)) {
+    if (part === 'الف') total += 1000
+    else if (part === 'الفين') total += 2000
+    else if (Object.hasOwn(HUNDREDS, part)) total += HUNDREDS[part]
+    else if (/^مليون$/.test(part)) total += 1_000_000
+    else total += arabicNumber(part) ?? NaN
+  }
+  return total > 0 ? total : undefined
+}

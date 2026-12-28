@@ -147,6 +147,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     axTree,
     askPolicy,
     ...(trustDirect && { trustDirect }),
+    ...(trustDirect && options.trustRequest === true && askPolicy === 'turbo' && { trustRequest: true }),
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide && !dryRun),
     reviseGoal: !!(vision && !options.guide && !dryRun),
     fastClicks: !dryRun && legacyApproval && desktop && (!dual || fastDecision) && options.fastClicks === true,
