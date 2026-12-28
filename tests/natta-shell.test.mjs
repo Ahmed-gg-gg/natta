@@ -82,6 +82,16 @@ test('films and games are told from the desktop and from ordinary windows', () =
   assert.equal(createFullscreenCheck({ platform: 'win32', load: () => { throw Error('no koffi') } })(), false)
 })
 
+test('starting with the computer twice never opens the app', async () => {
+  const { claimSingleInstance } = await import('../desktop/single-instance.mjs')
+  const app = Object.assign(new EventEmitter(), { requestSingleInstanceLock: () => true })
+  const seen = []
+  claimSingleInstance(app, (argv) => seen.push(argv))
+  app.emit('second-instance', {}, ['Natta.exe', '--at-login'], 'C:/')
+  app.emit('second-instance', {}, ['Natta.exe'], 'C:/')
+  assert.deepEqual(seen, [['Natta.exe', '--at-login'], ['Natta.exe']])
+})
+
 test('the island sits at the top centre of any screen', () => {
   for (const workArea of [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 0, y: 48, width: 1366, height: 720 }, { x: -2560, y: 0, width: 2560, height: 1400 }]) {
     const place = islandPlace({ workArea })

@@ -2,7 +2,7 @@
 // one process and let a second launch bring the existing window back.
 export function claimSingleInstance(app, reveal) {
   if (app.requestSingleInstanceLock() === false) return false
-  app.on('second-instance', () => reveal?.())
+  app.on('second-instance', (_event, argv) => reveal?.(argv ?? []))
   return true
 }
 

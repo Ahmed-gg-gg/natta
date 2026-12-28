@@ -12,7 +12,28 @@ permissions:
   contents: read
 
 jobs:
+  # Everything was already built and tested when the commit reached main. A release of that commit
+  # takes those files, so they are there a minute after somebody presses "Publish release".
+  ready:
+    name: Look for a finished build of this commit
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // ""')"
+          echo "Finished build: ${run:-none, building now}"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: ready
+    if: needs.ready.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -29,6 +50,8 @@ jobs:
 
   linux:
     name: Use Natta on a Linux desktop
+    needs: ready
+    if: needs.ready.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -49,6 +72,8 @@ jobs:
           node tools/check-natta.mjs
 
   installers:
+    needs: ready
+    if: needs.ready.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -128,6 +153,8 @@ jobs:
           $env:SKYDIVE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'pictures'
           $env:NATTA_PICTURES_IN_LOG = '1'
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Sleep 1
           node tools/check-natta.mjs --tag=dark
           # A small laptop in light mode.
           Set-ItemProperty $theme AppsUseLightTheme 1 -Type DWord
@@ -139,7 +166,9 @@ jobs:
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $starts = (Get-ItemProperty $run).PSObject.Properties | Where-Object { $_.Value -like '*Natta.exe*' }
           Write-Host "Starts with Windows: $($starts.Name) = $($starts.Value)"
-          if ($starts.Name -ne 'electron.app.Natta' -or $starts.Value -notlike '*--at-login*') { throw 'Natta does not start with Windows' }
+          if ($starts.Name -ne 'app.natta.desktop' -or $starts.Value -notlike '*--at-login*') { throw 'Natta does not start with Windows' }
+          $shown = (Get-Item $natta).VersionInfo
+          if ($shown.FileDescription -ne 'Natta' -or $shown.ProductVersion -ne $expected) { throw "Windows calls it $($shown.FileDescription) $($shown.ProductVersion)" }
 
           $env:SKYDIVE_TEST_SANDBOX = '1'
           npm run test:desktop
@@ -158,18 +187,19 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, linux, windows]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() }}
+    needs: [ready, test, linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: installers, path: out }
+        with: { name: installers, path: out, run-id: '${{ needs.ready.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: pictures-from-windows, path: pictures }
+        with: { name: pictures-from-windows, path: pictures, run-id: '${{ needs.ready.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - run: for name in first-start keys answer island-open; do cp "pictures/dark-$name.png" "out/windows-$name.png"; done
       - run: node tools/write-latest.mjs out "$GITHUB_REPOSITORY"
       - name: Publish

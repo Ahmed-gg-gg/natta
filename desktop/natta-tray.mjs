@@ -54,6 +54,10 @@ export function createNattaTray({ electron, app, root, platform = process.platfo
   /** Another version or a cleaner may have removed the entry. One that the person switched off in Windows stays off. */
   function keepStarting() {
     try {
+      // Versions before 2.0 used a name that belongs to every unnamed Electron program.
+      const old = 'electron.app.Electron'
+      const mine = (item) => item.name === old && String(item.path).toLowerCase().includes(process.execPath.toLowerCase())
+      if (platform === 'win32' && app.getLoginItemSettings().launchItems?.some(mine)) app.setLoginItemSettings({ openAtLogin: false, name: old })
       if (settings.get().atLogin && !app.getLoginItemSettings(platform === 'win32' ? { args: ['--at-login'] } : {}).openAtLogin) startWithComputer(true)
     } catch {}
   }

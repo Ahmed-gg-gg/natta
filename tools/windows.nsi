@@ -12,6 +12,8 @@ ShowInstDetails show
 ShowUninstDetails show
 
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Natta"
+!define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
+!define APPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
@@ -89,8 +91,17 @@ Section "Uninstall"
   ClearErrors
   ${GetOptions} $1 "/UPGRADE" $2
   ${If} ${Errors}
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Natta"
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "electron.app.Natta"
+    DeleteRegValue HKCU "${RUN}" "app.natta.desktop"
+    DeleteRegValue HKCU "${APPROVED}" "app.natta.desktop"
+    ; Version 1 shared its name with other programs. Remove it only when it starts this copy.
+    StrCpy $3 '"$INSTDIR\Natta.exe"'
+    StrLen $4 $3
+    ReadRegStr $5 HKCU "${RUN}" "electron.app.Electron"
+    StrCpy $5 $5 $4
+    ${If} $5 == $3
+      DeleteRegValue HKCU "${RUN}" "electron.app.Electron"
+      DeleteRegValue HKCU "${APPROVED}" "electron.app.Electron"
+    ${EndIf}
   ${EndIf}
   !include "uninstall-files.nsh"
   Delete "$INSTDIR\Uninstall.exe"

@@ -58,6 +58,26 @@ export async function createDmg(exec, payload, dmg, wait = 5000) {
   }
 }
 
+/** Gives electron.exe the name and the icon of Natta, as Windows shows them: "Natta is using your microphone". */
+export async function nameWindowsProgram(file, { icon, version }) {
+  const { Data, NtExecutable, NtExecutableResource, Resource } = await import('resedit')
+  const program = NtExecutable.from(readFileSync(file), { ignoreCert: true })
+  const resources = NtExecutableResource.from(program)
+  const pictures = Data.IconFile.from(readFileSync(icon)).icons.map((item) => item.data)
+  for (const group of Resource.IconGroupEntry.fromEntries(resources.entries)) Resource.IconGroupEntry.replaceIconsForResource(resources.entries, group.id, group.lang, pictures)
+  for (const info of Resource.VersionInfo.fromEntries(resources.entries)) {
+    const numbers = version.split('.').map(Number)
+    info.setFileVersion(...numbers, 0)
+    info.setProductVersion(...numbers, 0)
+    for (const language of info.getAllLanguagesForStringValues()) {
+      info.setStringValues(language, { ProductName: 'Natta', FileDescription: 'Natta', CompanyName: 'Natta', InternalName: 'Natta', OriginalFilename: 'Natta.exe', LegalCopyright: 'Apache-2.0', FileVersion: version, ProductVersion: version })
+    }
+    info.outputToResourceEntries(resources.entries)
+  }
+  resources.outputResource(program)
+  writeFileSync(file, Buffer.from(program.generate()))
+}
+
 export function parseBuildArgs(argv = []) {
   const positional = []
   let check = false
@@ -332,6 +352,7 @@ async function runCli() {
     const payload = join(dir, 'payload')
     extractElectron(payload)
     renameSync(join(payload, 'electron.exe'), join(payload, 'Natta.exe'))
+    await nameWindowsProgram(join(payload, 'Natta.exe'), { icon, version })
     copy(icon, join(dir, 'icon.ico'))
     copy(icon, join(payload, 'icon.ico'))
     // Delete exactly the installed files, preserving local settings and any extra files.

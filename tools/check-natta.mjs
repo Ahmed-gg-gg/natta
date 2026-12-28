@@ -403,7 +403,12 @@ const parts = {
     if (windows) await onWindows(island)
     else await onLinux(island)
 
-    const second = spawn(binary, [...switches(), ...(executable ? [] : [root])], { env, stdio: 'ignore' })
+    const again = (...extra) => spawn(binary, [...switches(), ...extra, ...(executable ? [] : [root])], { env, stdio: 'ignore' })
+    const byComputer = again('--at-login')
+    await until('a second start by the computer ended by itself', () => byComputer.exitCode !== null)
+    await pause(800)
+    assert.equal((await state()).app.visible, false, 'only a person opens the app')
+    const second = again()
     await until('the second start ended by itself', () => second.exitCode !== null)
     await until('launching Natta by name opens the app', async () => (await state()).app.visible)
     passed('Launching Natta again by its name opens the app of the running one')
@@ -482,6 +487,7 @@ const parts = {
       await picture('tasks')
       await settled(['done', 'done', 'done'])
       assert.equal(await value('#name'), 'سوني 900')
+      await until('the last program wrote its line', () => called().length >= 4)
       assert.deepEqual(called().slice(2), ['xdg-open https://www.google.com/search?q=headset', 'pactl set-sink-mute @DEFAULT_SINK@ 1'])
       assert.equal(questions.find((question) => question.currentRequest.startsWith('اكتبي')).taskList.tasks[0].result, 'لقيت سماعة سوني بـ 900 جنيه')
       passed('Three tasks in one sentence ran in order, and the second knew what the first one found')
@@ -500,7 +506,7 @@ const parts = {
       await until('the second task waits', async () => (await view()).queue?.items.length === 2)
       hold = false
       await settled(['done', 'done'])
-      assert.equal(called().at(-1), 'xdg-open https://www.youtube.com/')
+      await until('the browser was asked for YouTube', () => called().at(-1) === 'xdg-open https://www.youtube.com/')
       passed('"لما تخلصي ..." waited for the running task')
 
       await ask(island, 'اقفلي الجهاز')

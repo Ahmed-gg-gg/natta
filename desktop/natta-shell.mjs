@@ -25,6 +25,9 @@ const KEY_PAGES = {
 const HISTORY = 12
 const FRONT = /برنامج|تطبيق|[اأ]بلي?كيشن/u
 
+// Started by Windows or by an update. Nobody asked for the app then.
+const byItself = (argv) => argv.includes('--at-login') || argv.includes('--hidden')
+
 // Automated checks talk to a stand-in on this computer. Nothing outside it can be named here.
 export function testOrigins(value) {
   const url = value ? URL.parse(value) : null
@@ -458,16 +461,15 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   return {
     brain, keys, settings, island, appWindow, tray, fromEngine, request, open, view,
     /** Another start of Natta by name means: show me the app. */
-    openAgain: () => void open('home'),
+    openAgain: (argv = []) => (byItself(argv) ? undefined : void open('home')),
     async start() {
       tray.show()
       await island.load()
       island.show()
       // Started by the computer, only the island appears. Started by a person, the app does too.
-      const byItself = argv.includes('--at-login') || argv.includes('--hidden')
       if (settings.first) settings.set({})
       if (app.isPackaged) tray.keepStarting()
-      if (!byItself) void open(brain.connected().length ? 'home' : 'keys')
+      if (!byItself(argv)) void open(brain.connected().length ? 'home' : 'keys')
       try {
         globalShortcut.register('Control+Shift+Space', () => tell(island.win, 'type', null))
       } catch {}

@@ -342,8 +342,10 @@ let win,
   shortcut = '',
   voiceShortcut = '',
   shortcutConflicts = { toggle: false, voice: false, controlNumbers: false, globalPtt: false, emergencyStop: false }
-const primaryInstance = claimSingleInstance(app, () =>
-  nattaMode ? natta?.openAgain() :
+// Windows shows this name wherever a program uses the microphone or starts by itself.
+if (process.platform === 'win32') app.setAppUserModelId('app.natta.desktop')
+const primaryInstance = claimSingleInstance(app, (argv) =>
+  nattaMode ? natta?.openAgain(argv) :
   // Opening Natta again while the island is up means "show me the app".
   control && capsuleShell?.getState().mode === 'capsule' ? capsuleShell.expandToPanel({ reason: 'second-instance' })
     : trayController ? trayController.handleSecondInstance() : revealWindow(win),
