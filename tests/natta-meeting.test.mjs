@@ -54,7 +54,7 @@ test('several things in one sentence open together, a page out of the history am
 })
 
 /** A computer with Zoom and WhatsApp on it. `names`: whether the computer can tell the names of buttons. */
-function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', 'WhatsApp'], chats = ['ماما', 'بابا'], signedIn = true } = {}) {
+function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', 'WhatsApp'], chats = ['ماما', 'بابا'], signedIn = true, title = '' } = {}) {
   let time = 0
   const did = []
   const looked = []
@@ -63,7 +63,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
   const chat = { open: false, typed: '', who: '', field: '', sent: [] }
   let front = ''
   let copied = 'something the person copied'
-  const windows = () => [...(zoom.open ? [{ id: 1, process: 'Zoom', title: zoom.meeting ? 'Zoom Meeting' : 'Zoom Workplace' }] : []), ...(chat.open ? [{ id: 2, process: 'WhatsApp', title: 'WhatsApp' }] : [])]
+  const windows = () => [...(zoom.open ? [{ id: 1, process: 'Zoom', title: zoom.meeting && !title ? 'Zoom Meeting' : 'Zoom Workplace' }] : []), ...(zoom.meeting && title ? [{ id: 3, process: 'Zoom', title }] : []), ...(chat.open ? [{ id: 2, process: 'WhatsApp', title: 'WhatsApp' }] : [])]
   // Everything that can be pressed now, with its place.
   const things = () => (front === 'zoom'
     ? !zoom.meeting ? (signedIn ? [['New meeting', 'button', 300, 300, () => (zoom.meeting = true)], ['New meeting options', 'button', 340, 330, () => assert.fail('the small arrow')]] : [['Sign in', 'button', 500, 500, () => {}]])
@@ -74,7 +74,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
     : [['Search or start a new chat', 'textbox', 120, 120, () => {}], ['Type a message', 'textbox', 700, 950, () => {}], ...chats.filter((name) => chat.typed && name.includes(chat.typed)).map((name, i) => [name, 'listitem', 120, 200 + i * 60, () => (chat.who = name)])])
   const engine = {
     windows,
-    toFront: (id) => (front = id === 1 ? 'zoom' : 'whatsapp'),
+    toFront: (id) => (front = id === 2 ? 'whatsapp' : 'zoom'),
     openApp: async (name) => {
       if (!installed.includes(name)) return { missing: true }
       if (name === 'Zoom') zoom.open = true
@@ -148,6 +148,12 @@ test('Zoom with the eyes only, and with a key that does nothing', async () => {
   assert.deepEqual(await world.meeting({ app: 'zoom' }, options({ mic: 'off', camera: 'off' })), { ok: true, text: 'عملت الميتنج على زوم، وقفلت المايك والكاميرا', link: LINK })
   assert.deepEqual(world.on, { mic: false, camera: false })
   assert.ok(world.did.includes('press Participants, 1') && world.did.includes('press Invite'))
+})
+
+test('a meeting under a title nobody here has seen before', async () => {
+  const world = desk({ title: 'Reunión de Ahmed' })
+  assert.deepEqual(await world.meeting({ app: 'zoom', mic: 'off' }, options()), { ok: true, text: 'عملت الميتنج على زوم، وقفلت المايك', link: LINK })
+  assert.equal(world.did.filter((it) => it === 'press New meeting').length, 1)
 })
 
 test('no Zoom, or nobody signed in: she says what is missing and starts nothing', async () => {

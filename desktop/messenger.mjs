@@ -131,10 +131,10 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
       await pause(250, signal)
       await engine.strike([0x41], [CTRL])
       await type(names[i], signal)
-      await pause(1300, signal)
+      await pause(1000, signal)
       // Enter opens the best match, as it does for everybody. Whether that is the right one is looked at.
       await engine.strike([ENTER])
-      await pause(1000, signal)
+      await pause(750, signal)
       const opened = await look('check')
       if (opened.right) {
         chat = opened
@@ -170,10 +170,10 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
     }
     await clipboard.write(text)
     if (!(await engine.paste(signal))) return failed(`مقدرتش أكتب في محادثة «${chat.open}».`)
-    await pause(700, signal)
+    await pause(500, signal)
     signal?.throwIfAborted()
     await engine.strike([ENTER])
-    await pause(900, signal)
+    await pause(650, signal)
     let last = null
     for (let i = 0; i < 2; i++) {
       // Busy models cannot take back what was sent. Then nobody checks, and that is said.

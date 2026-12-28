@@ -663,6 +663,13 @@ const parts = {
       assert.deepEqual([await value('#name'), await value('#city')], ['سوني 900', 'مفيش'])
       passed('"لو لقيتيها" was skipped and "لو ملقتيش" ran')
 
+      await form.evaluate(() => (document.querySelector('#city').value = ''))
+      reply((question) => (question.currentRequest.includes('مستحيلة') ? [{ name: 'done', text: 'منفعتش', outcome: 'failed' }] : fill(cityField, 'كملت')(question)))
+      await ask(island, 'دوري على حاجة مستحيلة ولو لقيتيها اكتبي موجودة في خانة الاسم وبعد ما تخلصي اكتبي كملت في خانة المدينة')
+      await settled(['failed', 'skipped', 'done'])
+      assert.deepEqual([await value('#name'), await value('#city')], ['سوني 900', 'كملت'])
+      passed('One of three things went wrong. She went on with the others without asking')
+
       let hold = true
       reply(() => (hold ? [{ name: 'wait', ms: 500 }] : [{ name: 'done', text: 'خلصت', outcome: 'success' }]))
       await ask(island, 'راقبي الصفحة لحد ما تخلص')

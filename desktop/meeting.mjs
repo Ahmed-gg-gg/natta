@@ -12,6 +12,9 @@ const PAGE = /^(?:chrome|msedge|firefox|brave|opera|vivaldi)/i
 const isZoom = ({ process = '', title = '' }) => /^zoom/i.test(process) || (/^zoom(?: workplace)?(?: |$)/i.test(title) && !PAGE.test(process))
 const inMeeting = ({ title = '', process = '' }) => !PAGE.test(process) && /zoom meeting|اجتماع zoom|r[ée]union zoom|reuni[óo]n de zoom|zoom[- ]besprechung/i.test(title)
 
+// Windows of Zoom that are no meeting.
+const OTHER = /^(?:zoom|zoom workplace.*|.*(?:audio|صوت|settings|update|sign in|login|chat|schedule).*)$/i
+
 export const MEETING_PROMPT = [
   'The picture shows the screen of one person with a running video meeting (Zoom or Google Meet). Return only JSON:',
   '{"meeting":true,"join":null,"mic":"on|off|none","camera":"on|off|none","say":""}',
@@ -109,8 +112,8 @@ export function createMeetings({ engine, hands, clipboard, screen, pause = pause
             await pause(800, signal)
           }
         }
-        await pause(900, signal)
-        const button = await hands.find({ names: COPY, what: 'the button "Copy Invite Link" (نسخ رابط الدعوة) at the bottom of the window with the title "Invite people to join meeting"' }, { signal, tries: 2 })
+        // By name it is there as soon as the window is. Only the eyes need it to stand still.
+        const button = (await hands.until(() => hands.named(COPY, { signal }), 1000, signal, 150)) ?? await hands.find({ names: COPY, what: 'the button "Copy Invite Link" (نسخ رابط الدعوة) at the bottom of the window with the title "Invite people to join meeting"' }, { signal, tries: 2 })
         if (button.x === undefined) continue
         await hands.press(button, signal)
         const link = await copied()
@@ -143,8 +146,11 @@ export function createMeetings({ engine, hands, clipboard, screen, pause = pause
         await pause(1800, signal)
         continue
       }
+      const before = new Set(engine.windows().map(({ id }) => id))
       await hands.press(button, signal)
-      meeting = await hands.until(() => window(inMeeting), 15_000, signal)
+      // Its title is another one in other languages and versions. A large new window of Zoom is the meeting as well.
+      let looks = 0
+      meeting = await hands.until(() => window(inMeeting) ?? (++looks > 20 ? window((it) => isZoom(it) && !before.has(it.id) && !OTHER.test(it.title ?? '')) : null), 15_000, signal)
     }
     return meeting ? { meeting } : none('دوست على «New meeting» في زوم بس الميتنج مبدأش. بص على زوم، ممكن يكون عايز حاجة منك.')
   }

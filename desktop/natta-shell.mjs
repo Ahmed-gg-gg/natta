@@ -51,7 +51,7 @@ const HISTORY = 12
 const RECENT_MS = 10 * 60_000
 const ASK_MS = 25_000
 // "أقفل المايك والكاميرا ولا أسيبهم؟" is only an offer. Without an answer they stay as they are.
-const OFFER_MS = 14_000
+const OFFER_MS = 12_000
 // How often in a row she goes on by herself after something came in between.
 const MOST_RETURNS = 8
 const FRONT = /برنامج|تطبيق|[اأ]بلي?كيشن/u
@@ -792,9 +792,13 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     } else if (op === 'queue') {
       queue = value?.items?.length ? value : null
       // One of several things went wrong. The others do not have to wait for an answer because of that.
-      if (queue?.held?.reason === 'failed') return void engine.queue.resume()
+      if (queue?.held?.reason === 'failed') return void setImmediate(() => engine.queue.resume())
       // "لو لقيتيها ...": the first part ended well, only without a word on whether it was there.
-      if (queue?.held) return void (queue.held.when === 'found' ? engine.queue.resume() : engine.queue.skip())
+      if (queue?.held) {
+        const before = queue.items.slice(0, queue.items.findIndex(({ status }) => status === 'waiting')).findLast(({ when }) => when === 'always')
+        const found = queue.held.when === 'found' && before?.status !== 'failed'
+        return void setImmediate(() => (found ? engine.queue.resume() : engine.queue.skip()))
+      }
       changed()
     } else if (op === 'error') {
       report.add('engine', String(value))
