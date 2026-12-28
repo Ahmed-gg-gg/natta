@@ -31,7 +31,7 @@ const shots = process.env.SKYDIVE_SCREENSHOTS
 const wm = spawn('openbox', { stdio: 'ignore' })
 const compositor = spawn('xcompmgr', { stdio: 'ignore' }).on('error', () => {})
 const screen = xdo('getdisplaygeometry').split(' ').map(Number)
-const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), PATH: bin + ':' + process.env.PATH, SKYDIVE_SPEECH_WARMUP: '0' }
+const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), PATH: bin + ':' + process.env.PATH, SKYDIVE_SPEECH_WARMUP: '0', SKYDIVE_SHELL: 'island' }
 
 const html = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>دفتر</title><style>body{margin:0;background:#eef3fb;font:17px "Noto Sans Arabic",Arial}
 body{direction:ltr}main{direction:rtl;width:620px;margin:150px 0 0 60px;background:#fff;border-radius:20px;padding:30px}label{display:block;margin:12px 0 6px}input{width:100%;padding:13px;font:inherit;border:2px solid #ccd6ee;border-radius:12px;box-sizing:border-box}</style>

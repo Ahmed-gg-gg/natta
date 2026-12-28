@@ -30,7 +30,7 @@ const app = await _electron.launch({
   executablePath: executable || createRequire(import.meta.url)('electron'),
   args: ['--no-sandbox', '--disable-gpu', '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
     '--use-file-for-fake-audio-capture=' + resolve(process.env.SKYDIVE_TEST_WAV) + '%noloop', ...(executable ? [] : ['.'])],
-  env: { ...process.env, PATH: bin + ':' + process.env.PATH },
+  env: { ...process.env, SKYDIVE_SHELL: 'island', PATH: bin + ':' + process.env.PATH },
 })
 try {
   const page = await app.firstWindow()

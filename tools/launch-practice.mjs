@@ -1,3 +1,6 @@
+// The older checks drive the full panel. A check of the island sets SKYDIVE_SHELL itself.
+process.env.SKYDIVE_SHELL ??= 'panel'
+
 // Keep test launches in the practice canvas until the caller explicitly
 // configures a disposable desktop. Language changes can reload the renderer.
 export async function openPractice(page) {
