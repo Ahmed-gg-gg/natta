@@ -9,7 +9,7 @@
 // --tag=name are for pictures on other kinds of screens.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
@@ -677,6 +677,18 @@ Object.assign(parts, {
     await opens('افتحي الحاسبة', 'calculator')
     await opens('افتحي النوت باد', 'notepad')
     await picture('apps')
+
+    // Installed a moment ago into a folder of the person, with an Arabic name in its path, as many
+    // games and launchers are. Nobody restarts Natta for that.
+    const place = join(process.env.APPDATA, 'برنامج جديد')
+    const link = join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/TinyLauncher.lnk')
+    mkdirSync(place, { recursive: true })
+    for (const [from, to] of [['7zFM.exe', 'TinyLauncher.exe'], ['7z.dll', '7z.dll']]) copyFileSync(join(process.env.ProgramFiles, '7-Zip', from), join(place, to))
+    assert.equal(await app.evaluate(({ shell }, [link, target]) => shell.writeShortcutLink(link, 'create', { target }), [link, join(place, 'TinyLauncher.exe')]), true)
+    await opens('افتحي TinyLauncher', 'tinylauncher')
+    execFileSync('taskkill.exe', ['/F', '/IM', 'TinyLauncher.exe'])
+    rmSync(link)
+    rmSync(place, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 
     // A model that looks at the screen, clicks into another program and types there.
     const words = 'مرحبا من نطة 123'
