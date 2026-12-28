@@ -39,10 +39,14 @@ const passed = (text) => console.log('PASS  ' + text)
 const pause = (ms) => new Promise((done) => setTimeout(done, ms))
 
 // ---- the three services ----------------------------------------------------------------------------
-const KEY = { google: 'AIza' + 'SyTestKeyForNatta0123456789abcdefgh', deepseek: 'sk-' + '0123456789abcdef'.repeat(2), openrouter: 'sk-or-v1-' + '0123456789abcdef'.repeat(4) }
+const KEY = { google: 'AIza' + 'SyTestKeyForNatta0123456789abcdefgh', mistral: 'mistralTestKey' + '0123456789abcdef', openrouter: 'sk-or-v1-' + '0123456789abcdef'.repeat(4) }
 const MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
+// A second key of the same service, from another account of the person.
+const SECOND = 'AIza' + 'SySecondKeyForNatta987654321abcdefg'
 const seen = []
 let services = {}
+// The person's own key server, as empty as on the first day.
+let keyBox = ''
 // What her quick mind answers. By default everything it is asked needs the screen.
 let decide = (request) => [{ do: 'screen', goal: request }]
 // The comparison: the item with the most stars that the pages really held.
@@ -50,6 +54,14 @@ const choose = ({ pages }) => {
   const goods = pages.flatMap(({ items = [] }) => items).sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))
   return { found: true, best: { ref: goods[0].ref, name: goods[0].name, why: 'أعلى تقييم، وصوتها واضح في التجربة.' }, others: goods.slice(1, 4).map(({ ref, name }) => ({ ref, name, why: 'أرخص' })), answer: `شفت ${pages.length} مواقع، ودي أحسن قيمة مقابل السعر.`, sources: pages.map(({ page }) => page) }
 }
+// What the models write when they are asked for a whole file, a drawing, a job on files, the next step in a chat.
+const SCRIPTS = [
+  [/You look after a chat/, () => watching.shift() ?? { state: 'working', do: { kind: 'wait' } }], [/You are the hands of/, () => jobs.shift() ?? { done: true, say: 'خلصت.' }], [/by drawing with a pen on the screen/, () => ({ say: 'دوس على الدايرة.', items: [{ shape: 'circle', x: 500, y: 520, w: 260, h: 260, color: 'red', text: 'دوس هنا' }] })],
+  [/You draw with a pen/, () => ({ say: 'اتفضل!', items: [{ shape: 'path', d: 'M 100 100 L 900 100 L 900 900 L 100 900 Z', color: 'yellow', fill: 'yellow', width: 20 }] })], [/You work on a text that one person selected/, ({ text }) => ({ result: `بعد التصحيح: ${text.trim()}` })],
+  [/You build one complete, polished page/, () => '```html\n<!doctype html><html lang="ar" dir="rtl"><title>لعبة التجربة</title><h1>لعبة التجربة</h1><button onclick="this.textContent=\'شغالة\'">ابدأ</button></html>\n```'], [/You write presentations/, () => '# عرض التجربة\n- سطر\n# شريحة\n- نقطة أولى\n- نقطة تانية'],
+]
+let watching = []
+let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
 /** What the task engine asked, out of whatever shape the service uses. */
 function questionOf(body) {
@@ -69,6 +81,8 @@ function site(response, host) {
     'www.bing.com': `<ol>${['best', 'cheap', 'compared'].map((name) => `<li class="b_algo"><h2><a href="https://review.example/${name}">The ${name} headphones of 2026</a></h2><p>We tested ten of them.</p></li>`).join('')}</ol>`,
     'review.example': `<title>Tested</title><article><h1>Best headphones</h1>${'<p>The Soundcore P20i has the clearest sound and lasts for thirty hours in our test.</p>'.repeat(12)}</article>`,
   }[host]
+  if (host === 'de1.api.radio-browser.info') return json(response, 200, [{ name: 'إذاعة التجربة', url: `http://127.0.0.1:${server.address().port}/sound.stream/live.wav`, hls: 0 }])
+  if (host === 'sound.stream') return void response.writeHead(200, { 'Content-Type': 'audio/wav' }).end(readFileSync(room))
   if (host === 'getdaleelak.com') return json(response, 200, { assets: [{ directions: { sell: { best: { value: 53.94, sellerAr: 'بنك مصر' } }, buy: { best: { value: 53.87, sellerAr: 'البنك الأهلي' } } } }] })
   if (!page) return json(response, 404, {})
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8">' + page)
@@ -81,11 +95,17 @@ const server = createServer(async (request, response) => {
   const [, provider] = pathname.split('/')
   // Public web sites, as far as she needs them here: /www.amazon.eg/s and so on.
   if (provider.includes('.')) return site(response, provider)
+  if (provider === 'box') {
+    if (request.method === 'PUT') keyBox = Buffer.concat(chunks).toString()
+    return void response.writeHead(request.method === 'GET' && keyBox ? 200 : 204).end(request.method === 'GET' ? keyBox : '')
+  }
+  // Services that answer without a key, and the one of the person: all out for today. The checks are about the keys.
+  if (['chat', 'hear', 'draw', 'paint', 'tavily', 'kilo'].includes(provider)) return json(response, 429, { error: 'day' })
   const path = pathname.slice(provider.length + 1)
   const key = provider === 'google' ? request.headers['x-goog-api-key'] : String(request.headers.authorization ?? '').replace('Bearer ', '')
-  if (key !== KEY[provider]) return json(response, provider === 'google' ? 400 : 401, { error: { message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } })
+  if (key !== KEY[provider] && !(provider === 'google' && key === SECOND)) return json(response, provider === 'google' ? 400 : 401, { error: { message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } })
   if (path === '/v1beta/models') return json(response, 200, { models: MODELS.map((name) => ({ name: 'models/' + name, supportedGenerationMethods: ['generateContent'] })) })
-  if (path === '/user/balance') return json(response, 200, { is_available: services.deepseek['deepseek-flash'] !== 'credit' })
+  if (path === '/v1/models') return json(response, 200, { data: ['mistral-small-latest', 'mistral-medium-latest', 'mistral-large-latest'].map((id) => ({ id })) })
   if (path === '/api/v1/key') return json(response, 200, { data: { limit_remaining: 5 } })
   const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
   const model = provider === 'google' ? /models\/([^:]+):/.exec(path)[1] : body.model
@@ -99,14 +119,17 @@ const server = createServer(async (request, response) => {
   await pause(probe || deciding ? 250 : 700)
   if (mood === 'busy') return json(response, 503, { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } })
   if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
-  const text = JSON.stringify(probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: plan(probe || audio ? {} : questionOf(body)) })
+  const asks = provider === 'google' ? body.contents[0].parts[0].text : [body.messages.at(-1).content].flat().map((part) => part.text ?? part).join('')
+  const script = SCRIPTS.find(([pattern]) => pattern.test(raw))?.[1]
+  const written = script?.(/^\{/.test(asks) ? JSON.parse(asks) : { text: asks })
+  const text = typeof written === 'string' ? written : JSON.stringify(written ? written : probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: plan(probe || audio ? {} : questionOf(body)) })
   if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
   json(response, 200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }] })
 })
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 
 // ---- the app ---------------------------------------------------------------------------------------
-const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
+const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_BOX: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
 delete env.SKYDIVE_SHELL
 const switches = () => [
   '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}%noloop`,
@@ -165,7 +188,8 @@ const MODEL_NAMES = /gemini|helium|hydrogen|flash|هيليوم|هيدروجين|
 async function plainWords(page, where) {
   const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('[title],[placeholder],[aria-label]')].map((node) => `${node.title} ${node.placeholder ?? ''} ${node.ariaLabel ?? ''}`).join(' '))
   assert.doesNotMatch(text, FOREIGN, where)
-  assert.doesNotMatch(text, MODEL_NAMES, where)
+  // The name of the program that people know is no name of a model.
+  assert.doesNotMatch(text.replaceAll('ChatGPT', ''), MODEL_NAMES, where)
   return text
 }
 async function noScrollBars(page, where) {
@@ -286,7 +310,7 @@ const opened = async () => {
 }
 // The window is gone before a click of the test tool could be confirmed.
 const shut = (page) => page.evaluate(() => void setTimeout(() => document.querySelector('.shut').click()))
-const tab = (page, name) => page.locator('.tab').nth(['home', 'keys', 'mic', 'settings'].indexOf(name)).click()
+const tab = (page, name) => page.locator('.tab').nth(['home', 'can', 'keys', 'mic', 'settings'].indexOf(name)).click()
 
 const parts = {
   // ---- The first start ---------------------------------------------------------------------------------
@@ -316,7 +340,7 @@ const parts = {
     const { app: { bounds: frame }, area } = await state()
     const visible = { left: frame.x + seenApp.x, top: frame.y + seenApp.y, right: frame.x + seenApp.x + seenApp.width, bottom: frame.y + seenApp.y + seenApp.height }
     assert.ok(visible.left >= area.x && visible.right <= area.x + area.width + 1 && visible.bottom <= area.y + area.height + 1 && visible.top >= bounds.y + it.y + it.height, 'the app fits: ' + JSON.stringify({ visible, area, it }))
-    for (const name of ['home', 'keys', 'mic', 'settings']) {
+    for (const name of ['home', 'can', 'keys', 'mic', 'settings']) {
       await tab(page, name)
       await pause(450)
       await noScrollBars(page, name)
@@ -356,37 +380,56 @@ const parts = {
   // ---- Keys and models ---------------------------------------------------------------------------------
   async keys() {
     // The best model hangs, the second is overloaded: exactly what made the old version fail.
-    services = { google: { 'gemini-3.5-flash-lite': 'hang', 'gemini-3.8-flash': 'busy' }, deepseek: { 'deepseek-flash': 'credit' }, openrouter: {} }
+    services = { google: { 'gemini-3.5-flash-lite': 'hang', 'gemini-3.8-flash': 'busy' }, mistral: { 'mistral-small-latest': 'credit', 'mistral-medium-latest': 'credit' }, openrouter: {} }
     await start()
     const { island, page } = await opened()
     const card = (name) => page.locator(`[data-key=${name}]`)
+    const field = page.locator('.secret input')
+    const tone = (name, value) => card(name).locator(`.dot[data-tone=${value}]`).waitFor({ timeout: 25_000 })
+    const put = async (name, key) => {
+      await card(name).click()
+      await field.fill(key)
+      await field.press('Enter')
+    }
     await app.evaluate(({ clipboard }, key) => clipboard.writeText('GEMINI_API_KEY="' + key + '"\n'), KEY.google)
-    await card('google').locator('input').click()
+    await field.click()
     await page.keyboard.press('Control+V')
     let at = performance.now()
-    await card('google').locator('.tag[data-tone=good]').waitFor({ timeout: 25_000 })
+    await tone('google', 'good')
     const googleMs = performance.now() - at
     assert.match(await card('google').innerText(), /شغال/)
     assert.ok(seen.some(({ mood }) => mood === 'hang') && seen.some(({ mood }) => mood === 'busy'), JSON.stringify(seen))
     passed(`Pasting a Google key was enough. The best model hung and the second was overloaded; the key still worked after ${(googleMs / 1000).toFixed(1)} s`)
-    // The OpenRouter key in the DeepSeek box goes where it belongs.
-    await card('deepseek').locator('input').fill(KEY.openrouter)
-    await card('deepseek').locator('input').press('Enter')
-    await card('openrouter').locator('.tag[data-tone=good]').waitFor()
-    assert.match(await card('deepseek').innerText(), /أوبن راوتر/)
-    await card('deepseek').locator('input').fill(KEY.deepseek)
-    await card('deepseek').locator('input').press('Enter')
-    await card('deepseek').locator('.tag[data-tone=warn]').waitFor()
-    assert.match(await card('deepseek').innerText(), /رصيد/)
-    passed('Google, DeepSeek and OpenRouter are connected together; an empty balance is explained and does not disturb the others')
-    await card('deepseek').getByText('غيّره').click()
-    await card('deepseek').locator('input').fill('sk-proj-' + 'a'.repeat(40))
-    await card('deepseek').locator('input').press('Enter')
-    assert.match(await card('deepseek').locator('.problem').innerText(), /OpenAI/)
+    // The OpenRouter key pasted under Mistral goes where it belongs.
+    await put('mistral', KEY.openrouter)
+    await tone('openrouter', 'good')
+    assert.match(await page.locator('.keydetail').innerText(), /أوبن راوتر/)
+    await put('mistral', KEY.mistral)
+    await tone('mistral', 'warn')
+    assert.match(await page.locator('.keydetail').innerText(), /رصيد/)
+    passed('Google, Mistral and OpenRouter are connected together; an empty balance is explained and does not disturb the others')
+    await put('google', SECOND)
+    await until('Google has two keys', async () => (await page.locator('.mykey').count()) === 2)
+    await put('cohere', 'sk-proj-' + 'a'.repeat(40))
+    assert.match(await page.locator('.keydetail .problem').innerText(), /OpenAI/)
+    // One code for every computer: wrong first, then right. The keys leave this computer locked.
+    await page.locator('.codebox input').fill('ABC')
+    await page.locator('.codebox input').press('Enter')
+    await until('a wrong code is explained', async () => /ناقص/.test(await page.locator('.codebox').innerText()))
+    await page.locator('.codebox input').fill('abcde fghjk mnpqr stuvw xyz23')
+    await page.locator('.codebox input').press('Enter')
+    await until('the code is connected', async () => /متوصل/.test(await page.locator('.codebox').innerText()))
+    assert.match(await page.locator('.codebox').innerText(), /4 مفاتيح/)
+    assert.ok(keyBox.length > 200 && ![...Object.values(KEY), SECOND].some((key) => keyBox.includes(key) || Buffer.from(keyBox, 'base64url').includes(key)))
+    passed('Two keys for one service, and a code that keeps all four of them, locked, on the own server')
     await pause(300)
     await plainWords(page, 'keys')
     await noScrollBars(page, 'keys')
     await picture('keys')
+    await card('google').click()
+    await page.locator('.mykey button[title=شيله]').nth(1).click()
+    await until('the second key is gone', async () => (await page.locator('.mykey').count()) === 1)
+    await page.locator('.codebox').getByText('افصل').click()
 
     await tab(page, 'home')
     plan = () => [{ name: 'done', text: 'سعر الجرام النهارده 6240 جنيه.', outcome: 'success' }]
@@ -402,8 +445,8 @@ const parts = {
     await plainWords(island, 'island')
 
     // Everything is down: a short, plain sentence instead of a stack of errors.
-    const down = Object.fromEntries([...MODELS, 'openrouter/auto', 'openrouter/free', 'deepseek-flash'].map((name) => [name, 'busy']))
-    services = { google: down, deepseek: down, openrouter: down }
+    const down = Object.fromEntries([...MODELS, 'openrouter/auto', 'openrouter/free', 'mistral-small-latest', 'mistral-medium-latest', 'mistral-large-latest'].map((name) => [name, 'busy']))
+    services = { google: down, mistral: down, openrouter: down }
     await ask(island, 'مين كسب ماتش امبارح؟')
     const sorry = await shows(island, /زحمة/, 30_000)
     await plainWords(island, 'island after a failure')
@@ -478,14 +521,14 @@ const parts = {
     assert.equal((await state()).app, null)
     if (!windows) return passed('Started by the computer: only the island appears')
     const view = await island.evaluate(() => window.natta.call('ready'))
-    assert.deepEqual(Object.keys(view.keys.list).filter((name) => view.keys.list[name].connected).sort(), ['deepseek', 'google', 'openrouter'])
+    assert.deepEqual(Object.keys(view.keys.list).filter((name) => view.keys.list[name].connected).sort(), ['google', 'kilo', 'mistral', 'openrouter'])
     passed('Started by the computer: only the island, and the three keys are still there')
   },
 
   // ---- Lists of tasks, conditions, power (only where every dangerous program is a stand-in) ----------------
   /** What she does without the mouse: answers, comparisons, reminders, and the one question she asks. */
   async mind() {
-    services = { google: {}, deepseek: {}, openrouter: {} }
+    services = { google: {}, mistral: {}, openrouter: {} }
     await start()
     const island = await pageOf('island.html')
     const page = await pageOf('app.html')
@@ -915,13 +958,184 @@ function quietRoom(file) {
   return file
 }
 
+/** Another program with a text field, or a chat with an assistant that is not there. */
+async function program(title, body) {
+  const file = join(profile, title + '.cjs')
+  writeFileSync(file, `const { app, BrowserWindow } = require('electron')
+app.setPath('userData', ${JSON.stringify(join(profile, title))})
+app.whenReady().then(() => new BrowserWindow({ width: 900, height: 620, title: ${JSON.stringify(title)}, autoHideMenuBar: true }).loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(${JSON.stringify(`<title>${title}</title><meta charset="utf-8">${body}`)})))`)
+  const other = await _electron.launch({ executablePath: createRequire(import.meta.url)('electron'), args: [...(windows ? [] : ['--no-sandbox', '--disable-gpu']), file] })
+  const page = await other.firstWindow()
+  await page.waitForLoadState()
+  const front = () => other.evaluate(({ BrowserWindow }) => {
+    const [win] = BrowserWindow.getAllWindows()
+    win.show()
+    win.focus()
+    win.moveTop()
+  })
+  /** The middle of something in it, from 0 to 1000 over the whole screen. */
+  const spot = async (selector) => {
+    const box = await page.locator(selector).boundingBox()
+    const { x, y, width, height } = await other.evaluate(({ BrowserWindow, screen }) => ({ ...BrowserWindow.getAllWindows()[0].getContentBounds(), ...(({ width, height }) => ({ width, height }))(screen.getPrimaryDisplay().bounds) }))
+    return { x: ((x + box.x + box.width / 2) / width) * 1000, y: ((y + box.y + box.height / 2) / height) * 1000 }
+  }
+  return { page, front, spot, close: () => other.close() }
+}
+
+/** She has a key, her app is closed, and opening a file is only written down. */
+async function ready() {
+  await start()
+  const { island, page } = await opened()
+  await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
+  await shut(page)
+  await until('the app is closed', async () => !(await state()).app.visible)
+  await app.evaluate(({ shell }) => {
+    globalThis.shown = []
+    shell.openPath = async (path) => (globalThis.shown.push(path), '')
+  })
+  return { island, page, view: () => island.evaluate(() => window.natta.call('ready')), hear: (text) => app.evaluate((_, text) => void globalThis.nattaHeard(text), text) }
+}
+
+Object.assign(parts, {
+  // ---- Writing after a voice, the pen on the screen --------------------------------------------------------
+  async hands() {
+    const { island, view, hear } = await ready()
+    const pad = await program('Pad', '<textarea dir=rtl autofocus style="width:94vw;height:88vh;font:24px sans-serif"></textarea>')
+    try {
+      const paper = pad.page.locator('textarea')
+      await pad.front()
+      await paper.click()
+      await hear('نطة اكتبي ورايا')
+      await until('she writes after the voice', async () => (await view()).writing)
+      for (const text of ['السلام عليكم ورحمة الله', 'أنا بكتب بصوتي نقطة', 'سطر جديد', 'كلمة غلط', 'امسحي', 'والسطر التاني']) await hear(text)
+      const wanted = 'السلام عليكم ورحمة الله أنا بكتب بصوتي.\nوالسطر التاني'
+      await until('everything stands on the page', async () => (await paper.inputValue()) === wanted, 25_000).catch(async (error) => {
+        throw Error('The page holds: ' + JSON.stringify(await paper.inputValue()), { cause: error })
+      })
+      await picture('dictation')
+      await hear('خلاص كتابة')
+      await until('she stopped writing', async () => !(await view()).writing)
+      await hear('ده كلام مش للورقة')
+      passed('"نطة اكتبي ورايا": every sentence reached the program in front, with a new line, a full stop and one taken back, until "خلاص كتابة"')
+      // What is selected is worked on and put back in its place.
+      decide = () => [{ do: 'selection', job: 'صلّحي الأخطاء', replace: true }]
+      await pad.front()
+      await paper.click()
+      await pad.page.keyboard.press('Control+A')
+      await ask(island, 'صلحي الكلام اللي محدده')
+      await until('the corrected text is in its place', async () => (await paper.inputValue()).startsWith('بعد التصحيح: السلام عليكم'), 25_000).catch(async (error) => {
+        throw Error('The page holds: ' + JSON.stringify(await paper.inputValue()), { cause: error })
+      })
+      passed('The selected text was corrected and put back in its place')
+    } finally {
+      await pad.close().catch(() => {})
+    }
+
+    // The pen.
+    const board = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().includes('board.html'))?.isVisible() ?? false)
+    // How yellow the middle of the screen is: red and green without blue.
+    const yellow = ({ data, width, height }) => {
+      const [blue, green, red] = data.subarray((Math.floor(height / 2) * width + Math.floor(width / 2)) * 4)
+      return Math.min(red, green) - blue
+    }
+    const plainScreen = yellow(await picture())
+    await ask(island, 'ارسمي مربع أصفر على الشاشة')
+    await until('the board is there', board)
+    await pause(2600)
+    const drawn = yellow(await picture('drawing'))
+    assert.ok(drawn > plainScreen + 30, `yellow in the middle of the screen: ${plainScreen}, then ${drawn}`)
+    await ask(island, 'امسحي الرسم')
+    await until('the board is clean', async () => !(await board()))
+    decide = () => [{ do: 'show', goal: 'المكان' }]
+    await ask(island, 'وريني أدوس فين')
+    await shows(island, /دوس على الدايرة/)
+    await until('the arrows are there', board)
+    await ask(island, 'امسحي الرسم')
+    decide = (request) => [{ do: 'screen', goal: request }]
+    passed('She drew on the screen in front of everything, showed where to click, and wiped it clean')
+  },
+
+  // ---- Whole files, jobs on files, a chat with another assistant, the radio -----------------------------------
+  async jobs() {
+    const { island, page, view, hear } = await ready()
+    const shown = () => app.evaluate(() => globalThis.shown.at(-1) ?? '')
+    for (const [kind, text, name] of [['pptx', 'اعمليلي عرض للتجربة', 'عرض التجربة.pptx'], ['html', 'اعملي لعبة للتجربة', 'لعبة التجربة.html']]) {
+      decide = () => [{ do: 'make', kind, title: '', goal: text }]
+      await ask(island, text)
+      const path = await until(name + ' was made', async () => (await shown()).endsWith(name) && shown(), 40_000)
+      const bytes = readFileSync(path)
+      assert.ok(kind === 'pptx' ? bytes.subarray(0, 2).toString() === 'PK' && bytes.length > 4000 : /<\/html>$/.test(bytes.toString()))
+      rmSync(path)
+    }
+    passed('A presentation and a game were made, the game was tried first, and both were opened')
+
+    // A job on files, and taking it back.
+    const downloads = await app.evaluate(({ app }) => app.getPath('downloads'))
+    const folder = join(downloads, 'natta-check')
+    rmSync(folder, { recursive: true, force: true })
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'صورة.jpg'), 'x')
+    writeFileSync(join(folder, 'قديم.txt'), 'x')
+    decide = () => [{ do: 'files', goal: 'رتبي الفولدر' }]
+    const at = 'Downloads/natta-check/'
+    jobs = [{ note: 'بشوف الملفات', calls: [{ do: 'list', path: at }] }, { note: 'بنقلهم', calls: [{ do: 'move', from: at + 'صورة.jpg', to: at + 'صور/صورة.jpg' }, { do: 'trash', path: at + 'قديم.txt' }, { do: 'write', path: at + 'ملخص.docx', text: 'ملخص\nخلاص' }] }, { done: true, say: 'رتبت الفولدر.' }, { done: true, say: 'رتبت الفولدر.' }]
+    await ask(island, 'رتبي فولدر التجربة')
+    await shows(island, /رتبت الفولدر/, 30_000)
+    assert.deepEqual(readdirSync(folder).sort(), ['صور', 'ملخص.docx'].sort())
+    assert.deepEqual(readdirSync(join(folder, 'صور')), ['صورة.jpg'])
+    await ask(island, 'رجعي اللي عملتيه')
+    await until('the picture is back', () => existsSync(join(folder, 'صورة.jpg')) && !existsSync(join(folder, 'ملخص.docx')))
+    rmSync(folder, { recursive: true, force: true })
+    passed('Files were sorted, one went to the recycle bin, a document was written, and "رجعي اللي عملتيه" took it back')
+
+    // A chat with another assistant.
+    const chat = await program('Claude', '<main id=said style="height:70vh;font:22px sans-serif" dir=rtl></main><form onsubmit="event.preventDefault();said.append(box.value+String.fromCharCode(10));box.value=String()"><input id=box dir=rtl style="width:80vw;font:22px sans-serif" autofocus></form>')
+    const notes = await program('Notes', '<h1>Notes</h1>')
+    try {
+      const said = () => chat.page.locator('#said').textContent()
+      const spot = await chat.spot('#box')
+      await notes.front()
+      watching = [{ state: 'answered', progress: 'العربية بتتحرك', do: { kind: 'send', ...spot, text: 'اعمل لعبة عربيات كاملة' } }, { state: 'answered', do: { kind: 'send', ...spot, text: 'زود أصوات للعبة' } }, { state: 'finished', do: { kind: 'finish', say: 'اللعبة خلصت ومتجربة.' } }]
+      decide = () => [{ do: 'watch', chat: 'claude', brief: 'لعبة عربيات كاملة' }]
+      await ask(island, 'خلي كلود يعمل لعبة عربيات لحد ما تخلص')
+      await shows(island, /على مسؤوليتك/)
+      await hear('متأكد')
+      await until('she looks after the chat', async () => (await view()).watching)
+      await until('the project went to the other assistant', async () => /اعمل لعبة عربيات كاملة/.test(await said()), 60_000).catch(async (error) => {
+        throw Error(`The chat holds: ${await said()} | ${JSON.stringify((await view()).watching)} | ${JSON.stringify(windows ? desk.list().slice(0, 4).map(({ title }) => title) : '')}`, { cause: error })
+      })
+      await picture('watching')
+      await until('she said when it was finished', async () => (await view()).note?.text === 'اللعبة خلصت ومتجربة.', 90_000)
+      assert.match(await said(), /اعمل لعبة عربيات كاملة\s+زود أصوات للعبة/)
+      passed('She asked once, gave the project to the other assistant, added to it, and said when it was finished')
+    } finally {
+      await chat.close().catch(() => {})
+      await notes.close().catch(() => {})
+    }
+
+    await ask(island, 'شغلي راديو التجربة')
+    await until('the radio plays', async () => (await view()).radio === 'إذاعة التجربة', 20_000)
+    await ask(island, 'وقفي الراديو')
+    await until('the radio is quiet', async () => !(await view()).radio)
+    await ask(island, 'بتعرفي تعملي إيه؟')
+    await shows(island, /بعرف أعمل/)
+    await pause(500)
+    await picture('abilities')
+    await plainWords(island, 'what she can do')
+    await island.locator('.others button').click()
+    await until('the page with everything opens', async () => (await page.locator('[data-page=can]').getAttribute('data-open')) === 'yes')
+    decide = (request) => [{ do: 'screen', goal: request }]
+    passed('The radio played inside Natta, and "بتعرفي تعملي إيه؟" listed everything and led to its page')
+  },
+})
+
 if (windows) delete parts.tasks
 else for (const name of ['apps', 'spoken']) delete parts[name]
 let failures = 0
 for (const [name, run] of Object.entries(parts)) {
   if (only && !only.includes(name)) continue
   profile = await mkdtemp(join(tmpdir(), 'natta-check-'))
-  services = { google: {}, deepseek: {}, openrouter: {} }
+  services = { google: {}, mistral: {}, openrouter: {} }
   microphone = name === 'voice' ? room : name === 'spoken' ? programs : quietRoom(join(profile, 'quiet.wav'))
   log = ''
   seen.length = 0

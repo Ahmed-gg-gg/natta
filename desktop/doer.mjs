@@ -139,7 +139,7 @@ export function createDoer({
         await openPath(path)
         return done(`كتبت «${name}» وحفظته في المستندات`, { items: [{ name, path }] })
       }
-      copy(text)
+      await copy(text)
       // The window of a program is there before its text field listens.
       if (before) await pause(900)
       signal?.throwIfAborted()
@@ -200,7 +200,7 @@ export function createDoer({
           return result.trim()
         },
       }, { kind: 'think', signal, budgetMs: 45_000 })
-      copy(value)
+      await copy(value)
       signal?.throwIfAborted()
       if (replace && await paste(signal)) return done('عملتها، وحطيتها مكان الكلام المتحدد')
       return done('اتفضل، ومنسوخة كمان:', { answer: true, message: value })

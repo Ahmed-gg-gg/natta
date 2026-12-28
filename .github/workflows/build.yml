@@ -93,7 +93,7 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           (New-Object -ComObject Shell.Application).MinimizeAll()
           Start-Sleep 1
-          node tools/check-natta.mjs --part=apps,spoken,mind --tag=everyday
+          node tools/check-natta.mjs --part=apps,spoken,mind,hands,jobs --tag=everyday
           exit $LASTEXITCODE
 
   installers:
@@ -193,7 +193,7 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           (New-Object -ComObject Shell.Application).MinimizeAll()
           Start-Sleep 1
-          node tools/check-natta.mjs --part=look,voice,keys,use,mind,apps,spoken --tag=dark
+          node tools/check-natta.mjs --part=look,voice,keys,use,mind,apps,spoken,hands,jobs --tag=dark
           # A small laptop in light mode.
           Set-ItemProperty $theme AppsUseLightTheme 1 -Type DWord
           Set-ItemProperty $theme SystemUsesLightTheme 1 -Type DWord
@@ -231,7 +231,7 @@ jobs:
     needs: installers
     runs-on: windows-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { from: ['2.0.0', '2.0.1', 'this version'] } }
+    strategy: { fail-fast: false, matrix: { from: ['2.0.0', '2.0.1', '2.1.0', 'this version'] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

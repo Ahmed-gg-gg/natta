@@ -64,7 +64,6 @@ article p { font-size: 14px; line-height: 1.65; }
 <script type="module">
 /* SERVICES */
 /* KEYS */
-const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const $ = (id) => document.getElementById(id)
 const make = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props)
@@ -73,8 +72,8 @@ const make = (tag, props = {}, ...children) => {
 }
 const utf8 = new TextEncoder()
 const readCode = (text) => {
-  const plain = String(text).toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return plain.length === 25 && [...plain].every((letter) => LETTERS.includes(letter)) ? plain : ''
+  const plain = String(text).toUpperCase().replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069._-]/g, '')
+  return /^[A-Z0-9]{16,40}$/.test(plain) ? plain : ''
 }
 // The same lock as in Natta: desktop/key-box.mjs. The code and the keys never leave this page unlocked.
 async function derive(code, use) {
@@ -88,6 +87,7 @@ async function call(code, method, body) {
   const response = await fetch('/box', { method, headers: { Authorization: 'Bearer ' + pack(await derive(code, 'token')) }, ...(body && { body }) }).catch(() => null)
   if (!response) throw Error('مفيش نت. جرّب تاني.')
   if (response.status === 401) throw Error('الكود ده مش صحيح. راجعه تاني.')
+  if (response.status === 429) throw Error('محاولات كتير غلط. استنى 10 دقايق.')
   if (!response.ok) throw Error('السيرفر مردش. جرّب تاني بعد شوية.')
   return response
 }
@@ -174,7 +174,7 @@ function render() {
 async function open(text) {
   const typed = readCode(text)
   const tellDoor = (words, tone = '') => Object.assign($('doorsay'), { textContent: words }).setAttribute('data-tone', tone)
-  if (!typed) return tellDoor('الكود 25 حرف ورقم. راجعه تاني.', 'bad')
+  if (!typed) return tellDoor('الكود ناقص. راجعه تاني.', 'bad')
   tellDoor('بفتح…')
   try {
     keys = await read(typed)

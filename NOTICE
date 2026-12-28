@@ -9,7 +9,7 @@ Main changes made in Natta:
 - Arabic vocabulary in the safety rules for sending, paying, deleting, publishing and passwords.
 - Arabic interface with a right-to-left layout.
 - An open microphone with the name "نطة", understood on the computer itself, and Arabic replies.
-- Google AI Studio, DeepSeek and OpenRouter connected at the same time, with the model chosen automatically.
+- Many free AI services connected at the same time, with the model chosen automatically.
 - A new interface: an island at the top of the screen and a glass app window.
 - No hosted third-party decision service unless the person sets its address.
 - New name, application ID, cache folder and update source.

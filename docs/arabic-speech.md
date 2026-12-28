@@ -4,7 +4,7 @@ The microphone is open all day. Everything up to the name happens on the compute
 
 1. Silero VAD finds speech. Silence is never decoded.
 2. Moonshine Base Arabic (quantized, 142 MB, included in the installers) writes the sentence down.
-3. `src/wake.mjs` looks for «يا نطة» in every way the recognizer tends to spell it. Without the name nothing happens.
+3. `src/wake.mjs` looks for «نطة», alone or after «يا», in every way the recognizer tends to spell it. Without the name nothing happens.
 4. `src/spoken.mjs` compares the sounds with the short list of things Natta can do by herself, including the programs
    installed on the computer. "يا نقة افتح يوتوب" still opens YouTube.
 5. Anything longer is listened to again by a connected model that accepts sound (Google or OpenRouter), if the person left

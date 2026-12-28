@@ -2875,18 +2875,19 @@ const engine = {
   },
   /** The text that is selected in the program in front. What was copied before is put back afterwards. */
   async selection(signal) {
-    const { clipboard } = electron
-    const [text, picture] = [clipboard.readText(), clipboard.readImage()]
-    clipboard.clear()
+    const { clipboard, ClipboardItem } = electron
+    const before = await clipboard.read().then((items) => Promise.all(items.map(async (item) =>
+      Object.fromEntries(await Promise.all(item.types.filter((type) => /^(?:text|image)\//.test(type)).map(async (type) => [type, await item.getType(type)]))))), () => []).catch(() => [])
+    await clipboard.clear()
     await takeHands()
     await systemControl.perform({ op: 'press', press: 'copy' }, signal)
     let chosen = ''
     for (let i = 0; i < 16 && !chosen; i++) {
       await delay(50, signal)
-      chosen = clipboard.readText()
+      chosen = await clipboard.readText()
     }
-    if (picture.isEmpty()) clipboard.writeText(text)
-    else clipboard.writeImage(picture)
+    const kept = before.filter((item) => Object.keys(item).length)
+    if (kept.length) await clipboard.write(kept.map((item) => new ClipboardItem(item))).catch(() => {})
     restSoon()
     return chosen
   },

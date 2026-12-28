@@ -11,10 +11,13 @@ const SIZE = 5
 /** Five groups of five. The first leads to the server, the other twenty letters are a hundred bits of secret. */
 export const newCode = () => Array.from({ length: GROUPS }, () => Array.from({ length: SIZE }, () => LETTERS[randomInt(LETTERS.length)]).join('')).join('-')
 
-/** The code however it was typed: small letters, spaces, no dashes. */
+/**
+ * The code however it was typed: small letters, spaces, no dashes. People may also choose one of their
+ * own, so any letters and digits will do as long as there are enough of them.
+ */
 export function readCode(text) {
-  const plain = String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return plain.length === GROUPS * SIZE && [...plain].every((letter) => LETTERS.includes(letter)) ? plain : ''
+  const plain = String(text ?? '').toUpperCase().replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069._-]/g, '')
+  return /^[A-Z0-9]{16,40}$/.test(plain) ? plain : ''
 }
 export const showCode = (plain) => plain.match(/.{5}/g)?.join('-') ?? ''
 

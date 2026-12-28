@@ -218,7 +218,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .best small { font-size: 12.5px; line-height: 1.6; color: rgba(236, 243, 255, 0.82); }
 .facts { display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; font-size: 12.5px; color: var(--soft); }
 .facts .price { font-size: 15px; font-weight: 700; color: var(--mint); }
-.points { margin: 8px 0 0; padding: 0 16px 0 0; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.65; color: rgba(236, 243, 255, 0.88); max-height: 170px; overflow: auto; user-select: text; }
+.points { margin: 8px 0 0; padding: 0 16px 0 0; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.65; color: rgba(236, 243, 255, 0.88); max-height: 262px; overflow: auto; user-select: text; }
 .points li::marker { color: var(--blue); }
 .others { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 11px; }
 .others button { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 9px 13px; border-radius: 15px; background: rgba(255, 255, 255, 0.07); font-size: 13px; transition: background 0.2s; }

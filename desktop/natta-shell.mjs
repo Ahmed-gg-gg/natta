@@ -495,6 +495,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       watching = state
       changed()
     },
+    onProblem(error) {
+      report.add('watch', error.message)
+      if (env.NATTA_LOG === '1') console.info('[natta] watch', error.message)
+    },
     onAsk({ why, chat }) {
       say('watch-asks', { text: `${chat} محتاجك: ${why}` })
       notify(`${chat} محتاجك: ${why}`)
@@ -968,7 +972,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       // Started by the computer, only the island appears. Started by a person, the app does too.
       if (settings.first) settings.set({})
       if (app.isPackaged) tray.keepStarting()
-      if (!byItself(argv)) void open(brain.connected().length ? 'home' : 'keys')
+      // Without a key of their own she works a little. The page that makes her quick comes first.
+      if (!byItself(argv)) void open(keys.code() || ACCOUNTS.some(keys.get) ? 'home' : 'keys')
       try {
         globalShortcut.register('Control+Shift+Space', () => tell(island.win, 'type', null))
       } catch {}

@@ -193,7 +193,7 @@ async function useCode() {
   if (!text.trim()) return codeInput.focus()
   codeProblem = ''
   const { error, state } = (await bridge.call('enter-code', text)) ?? {}
-  if (error === 'shape') codeProblem = 'الكود 25 حرف ورقم. راجعه تاني.'
+  if (error === 'shape') codeProblem = 'الكود ناقص. راجعه تاني.'
   if (state === 'ok') codeInput.value = ''
   renderKeys()
 }

@@ -20,6 +20,21 @@ const MODELS = {
 }
 const answer = (status, body = null, more = {}) => new Response(body, { status, headers: { ...HEADERS, ...more } })
 
+// Somebody who tries codes gets ten of them, and then nothing for ten minutes, not even the right one.
+const wrong = new Map()
+const MOST_WRONG = 10
+const REST_MS = 10 * 60_000
+function tooMany(address, add = 0) {
+  const now = Date.now()
+  const one = wrong.get(address)
+  const count = (one && now - one.at < REST_MS ? one.count : 0) + add
+  if (add) {
+    if (wrong.size > 5000) wrong.clear()
+    wrong.set(address, { count, at: now })
+  }
+  return count >= MOST_WRONG
+}
+
 async function allowed(request, env) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('Authorization') ?? '')?.[1] ?? ''
   const given = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))
@@ -107,7 +122,14 @@ export default {
     const name = `${request.method} ${new URL(request.url).pathname}`
     const route = Object.hasOwn(routes, name) ? routes[name] : null
     if (!route) return answer(404)
-    if (name !== 'GET /' && !(await allowed(request, env))) return answer(401)
+    if (name !== 'GET /') {
+      const address = request.headers.get('CF-Connecting-IP') ?? ''
+      if (tooMany(address)) return answer(429, 'wait')
+      if (!(await allowed(request, env))) {
+        tooMany(address, 1)
+        return answer(401)
+      }
+    }
     const size = Number(request.headers.get('Content-Length'))
     if (request.method !== 'GET' && !(size > 0 && size <= MOST)) return answer(413)
     try {

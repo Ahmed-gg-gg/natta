@@ -54,7 +54,7 @@ export function readWatch(answer) {
  * `windows()`, `toFront(id)`, `clickAt(x, y)`, `write(text)`, `enter()`; `idle()` seconds without a hand on
  * mouse or keyboard; `busy()` she is doing something else for the person right now.
  */
-export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => {}, now = Date.now, pause = (ms, signal) => new Promise((next, stop) => {
+export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => {}, onProblem = () => {}, now = Date.now, pause = (ms, signal) => new Promise((next, stop) => {
   const timer = setTimeout(next, ms)
   signal?.addEventListener('abort', () => (clearTimeout(timer), stop(signal.reason)), { once: true })
 }) }) {
@@ -147,6 +147,7 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
         last = null
       } catch (error) {
         signal.throwIfAborted()
+        onProblem(error)
         // Busy models are no reason to give up on something that takes hours.
         if (++failures > 6) return { say: 'النماذج مش بترد عليا بقالها شوية، فوقفت المراقبة.', done: false }
         current.until = now() + failures * 30_000
