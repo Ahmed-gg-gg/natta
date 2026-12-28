@@ -255,7 +255,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     }
   }
   function failure(error) {
-    const text = error instanceof BrainError ? 'natta:' + error.code : error.message
+    const text = error instanceof BrainError ? 'natta:' + error.code : /^net::ERR_|fetch failed/.test(error.message) ? 'natta:offline' : error.message
     report.add('request', `${text}${error.failures?.length ? ' ' + error.failures.map(({ route, code }) => route + ' ' + code).join(', ') : ''}`)
     end('failed', text)
     task = { phase: 'error', text, at: Date.now() }

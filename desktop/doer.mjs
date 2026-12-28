@@ -49,9 +49,24 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
+  pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   const done = (text, more = {}) => ({ ok: true, text, ...more })
   const failed = (text, more = {}) => ({ ok: false, text, ...more })
+
+  /** From the service that knows it. When that one is away, from whoever writes about it. */
+  async function fact(what, stage, step, options) {
+    const { signal, tell, request } = options
+    tell(stage)
+    try {
+      const { ok, ...found } = await facts[what](step, { signal })
+      return { ok, answer: true, ...found }
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (/INTERNET_DISCONNECTED|NETWORK_CHANGED/.test(error.message) || !brain.connected?.().length) return failed('مقدرتش أوصل للمعلومة دي دلوقتي. جرّب تاني بعد شوية.')
+      return run.research({ kind: 'info', goal: request, queries: [request], item: '' }, options)
+    }
+  }
 
   const run = {
     say: ({ text }) => done(text, { answer: true }),
@@ -107,29 +122,16 @@ export function createDoer({
         return done(`كتبت «${name}» وحفظته في المستندات`, { items: [{ name, path }] })
       }
       copy(text)
+      // The window of a program is there before its text field listens.
+      if (before) await pause(900)
+      signal?.throwIfAborted()
       const typed = await paste(signal)
       return typed ? done('كتبتها، ومنسوخة كمان لو عايزها في مكان تاني') : done('كتبتها ونسختها. الصقها في المكان اللي عايزه', { answer: true, message: text })
     },
-    async weather(step, { signal, tell }) {
-      tell('weather')
-      const { ok, ...found } = await facts.weather(step, { signal })
-      return { ok, answer: true, ...found }
-    },
-    async money(step, { signal, tell }) {
-      tell('money')
-      const { ok, ...found } = await facts.money(step, { signal })
-      return { ok, answer: true, ...found }
-    },
-    async gold(step, { signal, tell }) {
-      tell('money')
-      const { ok, ...found } = await facts.gold(step, { signal })
-      return { ok, answer: true, ...found }
-    },
-    async prayer(step, { signal, tell }) {
-      tell('prayer')
-      const { ok, ...found } = await facts.prayer(step, { signal })
-      return { ok, answer: true, ...found }
-    },
+    weather: (step, options) => fact('weather', 'weather', step, options),
+    money: (step, options) => fact('money', 'money', step, options),
+    gold: (step, options) => fact('gold', 'money', step, options),
+    prayer: (step, options) => fact('prayer', 'prayer', step, options),
     remind({ minutes, at, text }) {
       const time = minutes ? now() + minutes * 60_000 : new Date(at).getTime()
       const item = Number.isFinite(time) && time > now() ? reminders.add({ at: time, text }) : null

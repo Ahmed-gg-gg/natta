@@ -224,8 +224,9 @@ pages.mic.append(make('h1', '', { textContent: 'المايك' }), make('p', 'lea
 
 const atLogin = choice('افتحي مع الجهاز', 'الشريط بس اللي بيظهر. النافذة دي مش بتفتح لوحدها أبدًا.', 'atLogin')
 const hide = choice('اختفي وقت الألعاب والأفلام', 'لما برنامج يملا الشاشة كلها. لسه بسمعك، وأول ما تناديني أظهر.', 'hideInFullscreen')
+const openPages = choice('افتحي صفحات أحسن الاختيارات', 'لما أقارن لك بين حاجات، بفتح صفحة الأحسن واتنين معاه في المتصفح.', 'openPages')
 const policy = pick('أسألك إمتى قبل ما أعمل حاجة؟', [
-  { value: 'turbo', text: 'في الحاجات الخطيرة بس', note: 'مسح، دفع، نشر، تثبيت برامج، قفل الجهاز، والرسايل اللي بتطلبها بصوتك.' },
+  { value: 'turbo', text: 'في الخطير بس', note: 'اللي بتطلبه بعمله على طول. بسأل «متأكد؟» في الدفع، والمسح النهائي، وتثبيت البرامج، وكلمات السر، وترد عليا بصوتك.' },
   { value: 'smart', text: 'أكتر شوية', note: 'الحاجات الخطيرة، وكمان لما مبقاش متأكدة من الزرار.' },
   { value: 'always', text: 'قبل كل خطوة', note: 'هستنى موافقتك على كل ضغطة وكل كلمة.' },
 ], 'policy')
@@ -240,7 +241,7 @@ const reportButton = make('button', 'link', { type: 'button', textContent: 'ان
   setTimeout(() => (reportButton.textContent = 'انسخ تقرير المشكلة'), 4000)
 } })
 const legal = make('p', 'legal', {}, 'نطّة برنامج مفتوح المصدر برخصة Apache 2.0، مبني على open-skydive.', make('br'), make('span', '', { textContent: 'Powered by Moonshine AI', dir: 'ltr' }), ' · ', reportButton)
-pages.settings.append(make('h1', '', { textContent: 'الإعدادات' }), make('div', 'panel group', {}, atLogin, hide, policy, updateRow, quitRow), legal)
+pages.settings.append(make('h1', '', { textContent: 'الإعدادات' }), make('div', 'panel group', {}, atLogin, hide, openPages, policy, updateRow, quitRow), legal)
 
 function renderMic() {
   const { mic, settings, ears } = view
@@ -257,7 +258,7 @@ function renderMic() {
   for (const node of [needName, cloud, device]) node.update()
 }
 function renderSettings() {
-  for (const node of [atLogin, hide, policy]) node.update()
+  for (const node of [atLogin, hide, openPages, policy]) node.update()
   const { update } = view
   const phase = update?.phase
   const words = {

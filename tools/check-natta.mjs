@@ -43,6 +43,13 @@ const KEY = { google: 'AIza' + 'SyTestKeyForNatta0123456789abcdefgh', deepseek: 
 const MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
 const seen = []
 let services = {}
+// What her quick mind answers. By default everything it is asked needs the screen.
+let decide = (request) => [{ do: 'screen', goal: request }]
+// The comparison: the item with the most stars that the pages really held.
+const choose = ({ pages }) => {
+  const goods = pages.flatMap(({ items = [] }) => items).sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))
+  return { found: true, best: { ref: goods[0].ref, name: goods[0].name, why: 'أعلى تقييم، وصوتها واضح في التجربة.' }, others: goods.slice(1, 4).map(({ ref, name }) => ({ ref, name, why: 'أرخص' })), answer: `شفت ${pages.length} مواقع، ودي أحسن قيمة مقابل السعر.`, sources: pages.map(({ page }) => page) }
+}
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
 /** What the task engine asked, out of whatever shape the service uses. */
 function questionOf(body) {
@@ -52,12 +59,28 @@ function questionOf(body) {
   const text = texts.find((one) => one.includes('"currentRequest"'))
   return text ? JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) : { currentRequest: '' }
 }
+const visited = []
+function site(response, host) {
+  visited.push(host)
+  const shop = (goods) => `<title>Shop</title><main>${goods.map(([name, price, stars, votes], i) => `<div class="item"><h2><a href="/p/${i}">${name}</a></h2><span>${price} جنيه</span><i aria-label="${stars} من 5 نجوم"></i><a>(${votes})</a></div>`).join('')}</main>`
+  const page = {
+    'www.amazon.eg': shop([['Oraimo SpaceBuds OTW-323 bluetooth', 599, 4.2, 1203], ['M10 wireless earbuds', 120, 2.8, 910], ['Soundcore P20i by Anker', 950, 4.5, 3300]]),
+    'www.jumia.com.eg': shop([['Celebrat A42 wireless headphone', 419, 4.1, 87], ['Joyroom JR-T03S Pro headset', 780, 4.3, 210], ['P47 bluetooth headphones', 180, 3.1, 40]]),
+    'www.bing.com': `<ol>${['best', 'cheap', 'compared'].map((name) => `<li class="b_algo"><h2><a href="https://review.example/${name}">The ${name} headphones of 2026</a></h2><p>We tested ten of them.</p></li>`).join('')}</ol>`,
+    'review.example': `<title>Tested</title><article><h1>Best headphones</h1>${'<p>The Soundcore P20i has the clearest sound and lasts for thirty hours in our test.</p>'.repeat(12)}</article>`,
+  }[host]
+  if (host === 'getdaleelak.com') return json(response, 200, { assets: [{ directions: { sell: { best: { value: 53.94, sellerAr: 'بنك مصر' } }, buy: { best: { value: 53.87, sellerAr: 'البنك الأهلي' } } } }] })
+  if (!page) return json(response, 404, {})
+  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8">' + page)
+}
 const json = (response, status, body) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
 const server = createServer(async (request, response) => {
   const chunks = []
   for await (const chunk of request) chunks.push(chunk)
   const { pathname } = new URL(request.url, 'http://x')
   const [, provider] = pathname.split('/')
+  // Public web sites, as far as she needs them here: /www.amazon.eg/s and so on.
+  if (provider.includes('.')) return site(response, provider)
   const path = pathname.slice(provider.length + 1)
   const key = provider === 'google' ? request.headers['x-goog-api-key'] : String(request.headers.authorization ?? '').replace('Bearer ', '')
   if (key !== KEY[provider]) return json(response, provider === 'google' ? 400 : 401, { error: { message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } })
@@ -70,19 +93,20 @@ const server = createServer(async (request, response) => {
   const raw = JSON.stringify(body)
   const audio = raw.includes('audio/wav') || raw.includes('input_audio')
   const probe = raw.includes('main colour')
-  seen.push({ provider, model, mood: mood ?? 'fine', audio, probe, picture: raw.includes('image/'), at: performance.now(), size: raw.length })
+  const deciding = !audio && raw.includes('You are the quick mind')
+  seen.push({ provider, model, mood: mood ?? 'fine', audio, probe, deciding, picture: raw.includes('image/'), at: performance.now(), size: raw.length })
   if (mood === 'hang') return
-  await pause(probe ? 250 : 700)
+  await pause(probe || deciding ? 250 : 700)
   if (mood === 'busy') return json(response, 503, { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } })
   if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
-  const text = JSON.stringify(probe ? { color: 'red' } : audio ? { text: '', called: false } : { actions: plan(probe || audio ? {} : questionOf(body)) })
+  const text = JSON.stringify(probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: plan(probe || audio ? {} : questionOf(body)) })
   if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
   json(response, 200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }] })
 })
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 
 // ---- the app ---------------------------------------------------------------------------------------
-const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
+const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
 delete env.SKYDIVE_SHELL
 const switches = () => [
   '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}%noloop`,
@@ -332,7 +356,7 @@ const parts = {
   // ---- Keys and models ---------------------------------------------------------------------------------
   async keys() {
     // The best model hangs, the second is overloaded: exactly what made the old version fail.
-    services = { google: { 'gemini-helium': 'hang', 'gemini-4-hydrogen': 'busy' }, deepseek: { 'deepseek-flash': 'credit' }, openrouter: {} }
+    services = { google: { 'gemini-3.5-flash-lite': 'hang', 'gemini-3.8-flash': 'busy' }, deepseek: { 'deepseek-flash': 'credit' }, openrouter: {} }
     await start()
     const { island, page } = await opened()
     const card = (name) => page.locator(`[data-key=${name}]`)
@@ -343,7 +367,7 @@ const parts = {
     await card('google').locator('.tag[data-tone=good]').waitFor({ timeout: 25_000 })
     const googleMs = performance.now() - at
     assert.match(await card('google').innerText(), /شغال/)
-    assert.ok(seen.some(({ model }) => model === 'gemini-helium') && seen.some(({ model }) => model === 'gemini-3.8-flash'), JSON.stringify(seen))
+    assert.ok(seen.some(({ mood }) => mood === 'hang') && seen.some(({ mood }) => mood === 'busy'), JSON.stringify(seen))
     passed(`Pasting a Google key was enough. The best model hung and the second was overloaded; the key still worked after ${(googleMs / 1000).toFixed(1)} s`)
     // The OpenRouter key in the DeepSeek box goes where it belongs.
     await card('deepseek').locator('input').fill(KEY.openrouter)
@@ -366,12 +390,12 @@ const parts = {
 
     await tab(page, 'home')
     plan = () => [{ name: 'done', text: 'سعر الجرام النهارده 6240 جنيه.', outcome: 'success' }]
-    await page.locator('.hero input').fill('سعر جرام الدهب كام؟')
+    await page.locator('.hero input').fill('شوفي الصفحة دي فيها كام صورة')
     at = performance.now()
     await page.locator('.hero input').press('Enter')
     const answer = await shows(island, /6240/, 30_000)
     passed(`A question was answered by a model in ${((performance.now() - at) / 1000).toFixed(1)} s: ${answer.replace(/\s+/g, ' ').trim()}`)
-    const asked = seen.filter(({ probe, audio }) => !probe && !audio)
+    const asked = seen.filter(({ probe, audio, deciding }) => !probe && !audio && !deciding)
     if (process.env.NATTA_TIMES) console.log(asked.map((one) => `${one.model} ${one.mood} at ${Math.round(one.at - at)} ms, ${one.size} bytes`).join('\n'))
     assert.ok(asked.length && asked.every(({ picture }) => picture), 'She looks at the screen: ' + JSON.stringify(asked))
     assert.equal((await state()).app.visible, false, 'She looks at the screen, not at her own window')
@@ -459,6 +483,58 @@ const parts = {
   },
 
   // ---- Lists of tasks, conditions, power (only where every dangerous program is a stand-in) ----------------
+  /** What she does without the mouse: answers, comparisons, reminders, and the one question she asks. */
+  async mind() {
+    services = { google: {}, deepseek: {}, openrouter: {} }
+    await start()
+    const island = await pageOf('island.html')
+    const page = await pageOf('app.html')
+    await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
+    // Opening pages in the browser of this computer has its own check.
+    await page.evaluate(() => window.natta.call('settings', { openPages: false }))
+    await page.evaluate(() => window.natta.call('close'))
+    const view = () => island.evaluate(() => window.natta.call('ready'))
+    decide = (request) => (/سماعة/.test(request) ? [{ do: 'research', kind: 'product', item: 'سماعة', english: 'headphones', goal: 'أحسن سماعة', queries: ['best headphones', 'أحسن سماعة'] }] : /نوم|تنام/.test(request) ? [{ do: 'system', op: 'sleep' }] : [{ do: 'say', text: 'طوكيو.' }])
+    let at = performance.now()
+    await ask(island, 'ايه عاصمة اليابان؟')
+    await shows(island, /طوكيو/)
+    passed(`An answer needs one short question and no picture: ${Math.round(performance.now() - at)} ms`)
+    assert.equal(seen.filter(({ deciding, probe }) => !probe && !deciding).length, 0)
+    at = performance.now()
+    await ask(island, 'الدولار بكام')
+    await shows(island, /53\.94/)
+    passed(`The dollar needs no model at all: ${Math.round(performance.now() - at)} ms`)
+    at = performance.now()
+    await ask(island, 'دوري لي على سماعة كويسة')
+    await island.locator('.best b', { hasText: 'Soundcore P20i' }).waitFor({ timeout: 25_000 })
+    const took = performance.now() - at
+    assert.match(await island.locator('.best').innerText(), /950 جنيه[\s\S]*4\.5/)
+    assert.equal(await island.locator('.others button').count(), 3)
+    assert.ok(['www.amazon.eg', 'www.jumia.com.eg', 'review.example'].every((host) => visited.includes(host)), visited.join())
+    const { result } = (await view()).task
+    assert.equal(JSON.stringify(result).includes('http'), false, 'the window gets numbers instead of addresses')
+    await pause(500)
+    await picture('comparison')
+    const fits = await island.evaluate(() => { const card = document.querySelector('.card'); return [card.scrollWidth <= card.clientWidth, document.querySelector('.glass').getBoundingClientRect().bottom <= innerHeight] })
+    assert.deepEqual(fits, [true, true])
+    passed(`A comparison visited ${new Set(visited).size} sites and named the best one in ${(took / 1000).toFixed(1)} s`)
+    await ask(island, 'فكريني بعد 3 ثواني اشرب مياه')
+    await shows(island, /هفكّرك بعد 3/)
+    await island.locator('[data-kind=ringing]').waitFor({ timeout: 9000 })
+    assert.match(await island.locator('.say').innerText(), /اشرب مياه/)
+    await island.locator('.card > .big.yes').click()
+    await island.waitForFunction(() => document.getElementById('island').dataset.kind !== 'ringing')
+    passed('A reminder came at its time, rang and went away with one word')
+    // Only a model thinks that the computer should sleep. That is the one kind of thing she asks about.
+    await ask(island, 'خلي الجهاز ده يريح شوية وتنام الشاشة')
+    await island.locator('[data-kind=review]').waitFor()
+    assert.match(await island.locator('.title').innerText(), /متأكد/)
+    await picture('sure')
+    await island.locator('.row .big:not(.yes)').click()
+    await island.waitForFunction(() => document.getElementById('island').dataset.kind !== 'review')
+    assert.equal((await view()).task.phase, 'idle')
+    passed('What only a model wanted was asked about once, and a no was a no')
+  },
   async tasks() {
     const [bin, home, calls] = ['bin', 'home', 'calls.log'].map((name) => join(profile, name))
     mkdirSync(bin)
@@ -562,10 +638,10 @@ const parts = {
       assert.deepEqual([answers[0][0], answers[1]], ['وطي الصوت', ['راقبي الصفحة تاني', 'خلصت']])
       passed('"لما تخلصي ..." waited for the running task, and "وطي الصوت" did not disturb it: ' + answers[0][1])
       // One after the other without waiting, while she still gets ready for the first one.
-      reply((question) => (question.currentRequest.includes('الدهب') ? [{ name: 'done', text: 'سعر الجرام 6240 جنيه', outcome: 'success' }] : [{ name: 'wait', ms: 400 }]))
+      reply((question) => (question.currentRequest.includes('الماتش') ? [{ name: 'done', text: 'سعر الجرام 6240 جنيه', outcome: 'success' }] : [{ name: 'wait', ms: 400 }]))
       await ask(island, 'راقبي الصفحة تالت')
       await ask(island, 'خلي الصوت على أربعين')
-      await ask(island, 'سعر الدهب كام؟')
+      await ask(island, 'شوفي مين كسب الماتش')
       await shows(island, /6240/)
       const fast = (await view()).history.slice(0, 3)
       assert.deepEqual(fast.map(({ status }) => status), ['done', 'done', 'stopped'], JSON.stringify(fast))
@@ -573,12 +649,11 @@ const parts = {
       passed('Three requests in a row, and every one has its own answer: ' + fast.map(({ answer }) => answer || '-').join(' | '))
 
       await ask(island, 'اقفلي الجهاز')
-      const asked = await shows(island, /أقفل الجهاز؟.*\d/)
-      await picture('shutdown')
+      const asked = await shows(island, /بقفل الجهاز.*\d/)
       await island.locator('.big:not(.yes)').click()
       await until('the question is gone', async () => (await view()).task.phase === 'idle')
       assert.equal(called().some((line) => /poweroff/.test(line)), false)
-      passed('Shutting down counted down first and "لأ" stopped it: ' + asked.replace(/\s+/g, ' ').trim())
+      passed('Shutting down started at once and "لأ" stopped it: ' + asked.replace(/\s+/g, ' ').trim())
 
       reply(() => [{ name: 'system', op: 'shutdown' }])
       await ask(island, 'شوفي الجهاز ده محتاج إيه')
@@ -590,7 +665,7 @@ const parts = {
 
       await ask(island, 'اعملي ريستارت وبعدين اكتبي رجعت في خانة المدينة')
       await until('she asks about the restart', async () => (await view()).task.phase === 'review')
-      await island.locator('.yes').click()
+      await island.locator('.row .yes').click()
       await until('the restart was requested', () => called().includes('systemctl reboot'))
       const file = join(profile, 'continue-after-restart.json')
       const saved = JSON.parse(readFileSync(file, 'utf8'))
@@ -732,6 +807,15 @@ Object.assign(parts, {
     await ask(island, 'اقفلي النوت باد')
     await shows(island, /لسه مفتوحة/, 15_000)
     assert.ok(openWindows('notepad').length, 'unsaved words are never thrown away')
+    execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
+
+    // Her own steps: a program is opened and a finished text put into it, without the mouse.
+    decide = () => [{ do: 'app', name: 'Notepad' }, { do: 'write', text: 'قايمة الطلبات:\nلبن وعيش' }]
+    await pause(1500)
+    await ask(island, 'اكتبي لي قايمة طلبات البيت في النوت باد')
+    await until('the list is in Notepad', () => openWindows('notepad').some(({ id }) => textIn(id).includes('لبن وعيش')), 25_000)
+    passed('She opened Notepad and wrote a whole text into it')
+    decide = (request) => [{ do: 'screen', goal: request }]
     execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
     passed('Closing Notepad with unsaved words leaves its question on the screen')
 

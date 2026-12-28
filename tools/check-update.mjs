@@ -3,8 +3,8 @@
 // it is repeated. Windows only, on a machine that may be changed:
 //   node tools/check-update.mjs <old installer.exe> <new installer.exe> [times]
 // Given the same file twice, the new version updates to itself under a higher number. That shows
-// whether the next update will work. The button of 2.0.0 leads to a download in the browser, because
-// 2.0.0 cannot be trusted to install an update.
+// whether the next update will work. Only the button of 2.0.0 leads to a download in the browser,
+// because 2.0.0 cannot be trusted to install an update.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createReadStream, linkSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -85,7 +85,7 @@ async function round(number) {
   const at = Date.now()
   try {
     const { clicked, gone } = await press(profile)
-    if (!itself) {
+    if (before === '2.0.0') {
       // The browser asks for the installer, and Natta keeps running until somebody opens it.
       await until('a browser downloads the installer', () => visitors.some((agent) => /Mozilla.*(?:Chrome|Firefox)/.test(agent) && !/Electron|Natta/.test(agent)), 60_000)
       assert.equal(running(), true)

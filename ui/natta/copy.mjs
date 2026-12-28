@@ -3,12 +3,12 @@ import { t } from '../language.mjs'
 import { engineArabic, errorCode } from './engine-ar.mjs'
 
 export const PROVIDER = {
-  google: { name: 'جوجل', full: 'Google AI Studio', about: 'الأساس: مجاني كل يوم، وبيشوف ويسمع. ابدأ بيه.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
-  nvidia: { name: 'إنفيديا', full: 'NVIDIA', about: 'مجاني، 40 طلب في الدقيقة، وبيشوف الشاشة. بيطلب رقم موبايل.', page: 'build.nvidia.com', starts: 'المفتاح بيبدأ بـ nvapi-' },
-  groq: { name: 'جروك', full: 'Groq', about: 'مجاني وأسرع واحد في الرد والسمع. حوالي 100 طلب في اليوم.', page: 'console.groq.com', starts: 'المفتاح بيبدأ بـ gsk_' },
-  deepseek: { name: 'ديب سيك', full: 'DeepSeek', about: 'رخيص جدًا وسريع. محتاج شحن رصيد بسيط.', page: 'platform.deepseek.com', starts: 'المفتاح بيبدأ بـ sk-' },
-  openrouter: { name: 'أوبن راوتر', full: 'OpenRouter', about: 'هو اللي بيختار النموذج المناسب لوحده.', page: 'openrouter.ai', starts: 'المفتاح بيبدأ بـ sk-or-' },
-  orcarouter: { name: 'أوركا راوتر', full: 'OrcaRouter', about: 'فيه نماذج مجانية. لازم تربط حساب جيت هاب قديم شوية.', page: 'orcarouter.ai', starts: 'انسخ المفتاح كامل زي ما هو' },
+  google: { name: 'جوجل', full: 'Google AI Studio', about: 'الأساس. مجاني كل يوم، وبيشوف ويسمع.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
+  nvidia: { name: 'إنفيديا', full: 'NVIDIA', about: 'مجاني وبيشوف الشاشة. بيطلب رقم موبايل.', page: 'build.nvidia.com', starts: 'المفتاح بيبدأ بـ nvapi-' },
+  groq: { name: 'جروك', full: 'Groq', about: 'مجاني وأسرع واحد. 100 طلب في اليوم.', page: 'console.groq.com', starts: 'المفتاح بيبدأ بـ gsk_' },
+  deepseek: { name: 'ديب سيك', full: 'DeepSeek', about: 'رخيص وسريع، بس محتاج شحن.', page: 'platform.deepseek.com', starts: 'المفتاح بيبدأ بـ sk-' },
+  openrouter: { name: 'أوبن راوتر', full: 'OpenRouter', about: 'مجاني 50 طلب في اليوم، وبيختار لوحده.', page: 'openrouter.ai', starts: 'المفتاح بيبدأ بـ sk-or-' },
+  orcarouter: { name: 'أوركا راوتر', full: 'OrcaRouter', about: 'فيه نماذج مجانية لو ربطت جيت هاب.', page: 'orcarouter.ai', starts: 'انسخ المفتاح كامل زي ما هو' },
 }
 
 // Why a model did not answer. `who` is the provider, when it is known.
