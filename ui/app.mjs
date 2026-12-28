@@ -5531,6 +5531,7 @@ function syncCapsuleAndCompanion() {
     guide: cfg.guide,
     scope: $('scope')?.textContent || '',
     micOn,
+    micPreparing: micOn && !voiceReady,
     pttState,
     globalPttState,
     partialTranscript,

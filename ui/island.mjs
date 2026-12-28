@@ -26,6 +26,7 @@ export function islandLabels(copy) {
     name: copy('Natta', 'Natta', 'Natta'),
     idle: copy('Ask me anything', '随时吩咐', 'Pídeme algo'),
     listening: copy('Listening', '正在听', 'Te escucho'),
+    preparing: copy('Getting the voice ready', '正在准备语音', 'Preparando la voz'),
     hearing: copy('Working out what you said', '正在识别', 'Entendiendo lo que dijiste'),
     planning: copy('Thinking', '思考中', 'Pensando'),
     running: copy('Working', '执行中', 'Trabajando'),
@@ -57,7 +58,7 @@ export function islandLabels(copy) {
 }
 
 /** Which face the island shows. Kept pure so the rules can be tested without a window. */
-export function islandFace({ view, open = false, queue = null, hearing = false, dismissed = false, rested = false }) {
+export function islandFace({ view, open = false, queue = null, hearing = false, preparing = false, dismissed = false, rested = false }) {
   const { state } = view
   const held = Boolean(queue?.held)
   if (state === 'review') return { size: 'card', kind: 'review' }
@@ -69,7 +70,7 @@ export function islandFace({ view, open = false, queue = null, hearing = false, 
   if (state === 'done' && !dismissed && !rested) {
     return [...view.replyText].length > INLINE_ANSWER ? { size: 'card', kind: 'done' } : { size: 'busy', kind: 'done' }
   }
-  if (view.micActive) return { size: 'busy', kind: hearing ? 'hearing' : 'listening' }
+  if (view.micActive) return { size: 'busy', kind: preparing ? 'preparing' : hearing ? 'hearing' : 'listening' }
   return { size: 'idle', kind: 'idle' }
 }
 
@@ -93,6 +94,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
   let dismissed = null
   let rested = null
   let hearing = false
+  let preparing = false
   let heardAt = 0
   let quietAt = 0
   let level = 0
@@ -218,7 +220,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
     shell.hidden = !visible
     if (!visible) return
     const id = key()
-    const face = islandFace({ view, open, queue, hearing, dismissed: dismissed === id, rested: rested === id })
+    const face = islandFace({ view, open, queue, hearing, preparing, dismissed: dismissed === id, rested: rested === id })
     shell.dataset.kind = face.kind
     shell.dataset.size = face.size
     shell.dataset.state = view.state
@@ -234,7 +236,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
     count.textContent = `${Math.min(items.length, items.filter((item) => !['waiting', 'running'].includes(item.status)).length + 1)}/${items.length}`
 
     const working = ['planning', 'running'].includes(view.state)
-    wave.hidden = !['listening', 'hearing'].includes(face.kind)
+    wave.hidden = !['listening', 'hearing', 'preparing'].includes(face.kind)
     // An open microphone can always be closed, whatever else is going on.
     mic.hidden = !view.micActive && (working || ['review', 'takeover', 'held', 'error'].includes(face.kind) || (face.kind === 'done' && face.size === 'card'))
     mic.disabled = view.micDisabled
@@ -272,7 +274,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
       if (isReview || face.kind === 'error' || face.kind === 'done') tasks.hidden = true
       if (tasks.hidden) clear.hidden = true
     }
-    if (face.size !== 'idle' && !['listening', 'hearing', 'open'].includes(face.kind)) live.textContent = title.textContent + ' ' + (card.hidden ? '' : body.textContent)
+    if (face.size !== 'idle' && !['listening', 'hearing', 'preparing', 'open'].includes(face.kind)) live.textContent = title.textContent + ' ' + (card.hidden ? '' : body.textContent)
 
     rest(face, id)
     layout(face)
@@ -347,6 +349,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
 
   // Local loudness only decides the light and the "working it out" text. It starts nothing.
   function hear(value) {
+    // Words said while the recognizer loads are kept and understood once it is ready.
     if (!view.micActive || disposed) return
     level = Math.max(level, value)
     animate()
@@ -368,7 +371,8 @@ export function mountIsland(root, callbacks = {}, options = {}) {
     if (spoke < 260) return
     hearing = true
     win.clearTimeout(hearTimer)
-    hearTimer = win.setTimeout(() => {
+    hearTimer = win.setTimeout(function expire() {
+      if (preparing) return void (hearTimer = win.setTimeout(expire, 5000))
       hearing = false
       render()
     }, 15_000)
@@ -383,6 +387,7 @@ export function mountIsland(root, callbacks = {}, options = {}) {
     if (disposed) return
     const next = deriveCapsuleState(snapshot)
     const changed = next.state !== view.state || next.replyText !== view.replyText || next.reviewId !== view.reviewId
+    preparing = next.micActive && snapshot.micPreparing === true
     if (changed || !next.micActive || next.partialTranscript) heard()
     // Starting a task closes the card. Opening it again while the task runs is the person's choice.
     const busy = ['planning', 'running']

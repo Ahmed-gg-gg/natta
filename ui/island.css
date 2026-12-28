@@ -60,7 +60,7 @@ body[data-shell-mode='capsule'].desktop #dock > :not(#capsuleHost) {
   opacity: calc(var(--glow) * 1.25);
   pointer-events: none;
 }
-.island:is([data-kind='planning'], [data-kind='running'], [data-kind='hearing']) .islandShape::after {
+.island:is([data-kind='planning'], [data-kind='running'], [data-kind='hearing'], [data-kind='preparing']) .islandShape::after {
   background: conic-gradient(from var(--turn), rgba(var(--edge), 0.15) 0 45%, rgb(150, 205, 255) 72%, rgba(var(--edge), 0.15) 90%);
   opacity: 1;
   animation: islandTurn 1.9s linear infinite;

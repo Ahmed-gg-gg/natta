@@ -82,6 +82,7 @@ npm test             # unit tests
 | --- | --- |
 | Arabic control of another app on a private X11 display | `DISPLAY=:77 SKYDIVE_PRIVATE_XVFB=:77 node tools/check-arabic-x11.mjs` |
 | Task lists, computer commands, the island and a restart (power commands are replaced by a log) | `DISPLAY=:78 SKYDIVE_PRIVATE_XVFB=:78 node tools/check-tasks-x11.mjs` |
+| A spoken sentence through the island, with its light | `SKYDIVE_TEST_WAV=two.wav DISPLAY=:78 SKYDIVE_PRIVATE_XVFB=:78 node tools/check-island-voice.mjs` |
 | Arabic speech from microphone to action | `SKYDIVE_TEST_WAV=dusk.wav node tools/check-arabic-speech.mjs` |
 | Windows installer (built on Linux with NSIS) | `node tools/build-installers.mjs win32-x64 electron.zip` |
 

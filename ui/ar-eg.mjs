@@ -2291,4 +2291,5 @@ export const arEG = {
   "Starts in {n}": "هنفّذ بعد {n}",
   "Change it": "عدّل",
   "Confirm before anything is downloaded or installed.": "التحميل والتثبيت محتاجين موافقتك.",
+  "Getting the voice ready": "بجهّز الصوت",
 }

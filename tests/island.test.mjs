@@ -14,6 +14,7 @@ test('the island stays small unless there is something to read or decide', () =>
   assert.deepEqual(face({ phase: 'idle' }), { size: 'idle', kind: 'idle' })
   assert.deepEqual(face({ phase: 'idle', micOn: true }), { size: 'busy', kind: 'listening' })
   assert.deepEqual(face({ phase: 'idle', micOn: true }, { hearing: true }), { size: 'busy', kind: 'hearing' })
+  assert.deepEqual(face({ phase: 'idle', micOn: true }, { hearing: true, preparing: true }), { size: 'busy', kind: 'preparing' })
   assert.deepEqual(face({ phase: 'done', text: 'كتمت الصوت.' }), { size: 'busy', kind: 'done' })
   assert.deepEqual(face({ phase: 'done', text: 'س'.repeat(80) }), { size: 'card', kind: 'done' })
   assert.deepEqual(face({ phase: 'done', text: 'تم' }, { rested: true }), { size: 'idle', kind: 'idle' })
