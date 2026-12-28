@@ -240,9 +240,11 @@ function pressEscape() {
 }
 /** Ends Natta the way Windows or a person would. Refusing to end is a failure. */
 async function end() {
-  const process = app?.process()
-  if (!process || process.exitCode !== null) return
-  await Promise.race([app.close().catch(() => {}), pause(8000)])
+  if (!app) return
+  const [running, process] = [app, app.process()]
+  app = null
+  if (process.exitCode !== null) return
+  await Promise.race([running.close().catch(() => {}), pause(8000)])
   if (process.exitCode !== null || process.signalCode !== null) return
   process.kill('SIGKILL')
   throw Error('Natta did not end when it was asked to')
@@ -438,6 +440,7 @@ const parts = {
     const ended = app.waitForEvent('close', { timeout: 12_000 })
     void page.evaluate(() => void window.natta.call('quit')).catch(() => {})
     await ended
+    app = null
     passed('"اقفل نطّة خالص" ends it completely')
 
     await start('--at-login')
@@ -627,6 +630,9 @@ for (const [name, run] of Object.entries(parts)) {
   } catch (error) {
     failures++
     console.error(`FAIL  ${name}`, error)
+    const island = app?.windows().find((item) => item.url().includes('island.html'))
+    const view = await Promise.race([island?.evaluate(() => window.natta.call('ready')).catch(() => null), pause(3000)])
+    if (view) console.error('What she knows:', JSON.stringify({ task: view.task, note: view.note, history: view.history.slice(0, 3), mic: view.mic.state, ears: view.ears }))
     console.error(log.split('\n').filter((line) => !/dbus|gpu|GLES|viz|ANGLE|Fontconfig|login1|vaapi/i.test(line)).slice(-30).join('\n'))
     await Promise.race([picture('failed-' + name).catch(() => {}), pause(5000)])
     await end().catch((stuck) => console.error(stuck.message))
@@ -638,10 +644,17 @@ server.closeAllConnections()
 process.exit(failures ? 1 : 0)
 
 async function ask(island, text) {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).webContents.send('natta:event', 'type', null))
-  await island.locator('.ask input').waitFor()
-  await island.locator('.ask input').fill(text)
-  await island.locator('.ask input').press('Enter')
+  const input = island.locator('.ask input')
+  for (let tries = 0; tries < 3; tries++) {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).webContents.send('natta:event', 'type', null))
+    await input.waitFor()
+    await input.fill(text)
+    await input.press('Enter')
+    // A message of the system can take the keyboard at this very moment and put the card away.
+    if (!(await input.inputValue())) return
+    console.log('NOTE  Something took the keyboard while typing. Trying again.')
+  }
+  throw Error('The request never left the card: ' + text)
 }
 
 async function onLinux(island) {
