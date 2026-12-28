@@ -242,6 +242,7 @@ const knownAppIndex = createKnownAppIndex()
 // Store apps have no shortcut in the folders above. Windows itself knows all of them.
 const startAppsFile = () => join(app.getPath('userData'), 'start-apps.json')
 const startApps = createStartApps({
+  desktops: process.platform === 'win32' ? [app.getPath('desktop'), join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')] : [],
   load() {
     try {
       return JSON.parse(readFileSync(startAppsFile(), 'utf8'))
@@ -2627,7 +2628,7 @@ async function openAppByName(query, signal) {
   }
   if (found.status === 'ambiguous')
     return { note: 'Several apps match: ' + found.matches.slice(0, 6).map((app) => app.name).join(', ') + '. Use one exact name.' }
-  if (found.status !== 'unique') return { note: 'No installed app has this name. Try another name or its website.' }
+  if (found.status !== 'unique' || found.app.loose) return { note: 'No installed app has this name. Try another name or its website.' }
   const { name, path, appId, platform } = found.app
   await host.runKnownApp({ name: 'app', op: 'open', query: name, app: { name, path, appId, platform } }, { signal, approve: async () => true })
   return {}
@@ -2817,8 +2818,12 @@ const engine = {
   /** A program that was installed a minute ago is not on the list yet. Look again before giving up on it. */
   async findApps(text) {
     const parts = splitTasks(text).map((part) => part.goal)
-    const unknown = (parts.length ? parts : [text]).some((part) => (parseAppCommand(part) || closingApp(part)) && !parseSystemCommand(part) && !browserAddress(part) && !localPlan(part))
-    if (unknown) await Promise.race([startApps.refresh({ force: true }), new Promise((late) => setTimeout(late, 4500))])
+    const unknown = () => (parts.length ? parts : [text]).some((part) => (parseAppCommand(part) || closingApp(part)) && !parseSystemCommand(part) && !browserAddress(part) && !localPlan(part))
+    if (!unknown()) return
+    // A new shortcut or icon can be seen at once. Windows itself takes a moment to list the program.
+    const listed = startApps.refresh({ force: true })
+    knownAppIndex.refresh()
+    if (unknown()) await Promise.race([listed, new Promise((late) => setTimeout(late, 4500))])
   },
   // Everything in the sentence can be done without a model.
   isLocal: (text) => {

@@ -681,13 +681,22 @@ Object.assign(parts, {
     // Installed a moment ago into a folder of the person, with an Arabic name in its path, as many
     // games and launchers are. Nobody restarts Natta for that.
     const place = join(process.env.APPDATA, 'برنامج جديد')
-    const link = join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/TinyLauncher.lnk')
+    const menu = join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs')
+    const shortcut = (link, target) => app.evaluate(({ shell }, [link, target]) => shell.writeShortcutLink(link, 'create', { target }), [link, target])
     mkdirSync(place, { recursive: true })
-    for (const [from, to] of [['7zFM.exe', 'TinyLauncher.exe'], ['7z.dll', '7z.dll']]) copyFileSync(join(process.env.ProgramFiles, '7-Zip', from), join(place, to))
-    assert.equal(await app.evaluate(({ shell }, [link, target]) => shell.writeShortcutLink(link, 'create', { target }), [link, join(place, 'TinyLauncher.exe')]), true)
+    for (const [from, to] of [['7zFM.exe', 'TinyLauncher.exe'], ['7zFM.exe', 'DeskGame.exe'], ['7z.dll', '7z.dll']]) copyFileSync(join(process.env.ProgramFiles, '7-Zip', from), join(place, to))
+    const links = [join(menu, 'TinyLauncher.lnk'), join(await app.evaluate(({ app }) => app.getPath('desktop')), 'DeskGame - Shortcut.lnk'), join(menu, 'Linked Game.url')]
+    assert.equal(await shortcut(links[0], join(place, 'TinyLauncher.exe')), true)
     await opens('افتحي TinyLauncher', 'tinylauncher')
-    execFileSync('taskkill.exe', ['/F', '/IM', 'TinyLauncher.exe'])
-    rmSync(link)
+    // An icon on the desktop and nowhere else, and a game that belongs to another program.
+    assert.equal(await shortcut(links[1], join(place, 'DeskGame.exe')), true)
+    writeFileSync(links[2], '[InternetShortcut]\r\nURL=ms-settings:display\r\n')
+    await pause(3000)
+    await opens('افتحي DeskGame', 'deskgame')
+    await opens('افتحي Linked Game', 'settings')
+    for (const name of ['TinyLauncher.exe', 'DeskGame.exe']) execFileSync('taskkill.exe', ['/F', '/IM', name])
+    for (const item of openWindows('settings')) desk.close(item.id)
+    for (const link of links) rmSync(link)
     rmSync(place, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 
     // A model that looks at the screen, clicks into another program and types there.

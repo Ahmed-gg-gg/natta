@@ -1,6 +1,7 @@
 // Every program the Start menu of Windows shows, store apps such as WhatsApp and the Calculator
 // included, and how to open one of them. Folders with shortcuts only know half of the programs.
 import { execFile as execFileCallback, spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { normalizeAppName } from '../src/fast.mjs'
@@ -16,8 +17,13 @@ const SCRIPT = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyConti
 // uninstaller must never be a near match for the program it removes.
 const BESIDE = /\b(?:un-?install(?:er)?|remove|read ?me|release notes|what'?s new|change ?log|licen[cs]e|manual|user'?s? guide|getting started|documentation|help|faq|web ?site|home ?page|support|report (?:a )?problem|safe mode|reset (?:settings|preferences))\b|إلغاء (?:ال)?تثبيت|إزالة/iu
 const PAPER = /^(?:https?|mailto):|\.(?:url|txt|html?|pdf|chm|hlp|rtf|log|ini|bat|cmd|ps1)$/i
+// "Spotify - Shortcut.lnk", as Windows calls what it puts on the desktop.
+const COPY = /\s+-\s+(?:shortcut|اختصار)(?:\s*\(\d+\))?$/iu
+// The ID of a game that belongs to a launcher: steam://rungameid/730. Not a drive: C:\.
+const LINK = /^[a-z][a-z\d+.-]+:(?!\\)/i
 const FRESH_MS = 10 * 60_000
 const RETRY_MS = 60_000
+const ICONS_MS = 20_000
 
 export const isBeside = (name) => BESIDE.test(name)
 
@@ -41,6 +47,30 @@ export function parseStartApps(text) {
   return [...found.values()]
 }
 
+/** The icons on the desktop itself. Many games and portable programs are nowhere else. */
+export function desktopIcons(folders, readDir = readdirSync) {
+  const found = []
+  for (const folder of folders) {
+    let files
+    try {
+      files = readDir(folder, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const file of files.slice(0, 1000)) {
+      const [, base, kind] = /^([^"\u0000-\u001f]{1,120})\.(lnk|url|exe)$/i.exec(file.name) ?? []
+      if (!kind || !file.isFile()) continue
+      const name = base.replace(COPY, '').trim()
+      const loose = kind.toLowerCase() === 'exe'
+      if (!name || BESIDE.test(name) || (loose && /setup|install|update/i.test(name))) continue
+      const path = win32.join(folder, file.name)
+      // A bare program file is opened for the person who asks for it, never because a model wants to.
+      found.push(Object.freeze({ name, path, appId: 'icon:' + path.toLowerCase(), platform: 'win32', aliases: Object.freeze([]), ...(loose && { loose }) }))
+    }
+  }
+  return found
+}
+
 /** Linux: opening a .desktop file shows its text in an editor. Launching it starts the program. */
 export async function launchEntry(path, { execFile = promisify(execFileCallback) } = {}) {
   for (const [command, ...args] of [['gio', 'launch', path], ['gtk-launch', posix.basename(path)]]) {
@@ -52,7 +82,7 @@ export async function launchEntry(path, { execFile = promisify(execFileCallback)
   return 'launch'
 }
 
-export function createStartApps({ platform = process.platform, env = process.env, execFile = promisify(execFileCallback), start = spawn, now = () => Date.now(), onChange = () => {}, load = () => null, save = () => {} } = {}) {
+export function createStartApps({ platform = process.platform, env = process.env, execFile = promisify(execFileCallback), start = spawn, now = () => Date.now(), onChange = () => {}, load = () => null, save = () => {}, desktops = [], readDir = readdirSync } = {}) {
   const entry = ({ name, id }) => Object.freeze({ name, id, path: START + '\\' + id, appId: 'aumid:' + id, aumid: id, platform: 'win32', aliases: Object.freeze([]) })
   // The list of the last start, checked like a fresh one. Right after signing in Windows is slow to answer.
   let entries = platform === 'win32' ? parseStartApps(JSON.stringify(load() ?? [])).map(entry) : []
@@ -60,11 +90,21 @@ export function createStartApps({ platform = process.platform, env = process.env
   let loadedAt = 0
   let triedAt = 0
   let loading = null
-  let last = { links: null, entries: null, merged: null }
+  let icons = { at: -Infinity, key: '', list: [] }
+  let last = { links: null, entries: null, icons: null, merged: null }
+
+  function onDesktop() {
+    if (now() - icons.at < ICONS_MS) return icons.list
+    const list = desktopIcons(desktops, readDir)
+    const key = list.map(({ path }) => path).join('\n')
+    icons = { at: now(), key, list: key === icons.key ? icons.list : list }
+    return icons.list
+  }
 
   /** Asks Windows again. Quick answers come from the last list meanwhile. */
   function refresh({ force = false } = {}) {
     if (platform !== 'win32') return Promise.resolve(false)
+    if (force) icons.at = -Infinity
     if (loading) return loading
     if (now() - triedAt < (force ? 3000 : loadedAt ? FRESH_MS : RETRY_MS)) return Promise.resolve(false)
     triedAt = now()
@@ -84,28 +124,30 @@ export function createStartApps({ platform = process.platform, env = process.env
     return loading
   }
 
-  /** The shortcuts found in the folders, completed with everything else Windows shows. Same object until something changes. */
+  /** The shortcuts found in the folders and on the desktop, completed with everything else Windows shows. Same object until something changes. */
   function merge(snapshot) {
     if (platform !== 'win32' || !snapshot) return snapshot
-    if (last.links === snapshot.apps && last.entries === entries) return last.merged
+    const shown = onDesktop()
+    if (last.links === snapshot.apps && last.entries === entries && last.icons === shown) return last.merged
     const names = new Set(entries.map(({ name }) => normalizeAppName(name)))
     const links = []
-    for (const app of snapshot.apps) {
+    for (const app of [...snapshot.apps, ...shown]) {
       const key = normalizeAppName(app.name)
       // The same shortcut for everybody and for this person is one program.
       if (names.has(key) || BESIDE.test(app.name)) continue
       names.add(key)
       links.push(app)
     }
-    roots = Object.freeze([...snapshot.roots, START])
-    last = { links: snapshot.apps, entries, merged: Object.freeze({ ...snapshot, roots, apps: Object.freeze([...entries, ...links]) }) }
+    roots = Object.freeze([...snapshot.roots, START, ...desktops])
+    last = { links: snapshot.apps, entries, icons: shown, merged: Object.freeze({ ...snapshot, roots, apps: Object.freeze([...entries, ...links]) }) }
     return last.merged
   }
 
   /** Opens an entry of the Start menu the way a click on it does. Resolves with '' or a reason. */
   function open(path) {
+    const id = path.slice(START.length + 1)
     return new Promise((done) => {
-      const child = start(win32.join(env.SystemRoot || env.SYSTEMROOT || env.windir || 'C:\\Windows', 'explorer.exe'), [path], { detached: true, stdio: 'ignore', windowsHide: false })
+      const child = start(win32.join(env.SystemRoot || env.SYSTEMROOT || env.windir || 'C:\\Windows', 'explorer.exe'), [LINK.test(id) ? id : path], { detached: true, stdio: 'ignore', windowsHide: false })
       child.once('error', (error) => done(error.message || 'explorer'))
       child.once('spawn', () => {
         child.unref()

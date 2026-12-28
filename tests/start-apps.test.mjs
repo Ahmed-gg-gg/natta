@@ -103,6 +103,28 @@ test('names with versions and names with several meanings still find one program
   assert.equal(matchKnownAppEntry([app('Paint')], 'paintball').status, 'not_found')
 })
 
+test('icons that are only on the desktop count too', async () => {
+  const mine = 'C:\\Users\\me\\OneDrive\\سطح المكتب'
+  const file = (name, folder = false) => ({ name, isFile: () => !folder })
+  let icons = [file('HackFix.lnk'), file('Counter-Strike 2.url'), file('TLauncher.exe'), file('Google Chrome.lnk'), file('Blender - Shortcut.lnk'), file('برنامجي - اختصار.lnk'), file('ChromeSetup.exe'), file('Uninstall HackFix.lnk'), file('تقرير.docx'), file('صور', true)]
+  let time = 1_000_000
+  const start = await ready({ now: () => time, desktops: [mine, 'C:\\Users\\Public\\Desktop'], readDir: (folder) => { if (folder !== mine) throw Error('ENOENT'); return icons } })
+  const snapshot = links()
+  const catalog = start.merge(snapshot)
+  const only = catalog.apps.filter(({ path }) => path.startsWith(mine)).map(({ name }) => name)
+  assert.deepEqual(only, ['HackFix', 'Counter-Strike 2', 'Blender', 'برنامجي'], 'Chrome and TLauncher are in the Start menu already')
+  assert.equal(start.merge(snapshot), catalog)
+  const [command] = quickPlan('افتحي HackFix', { desktop: true, mode: 'vision', quick: true }, undefined, 0, catalog)
+  const opened = []
+  await executeKnownAppAction(command, { catalog, matchAppPolicy: () => 'allow', approve: async () => true, openPath: async (path) => (opened.push(path), '') })
+  assert.deepEqual(opened, [mine + '\\HackFix.lnk'])
+  icons = [...icons, file('Portable Tool.exe')]
+  assert.equal(start.merge(snapshot), catalog, 'the folder is not read for every word that is heard')
+  time += 5000
+  await start.refresh({ force: true })
+  assert.equal(start.merge(snapshot).apps.find(({ name }) => name === 'Portable Tool').loose, true, 'a bare program file is only for the person')
+})
+
 test('the list is kept for the next start, checked again, and not asked for all the time', async () => {
   let asked = 0
   let time = 0
@@ -127,6 +149,9 @@ test('an entry is opened by Explorer with one argument, never through a command 
   assert.equal(await start.open(START + '\\Chrome'), '')
   assert.deepEqual(calls[0].slice(0, 2), ['C:\\Windows\\explorer.exe', [START + '\\Chrome']])
   assert.equal(calls[0][2].shell, undefined)
+  await start.open(START + '\\steam://rungameid/730')
+  await start.open(START + '\\C:\\Users\\me\\TLauncher.exe')
+  assert.deepEqual(calls.slice(1).map(([, args]) => args), [['steam://rungameid/730'], [START + '\\C:\\Users\\me\\TLauncher.exe']])
 })
 
 test('on Linux a program is launched, not shown as a text file', async () => {
