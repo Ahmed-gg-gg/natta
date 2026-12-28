@@ -153,17 +153,40 @@ const shape = (page) => page.evaluate(() => {
   return { x, y, width, height, kind: document.getElementById('island').dataset.kind, text: document.getElementById('island').innerText }
 })
 
-/** Around the shape the screen must look exactly as if there were no window at all. */
-async function noSquare(island) {
-  const now = await state()
-  const it = await shape(island)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).setOpacity(0))
+/** The screen with a window made clear, and with it. */
+async function compare(name) {
+  const fade = (value) => app.evaluate(({ BrowserWindow }, [name, value]) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes(name)).setOpacity(value), [name, value])
+  await fade(0)
   await pause(350)
   const without = await picture()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).setOpacity(1))
+  await fade(1)
   await pause(350)
   const withIt = await picture()
+  const now = await state()
   const ratio = withIt.width / now.screen.width
+  return {
+    now, change(x, y) {
+      const at = (Math.min(withIt.height - 1, Math.max(0, Math.floor(y * ratio))) * withIt.width + Math.min(withIt.width - 1, Math.max(0, Math.floor(x * ratio)))) * 4
+      return Math.max(...[0, 1, 2].map((i) => Math.abs(withIt.data[at + i] - without.data[at + i])))
+    },
+  }
+}
+/** Nobody may see where the window of the app ends: its shadow fades out before the edge. */
+async function noEdges() {
+  const { now, change } = await compare('app.html')
+  const { x, y, width, height } = now.app.bounds
+  const ring = []
+  for (let i = 2; i < width - 2; i += 3) ring.push([x + i, y + 1.5], [x + i, y + height - 2.5])
+  for (let i = 2; i < height - 2; i += 3) ring.push([x + 1.5, y + i], [x + width - 2.5, y + i])
+  const seen = ring.filter(([a, b]) => b >= 0 && b < now.screen.height && change(a, b) > 5)
+  assert.ok(seen.length / ring.length < 0.01, `The edge of the app window is visible at ${seen.length} of ${ring.length} places, for example ${seen[0]}`)
+  assert.ok(change(x + width / 2, y + height / 2) > 5, 'the app is on the screen')
+}
+
+/** Around the shape the screen must look exactly as if there were no window at all. */
+async function noSquare(island) {
+  const it = await shape(island)
+  const { now, change } = await compare('island.html')
   const window = now.island.bounds
   const soft = 34 // its shadow and light
   let square = 0
@@ -171,12 +194,11 @@ async function noSquare(island) {
   let looked = 0
   for (let y = window.y + 1; y < window.y + window.height - 1; y += 2) {
     for (let x = window.x + 1; x < window.x + window.width - 1; x += 2) {
-      const at = (Math.floor(y * ratio) * withIt.width + Math.floor(x * ratio)) * 4
-      const change = Math.max(...[0, 1, 2].map((i) => Math.abs(withIt.data[at + i] - without.data[at + i])))
+      const different = change(x, y)
       const [dx, dy] = [x - window.x, y - window.y]
       const near = dx > it.x - soft && dx < it.x + it.width + soft && dy > it.y - soft && dy < it.y + it.height + soft
-      if (near) inside += change > 12
-      else looked++, (square += change > 6)
+      if (near) inside += different > 12
+      else looked++, (square += different > 6)
     }
   }
   assert.ok(inside > 400, `The island is not on the screen (${inside} changed pixels)`)
@@ -273,12 +295,13 @@ const parts = {
     }
     await noScrollBars(island, 'island')
     passed('Every page fits without a scroll bar, without the name of any model and without foreign words')
+    await noEdges()
     await shut(page)
     await until('the app is closed', async () => !(await state()).app.visible)
     await pause(400)
     await noSquare(island)
     await picture('island')
-    passed('Closing the app leaves the island, and nothing square is painted around it')
+    passed('Closing the app leaves the island. Nothing square is painted around either of them')
   },
 
   // ---- The open microphone -----------------------------------------------------------------------------
