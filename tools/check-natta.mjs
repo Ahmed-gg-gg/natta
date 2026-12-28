@@ -478,7 +478,7 @@ const parts = {
     assert.equal((await state()).app, null)
     if (!windows) return passed('Started by the computer: only the island appears')
     const view = await island.evaluate(() => window.natta.call('ready'))
-    assert.deepEqual(Object.values(view.keys.list).map(({ connected }) => connected), [true, true, true])
+    assert.deepEqual(Object.keys(view.keys.list).filter((name) => view.keys.list[name].connected).sort(), ['deepseek', 'google', 'openrouter'])
     passed('Started by the computer: only the island, and the three keys are still there')
   },
 
