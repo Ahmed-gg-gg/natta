@@ -275,6 +275,8 @@ async function verifyActions(send, url, headers, model, task, image, actions, pa
   if (verdict?.allow !== true) throw Error('风险审核未完成，已停止操作')
 }
 
+export const isOpenRouter = (url) => (url instanceof URL ? url : URL.parse(String(url)))?.hostname === 'openrouter.ai'
+
 // Generic OpenAI-compatible Chat Completions vision planner (Ollama, LM Studio,
 // OpenRouter, Qwen-VL, etc.). Empty API keys are permitted on loopback and private-network hosts only.
 export async function planChatVision(provider, task, image, signal, send = fetch) {
@@ -292,6 +294,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const deepseek = isDeepSeekVisionModel(model)
+  const openrouter = isOpenRouter(url)
   const shortReview = (task.reviewing || task.verifyingGoal) && deepseek
   const effortResolution = task.effortResolution ?? null
   const { signal: combined, expiresAt } = planDeadline(
@@ -308,12 +311,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const baseBody = {
     model,
     temperature: 0,
-    max_tokens: shortReview ? 192 : 1400,
+    // On OpenRouter thinking counts towards the limit, and some models cannot switch it off.
+    max_tokens: shortReview ? 192 : openrouter ? 4096 : 1400,
     ...(shortReview
       ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
       : deepseek
         ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
-        : {}),
+        : openrouter
+          ? { reasoning: { effort: 'low' }, response_format: { type: 'json_object' } }
+          : {}),
     messages: [
       { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
       {
@@ -338,6 +344,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     : appliedEffortKeys
   const optionalParamsList = [
     ...(deepseek ? ['thinking', 'reasoning_effort', 'response_format'] : []),
+    ...(openrouter ? ['reasoning', 'response_format'] : []),
     ...effortOptional,
   ]
   const optionalParams = optionalParamsList.length ? [...new Set(optionalParamsList)] : undefined
@@ -381,7 +388,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         if (e.truncated && !e.emitted && !retriedLength) {
           retriedLength = true
           buffered = true
-          maxTokens = Math.min(3200, Math.max(768, maxTokens * 2))
+          maxTokens = Math.min(openrouter ? 8192 : 3200, Math.max(768, maxTokens * 2))
           continue
         }
         throw Error(e.message)
@@ -401,7 +408,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     if (finishReason === 'length' && !choice?.message?.refusal && !retriedLength) {
       retriedLength = true
       buffered = true
-      maxTokens = Math.min(3200, Math.max(768, maxTokens * 2))
+      maxTokens = Math.min(openrouter ? 8192 : 3200, Math.max(768, maxTokens * 2))
       continue
     }
     if (

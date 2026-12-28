@@ -437,6 +437,15 @@ export function arabicAppCommand(text) {
   return { op: open ? 'open' : 'switch', query: req.original(...match.indices.groups.target) }
 }
 
+const SITE_NAMES = new Map([...ARABIC_SITES].reverse().filter(([name]) => hasArabic(name)).map(([name, url]) => [url, name]))
+// "يوتيوب" for a known home page, what was searched for on a results page, or the host.
+export function describeAddress(url) {
+  if (SITE_NAMES.has(url)) return { kind: 'opened', target: SITE_NAMES.get(url) }
+  const engine = SEARCH_ENGINES.find(([, prefix]) => url.startsWith(prefix))
+  if (engine) return { kind: 'searched', target: decodeURIComponent(url.slice(engine[1].length)) }
+  return { kind: 'opened', target: new URL(url).hostname.replace(/^www\./, '') }
+}
+
 const SECOND_VERB = / و ?(?:افتح|اكتب|دوس|اضغط|شغل|ابعت|احفظ|نزل|هات|اختار|اختر|قولي|وريني|اقفل|انسخ|حمل|ادخل|روح|لخص|ترجم)/
 // Opening a well-known site or running a plain web search needs no model call.
 export function arabicAddress(text) {

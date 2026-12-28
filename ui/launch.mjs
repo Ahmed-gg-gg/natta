@@ -3,7 +3,7 @@ import { createDesktopTrial } from './desktop-trial.mjs'
 import { createMacStart } from './mac-start.mjs'
 import { defaults } from '../src/session.mjs'
 import { phraseMatch, testPhraseFor } from '../src/voice-test.mjs'
-import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
+import { codexEffortFor, DEFAULT_OPENAI_MODEL, DEFAULT_OPENROUTER_MODEL, OPENAI_MODELS, OPENROUTER_MODELS } from '../src/openai-models.mjs'
 import { inspectApiKey, isLoopbackUrl, providerHost, requiresProviderConfirmation } from '../src/key-detect.mjs'
 import { migrateAskPolicy } from '../src/safety-floor.mjs'
 import { paint } from './art.mjs'
@@ -38,7 +38,7 @@ export const LAUNCH_MODELS = {
   openai: DEFAULT_OPENAI_MODEL,
   gemini: 'gemini-helium',
   anthropic: 'claude-sonnet-4-6',
-  openrouter: 'anthropic/claude-sonnet-4.5',
+  openrouter: DEFAULT_OPENROUTER_MODEL,
   nvidia: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
 }
 
@@ -621,7 +621,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   $('welcomeVoice').onclick = () => step('voice')
   $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => show(true, 'desktop')
 
-  const presets = { openai: OPENAI_MODELS, gemini: [LAUNCH_MODELS.gemini, 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'] }
+  const presets = { openai: OPENAI_MODELS, gemini: [LAUNCH_MODELS.gemini, 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'], openrouter: OPENROUTER_MODELS }
   function selectedModel() {
     return (presets[provider] && $('launchModelId').value.trim()) || LAUNCH_MODELS[provider]
   }
@@ -1360,14 +1360,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       deepseek: t('默认使用 DeepSeek V4.1 Flash。粘贴 DeepSeek 开放平台创建的 API 密钥。'),
       gemini: 'Gemini · ' + selectedModel() + ' · generativelanguage.googleapis.com',
       anthropic: 'Anthropic · ' + LAUNCH_MODELS.anthropic + ' · api.anthropic.com',
-      openrouter: 'OpenRouter · ' + LAUNCH_MODELS.openrouter + ' · openrouter.ai',
+      openrouter: 'OpenRouter · ' + selectedModel() + ' · openrouter.ai',
       nvidia: 'NVIDIA NIM · ' + LAUNCH_MODELS.nvidia + ' · integrate.api.nvidia.com',
     }
     $('launchKeyLabel').textContent = t(keyLabels[provider] || 'OpenAI API 密钥')
     $('launchCreateKey').textContent = t(createKeyLabels[provider] || '创建 OpenAI API 密钥')
     $('launchKeyHint').textContent = keyHints[provider] || keyHints.openai
     $('launchTestNote').textContent =
-      provider === 'anthropic' || provider === 'openrouter'
+      provider === 'anthropic'
         ? t('测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。兼容性测试通过只表示能处理测试请求。')
         : t('测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。')
     for (const [id, name] of Object.entries(apiProviderButtons)) {
@@ -1706,11 +1706,11 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     switching = false
     codexLoginConfirmed = false
     clearSecrets()
-    $('launchPersist').checked =
-      $('launchLocalPersist').checked =
-      $('launchCodexPersist').checked =
-      $('launchCustomPersist').checked =
-      $('launchGuide').checked =
+    // The island comes back by itself after a restart, which needs the connection. It is stored
+    // with the encryption of the operating system, and the box is there to turn this off.
+    for (const id of ['launchPersist', 'launchLocalPersist', 'launchCodexPersist', 'launchCustomPersist'])
+      $(id).checked = caps?.connection?.canPersist === true
+    $('launchGuide').checked =
       $('launchPrelocate').checked =
       $('launchAx').checked =
         false
@@ -1760,7 +1760,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
           ? await call('unlockConnection')
           : await call('saveConnection', {
               ...(isCustom ? customDraft() : apiDraft()),
-              persist: isCustom ? $('launchCustomPersist').checked : $('launchPersist').checked,
+              persist: caps?.connection?.canPersist === true && (isCustom ? $('launchCustomPersist').checked : $('launchPersist').checked),
             })
         clearSecrets()
         switching = false
@@ -1910,7 +1910,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     update()
     try {
       const code = await call('testConnection', apiDraft())
-      const ok = code === 'vision' || (code === 'text' && (provider === 'anthropic' || provider === 'openrouter'))
+      const ok = code === 'vision' || (code === 'text' && provider === 'anthropic')
       result.dataset.error = ok ? 'no' : 'yes'
       result.textContent =
         code === 'vision'

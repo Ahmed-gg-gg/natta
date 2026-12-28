@@ -302,6 +302,8 @@ function gemini(plan) {
   }
 }
 
+const emptyDelta = (delta) => !delta || (!delta.content && !delta.tool_calls && !delta.function_call && !delta.refusal)
+
 function completion(signal, notify, { protocol, resolveTag, controls, ax, mapCanvas }) {
   const plan = resolveTag ? singleTag(signal, notify, resolveTag) : candidates(signal, notify, controls, ax, mapCanvas)
   const handle =
@@ -343,6 +345,8 @@ function completion(signal, notify, { protocol, resolveTag, controls, ax, mapCan
     }
     if (event.usage) usage = event.usage
     if (!event.choices.length && (protocol === 'chat' || (finish && event.usage))) return
+    // OpenRouter can repeat an empty choice after the end just to carry the usage.
+    if (protocol === 'chat' && finish === 'stop' && event.choices.length === 1 && emptyDelta(event.choices[0].delta)) return
     if (finish || event.choices.length !== 1) invalid()
     const { delta, finish_reason, index = 0 } = event.choices[0]
     if (index !== 0 || delta?.tool_calls || delta?.function_call || delta?.refusal) invalid()

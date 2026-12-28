@@ -47,7 +47,7 @@ import { formatFollowUpRevision, validateFollowUpDecision } from './follow-up.mj
 import { normalizeBackgroundSearchRequest, parseBackgroundSearchRequest } from './background-browser.mjs'
 import { planLocal, withdrawnCommand as withdrawn } from './local.mjs'
 import { assessDirect, directActions, localCommand } from './direct-actions.mjs'
-import { arabicControl, arabicCorrection, arabicNewTask, claimsArabicAction, hasArabic } from './arabic.mjs'
+import { describeAddress, arabicControl, arabicCorrection, arabicNewTask, claimsArabicAction, hasArabic } from './arabic.mjs'
 
 export const COUNTDOWN_MS = 2500
 export const REVISION_WAIT_MS = 10_000
@@ -2354,7 +2354,8 @@ export class Session {
       parent.throwIfAborted()
       await untilAbort(this.host.openAddress(task.navigation, parent), parent)
       parent.throwIfAborted()
-      this.update('done', '已将网址交给浏览器')
+      const place = hasArabic(task.goal) ? describeAddress(task.navigation.url) : null
+      this.update('done', place ? (place.kind === 'searched' ? 'Searched · ' : 'Opened · ') + place.target : '已将网址交给浏览器')
       this.controller = this.task = null
       return
     }

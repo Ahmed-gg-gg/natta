@@ -454,7 +454,8 @@ test('chat probe accepts end_turn, keyless local Ollama, and cancels oversized s
       { provider: 'openrouter', token: draft.token, model: 'anthropic/claude-sonnet-4.5' },
       { send: async () => Response.json(openrouterReply) },
     ),
-    'text',
+    'invalid',
+    'OpenRouter models must read the test image, not just answer',
   )
 
   // A native DeepSeek vision response needs stop, even if a chat adapter accepts end_turn.

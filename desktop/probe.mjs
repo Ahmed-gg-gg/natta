@@ -4,7 +4,7 @@ import { draftConfig, qwenDraft } from './setup.mjs'
 import { liveOptions } from './live/index.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
-import { isDeepSeekVisionModel } from './chat-vision.mjs'
+import { isDeepSeekVisionModel, isOpenRouter } from './chat-vision.mjs'
 import { probeCodex } from './codex-planner.mjs'
 import { extractGeminiText, geminiEndpoint, geminiThinkingConfig } from './gemini-vision.mjs'
 
@@ -168,7 +168,8 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
     body = {
       model,
       temperature: 0,
-      max_tokens: 512,
+      // Several OpenRouter models think before they answer, and thinking counts.
+      ...(isOpenRouter(endpoint) ? { max_tokens: 2048, reasoning: { effort: 'low' } } : { max_tokens: 512 }),
       ...(deepseekChat ? { thinking: { type: 'disabled' }, reasoning_effort: 'none' } : {}),
       messages: [
         {
@@ -213,12 +214,13 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
     !res.ok &&
     (res.status === 400 || res.status === 422) &&
     (visionChat || textOnly) &&
-    (body.thinking || body.reasoning_effort)
+    (body.thinking || body.reasoning_effort || body.reasoning)
   ) {
     await res.body?.cancel?.()
     const fallback = { ...body }
     delete fallback.thinking
     delete fallback.reasoning_effort
+    delete fallback.reasoning
     res = await send(endpoint, {
       method: 'POST',
       headers,
@@ -346,7 +348,7 @@ export async function probeConnection(input, { send = fetch, timeout, codex } = 
   const openai = input.provider === 'openai'
   const gemini = input.provider === 'gemini'
   const localChat = input.provider === 'ollama' || input.provider === 'lmstudio'
-  const customChat = input.provider === 'nvidia' || (input.provider === 'proxy' && input.protocol === 'chat')
+  const customChat = input.provider === 'nvidia' || input.provider === 'openrouter' || (input.provider === 'proxy' && input.protocol === 'chat')
   const customResponses = input.provider === 'proxy' && !customChat && !config.textOnly
   const controller = new AbortController()
   const { signal } = controller

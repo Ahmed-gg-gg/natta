@@ -16,7 +16,7 @@ import { isOllamaCloudModel } from './local-discovery.mjs'
 import { isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
 import { isDeepSeekTextModel } from './text-model.mjs'
 import { inspectApiKey } from '../src/key-detect.mjs'
-import { DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
+import { DEFAULT_OPENAI_MODEL, DEFAULT_OPENROUTER_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
 
 function endpoint(base, suffix) {
   const url = new URL(String(base).trim())
@@ -112,7 +112,7 @@ export function loadConfig(file, env = process.env) {
   const chatKey = customChat ? opts.CHAT_API_KEY?.trim() || '' : openrouterKey
   const chatModel = customChat
     ? opts.CHAT_MODEL?.trim() || 'qwen2.5vl'
-    : opts.OPENROUTER_MODEL?.trim() || 'anthropic/claude-sonnet-4.5'
+    : opts.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL
   const codexEnabled = opts.SKYDIVE_CODEX_ENABLED === '1'
   const codexModel = opts.SKYDIVE_CODEX_MODEL?.trim() || ''
   const codexEffort = opts.SKYDIVE_CODEX_EFFORT?.trim() || 'low'

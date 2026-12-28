@@ -4261,7 +4261,7 @@ if (native) {
     const defaultModels = {
       gemini: LAUNCH_MODELS.gemini,
       anthropic: 'claude-sonnet-4-6',
-      openrouter: 'anthropic/claude-sonnet-4.5',
+      openrouter: LAUNCH_MODELS.openrouter,
       nvidia: LAUNCH_MODELS.nvidia,
       ollama: 'qwen2.5vl',
       lmstudio: 'qwen2.5-vl-7b-instruct',

@@ -280,7 +280,7 @@ test('OpenRouter and native Anthropic Claude send isolated credentials and parse
 
   const envCfg = loadConfig('/missing', { OPENROUTER_API_KEY: 'or-env-key' })
   assert.equal(selectModel(envCfg, 'chat').chatUrl.href, 'https://openrouter.ai/api/v1/chat/completions')
-  assert.equal(selectModel(envCfg, 'chat').model, 'anthropic/claude-sonnet-4.5')
+  assert.equal(selectModel(envCfg, 'chat').model, 'google/gemini-helium')
 
   // CHAT_BASE_URL must never inherit OPENROUTER_API_KEY, and file://localhost is not loopback.
   assert.equal(isLoopbackUrl('file://localhost/etc/passwd'), false)
@@ -297,21 +297,21 @@ test('OpenRouter and native Anthropic Claude send isolated credentials and parse
 
   // Probe accepts array message.content from OpenAI-compatible gateways.
   const arrayProbe = await probeConnection(
-    { provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5', token: 'or-secret' },
+    { provider: 'openrouter', model: 'google/gemini-helium', token: 'or-secret' },
     {
       send: async () => ({
         ok: true,
         body: Readable.from([
           Buffer.from(
             JSON.stringify({
-              choices: [{ finish_reason: 'stop', message: { content: [{ type: 'text', text: 'OK' }] } }],
+              choices: [{ finish_reason: 'stop', message: { content: [{ type: 'text', text: '{"color":"blue"}' }] } }],
             }),
           ),
         ]),
       }),
     },
   )
-  assert.equal(arrayProbe, 'text')
+  assert.equal(arrayProbe, 'vision')
 })
 
 test('Chat and Anthropic vision paths forward uiControls and AX instructions in both JSON and SSE streaming', async () => {
