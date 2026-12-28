@@ -158,6 +158,22 @@ test('somebody who went on to another window is not pulled back', async () => {
   assert.deepEqual(log, [])
 })
 
+test('nothing takes the keyboard from somebody who is writing the next request', async () => {
+  const list = { current: [win(1, 'Code')] }
+  const focused = { current: 1 }
+  const { control, log } = desk(list, focused)
+  const before = control.look()
+  let writing = true
+  let steps = 0
+  list.tick = () => {
+    list.current = [win(1, 'Code'), win(3, 'notepad')]
+    if (++steps === 6) writing = false
+    else if (writing) assert.deepEqual(log, [])
+  }
+  assert.equal(await control.bring('notepad', before, { busy: () => writing }), true)
+  assert.deepEqual(log, [3])
+})
+
 test('a page in a browser that was already open brings that browser, not another one', async () => {
   const list = { current: [win(1, 'Code'), win(2, 'msedge', 'News - Microsoft Edge'), win(3, 'chrome', 'New Tab - Google Chrome')] }
   const focused = { current: 1 }

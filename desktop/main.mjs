@@ -2609,7 +2609,8 @@ async function openInFront(names, run, options = {}) {
   const before = windows.look()
   nudge()
   const failed = await run()
-  if (!failed) await windows.bring(names, before, { ...options, nudge })
+  // Whoever is typing the next request keeps the keyboard.
+  if (!failed) await windows.bring(names, before, { ...options, nudge, busy: () => natta?.typing() ?? false })
   return failed
 }
 
@@ -2775,7 +2776,7 @@ function handsSettings() {
   const ready = Boolean(config.brain?.connected().length)
   return {
     mode: ready ? 'vision' : 'local', ...(ready && { modelSlot: 'natta' }), brain: 'single', desktop: true, guide: false, dryRun: false, region: null, displayId: null,
-    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo',
+    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo', trustDirect: true,
   }
 }
 async function takeHands() {
@@ -2825,17 +2826,22 @@ const engine = {
     if (parts.some((part) => part.when !== 'always')) return false
     return (parts.length ? parts.map((part) => part.goal) : [text]).every((part) => Boolean(parseSystemCommand(part) || browserAddress(part) || localPlan(part)))
   },
-  async submit(text, { voice = false } = {}) {
-    // "وطي الصوت" while she works on something else must not end the other thing.
+  isWorking: () => Boolean(control && session.task && ['thinking', 'running'].includes(session.state.phase)),
+  /** "وطي الصوت": nothing that has to end what she is working on. */
+  isSmall(text) {
     const command = parseSystemCommand(text)
-    if (command && !isPowerOp(command.op) && control && session.task && ['thinking', 'running'].includes(session.state.phase)) return systemControl.perform(command)
-    await takeHands()
+    return Boolean(command && !isPowerOp(command.op))
+  },
+  aside: async (text) => systemControl.perform(parseSystemCommand(text)),
+  takeHands,
+  /** From here on everything the engine says is about this request. */
+  submit(text, { voice = false } = {}) {
     if (tryQueue(text, { voice, flow: null })) return
     if (taskQueue.held() || taskQueue.active()) taskQueue.clear()
     const resuming = arabicControl(text) === 'resume'
     // Something new replaces what was running. "لا، قصدي ..." changes it instead.
     if (session.task && !resuming && (goalCorrection(text) === undefined || newTaskGoal(text) !== undefined)) session.stop()
-    void session.submit(text, { voice })
+    void Promise.resolve(session.submit(text, { voice })).catch((error) => send('error', error.message))
   },
   stop() {
     if (taskQueue.active() || taskQueue.held()) taskQueue.clear()

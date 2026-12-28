@@ -281,10 +281,11 @@ export function createWindowControl({ platform = process.platform, pid = process
      * background program started behind the others, so wait for it and hand it the front. People
      * who switched to another window in the meantime are left alone.
      * @param {string|string[]} names what the program is called
-     * @param {{changed?: boolean}} options `changed`: a window that was already open only counts when
-     * its title is another one now, as with a new page in a browser.
+     * @param {{changed?: boolean, busy?: () => boolean}} options `changed`: a window that was already
+     * open only counts when its title is another one now, as with a new page in a browser. `busy`:
+     * nothing is brought to the front as long as this is true.
      */
-    async bring(names, before, { signal, nudge = () => {}, limit = 5000, changed = false } = {}) {
+    async bring(names, before, { signal, nudge = () => {}, limit = 5000, changed = false, busy = () => false } = {}) {
       if (!before || !load) return false
       const step = 120
       for (let waited = 0; waited <= limit; waited += step) {
@@ -305,6 +306,7 @@ export function createWindowControl({ platform = process.platform, pid = process
         const mine = fresh.find(its) ?? (waited > 900 ? open.find(old) ?? list.find(old) : null) ?? (waited > 2500 ? fresh[0] : null)
         if (!mine) continue
         if (focused === mine.id) return true
+        if (busy()) continue
         if (focused !== before.front && focused && open.some((item) => item.id === focused)) return false
         nudge()
         if (mine.small) native().restore(mine.id)

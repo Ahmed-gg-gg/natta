@@ -635,8 +635,10 @@ export function evaluateApproval(a, config, ctx = {}) {
     }
   }
 
-  // MCP / offline local commands keep their existing manual approval boundary.
-  if (ctx.local || ctx.external) {
+  // MCP / offline local commands keep their existing manual approval boundary. For people who chose
+  // to be asked about risky things only, their own plain command ("تراجع") is the approval, and
+  // everything the floor above did not stop follows the policy like any other step.
+  if (ctx.external || (ctx.local && config.trustDirect !== true)) {
     if (a.name === 'move' || a.name === 'scroll') {
       return {
         policy,

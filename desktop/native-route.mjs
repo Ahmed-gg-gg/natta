@@ -115,7 +115,9 @@ export function executionSettings(options, config, textVerifier = false, fastDec
   const localAx = axPlatform && desktop && options.localAx === true
   const axEligible = axPlatform && desktop && native && !dual && !dryRun && AX_VISION_SLOTS.has(modelSlot)
   const axTree = axEligible && options.axTree === true
-  const canSmart = desktop && vision && !options.guide && !dryRun
+  // Without a model there are only plain commands of the person. Natta's three choices hold for them too.
+  const trustDirect = desktop && options.trustDirect === true && options.askPolicy !== 'always' && !options.guide && !dryRun
+  const canSmart = desktop && (vision || trustDirect) && !options.guide && !dryRun
   const canTurbo = canSmart && (!dual || fastDecision)
   const explicitPolicy = options.askPolicy != null
   const legacyApproval = !explicitPolicy && (options.taskReview === true || options.fastClicks === true)
@@ -144,6 +146,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     pointAndSpeak: localAx && !options.guide && (options.pointAndSpeak === undefined || options.pointAndSpeak === true),
     axTree,
     askPolicy,
+    ...(trustDirect && { trustDirect }),
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide && !dryRun),
     reviseGoal: !!(vision && !options.guide && !dryRun),
     fastClicks: !dryRun && legacyApproval && desktop && (!dual || fastDecision) && options.fastClicks === true,

@@ -553,9 +553,23 @@ const parts = {
       await until('she is working', async () => (await view()).task.phase === 'running')
       await ask(island, 'وطي الصوت')
       await until('the volume went down meanwhile', () => called().at(-1) === 'pactl set-sink-volume @DEFAULT_SINK@ -10%')
+      const meanwhile = await view()
+      assert.deepEqual([meanwhile.history[0].status, meanwhile.history[1].status, meanwhile.task.phase], ['done', 'working', 'running'])
       hold = false
       await until('the first request went on', async () => (await view()).history.find(({ text }) => text === 'راقبي الصفحة تاني').status === 'done')
-      passed('"لما تخلصي ..." waited for the running task, and "وطي الصوت" did not disturb it')
+      const answers = (await view()).history.slice(0, 2).map(({ text, answer }) => [text, answer])
+      assert.deepEqual([answers[0][0], answers[1]], ['وطي الصوت', ['راقبي الصفحة تاني', 'خلصت']])
+      passed('"لما تخلصي ..." waited for the running task, and "وطي الصوت" did not disturb it: ' + answers[0][1])
+      // One after the other without waiting, while she still gets ready for the first one.
+      reply((question) => (question.currentRequest.includes('الدهب') ? [{ name: 'done', text: 'سعر الجرام 6240 جنيه', outcome: 'success' }] : [{ name: 'wait', ms: 400 }]))
+      await ask(island, 'راقبي الصفحة تالت')
+      await ask(island, 'خلي الصوت على أربعين')
+      await ask(island, 'سعر الدهب كام؟')
+      await shows(island, /6240/)
+      const fast = (await view()).history.slice(0, 3)
+      assert.deepEqual(fast.map(({ status }) => status), ['done', 'done', 'stopped'], JSON.stringify(fast))
+      assert.match(fast[1].answer, /40/)
+      passed('Three requests in a row, and every one has its own answer: ' + fast.map(({ answer }) => answer || '-').join(' | '))
 
       await ask(island, 'اقفلي الجهاز')
       const asked = await shows(island, /أقفل الجهاز؟.*\d/)
@@ -677,6 +691,15 @@ Object.assign(parts, {
     })
     passed(`A model clicked into Notepad and typed "${words}"`)
     await picture('typed')
+    // A plain command needs no model and no question, and it reaches the program and not the island.
+    const asked = seen.length
+    await ask(island, 'تراجع')
+    await until('the words are gone again', () => !textIn(note.id).includes(words), 8000)
+    assert.equal(seen.length, asked)
+    passed('"تراجع" was done at once, without a question')
+    await ask(island, 'اكتبي مرحبا في النوت باد')
+    await until('the words are in Notepad again', () => textIn(note.id).includes(words), 40_000)
+    await shows(island, /كتبتها/)
     await ask(island, 'اقفلي النوت باد')
     await shows(island, /لسه مفتوحة/, 15_000)
     assert.ok(openWindows('notepad').length, 'unsaved words are never thrown away')
@@ -690,14 +713,20 @@ Object.assign(parts, {
     await ask(island, 'عايز أحسب حاجة')
     await until('the model opened the calculator', () => openWindows('calculator').length, 30_000)
     await ask(island, 'اقفلي الحاسبة وبعدين افتحي النوت باد')
-    await until('the calculator is closed and Notepad is open', () => !openWindows('calculator').length && openWindows('notepad').length, 30_000)
+    await until('the calculator is closed and Notepad is in front', () => !openWindows('calculator').length && inFront() && belongsTo('notepad', inFront()), 30_000)
     passed('A model opened a program by its name, and "… وبعدين …" closed one and opened another')
 
     for (const [text, name] of [['اقفلي كروم', 'google chrome'], ['اقفلي ايدج', 'microsoft edge']]) {
       await ask(island, text)
       await until(name + ' is closed', () => !openWindows(name).length, 15_000)
     }
-    passed('"اقفلي كروم" and "اقفلي ايدج" closed them')
+    const closed = await until('both answers', async () => {
+      const { history } = await island.evaluate(() => window.natta.call('ready'))
+      return history[0].status === 'done' && history[1].status === 'done' && history
+    })
+    assert.deepEqual(closed.slice(0, 2).map(({ text }) => text), ['اقفلي ايدج', 'اقفلي كروم'])
+    assert.ok(/chrome/i.test(closed[1].answer) && !/chrome/i.test(closed[0].answer), JSON.stringify(closed.slice(0, 2)))
+    passed('"اقفلي كروم" and "اقفلي ايدج" closed them, one right after the other: ' + closed.slice(0, 2).map(({ answer }) => answer).join(' | '))
     await ask(island, 'افتحي يوتيوب')
     const said = await shows(island, /فتحت يوتيوب/, 40_000)
     const browser = await until('a browser is in front', () => ['google chrome', 'microsoft edge', 'firefox'].some((name) => inFront() && belongsTo(name, inFront())) && inFront(), 20_000)
@@ -778,11 +807,9 @@ async function ask(island, text) {
   const input = island.locator('.ask input')
   for (let tries = 0; tries < 3; tries++) {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).webContents.send('natta:event', 'type', null))
-    await input.waitFor()
-    await input.fill(text)
-    await input.press('Enter')
-    // A message of the system can take the keyboard at this very moment and put the card away.
-    if (!(await input.inputValue())) return
+    // A window that opens at this very moment can take the keyboard and put the card away.
+    const sent = await input.fill(text, { timeout: 4000 }).then(() => input.press('Enter', { timeout: 4000 })).then(() => true, () => false)
+    if (sent && !(await input.inputValue())) return
     console.log('NOTE  Something took the keyboard while typing. Trying again.')
   }
   throw Error('The request never left the card: ' + text)

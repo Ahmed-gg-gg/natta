@@ -7,7 +7,6 @@ import { arabicAddress } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
-import { isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
 import { laterTasks } from '../src/task-queue.mjs'
 import { createBrain, ORIGINS, PROVIDERS } from './brain.mjs'
 import { createEarsHost, findEars } from './ears-host.mjs'
@@ -73,6 +72,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   let quitting = false
   let voice = 'idle' // idle, awake, understanding
   let speaking = false
+  let typing = false
   let mic = { state: 'starting', label: '', device: '', devices: [] }
   let task = { phase: 'idle', text: '' }
   let queue = null
@@ -129,9 +129,12 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const isKnown = (text) => Boolean(selfCommand(text) || arabicAddress(text) || engine.isLocal(text))
 
-  function begin(text, spoken) {
-    running = { id: Date.now() + Math.random(), text, spoken, at: Date.now(), status: 'working', answer: '' }
-    history = [running, ...history].slice(0, HISTORY)
+  // A new request that the engine has not started yet. Until then it talks about the one before.
+  let coming = null
+  function remember(text, spoken) {
+    const item = { id: Date.now() + Math.random(), text, spoken, at: Date.now(), status: 'working', answer: '' }
+    history = [item, ...history].slice(0, HISTORY)
+    return item
   }
   function end(status, answer = '') {
     if (!running) return
@@ -153,40 +156,48 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     // "لما تخلصي ..." joins the list. "وطي الصوت" is done on the side. Anything else replaces what is running.
     if (working() && laterTasks(text)) {
       say('queued')
-      return void engine.submit(text, { voice: spoken }).catch((error) => fromEngine('error', error.message))
+      return engine.submit(text, { voice: spoken })
     }
-    const command = working() ? parseSystemCommand(text) : null
-    const goesOn = command && !isPowerOp(command.op) ? running : null
-    if (running && !goesOn) end('stopped')
-    begin(text, spoken)
-    const mine = running
+    if (running && engine.isSmall(text) && (running === coming || engine.isWorking())) return aside(text, spoken)
+    end('stopped')
+    const mine = (running = coming = remember(text, spoken))
     // Show at once that she got it. The first look at the screen takes a moment.
-    const before = task
     task = { phase: 'thinking', text: '' }
     changed()
-    await engine.findApps(text).catch(() => {})
-    // Something else was asked for meanwhile, or "وقفي".
-    if (running !== mine) return
-    if (!brain.connected().length && !engine.isLocal(text) && !arabicAddress(text)) {
-      end('failed', 'natta:no-key')
-      running = goesOn
-      task = goesOn ? before : { phase: 'idle', text: '' }
-      return say('need-key')
-    }
     try {
-      const quick = await engine.submit(text, { voice: spoken })
-      if (quick?.message) {
-        end('done', quick.message)
-        running = goesOn
-        task = { phase: 'done', text: quick.message, at: Date.now() }
-        changed()
+      await engine.findApps(text).catch(() => {})
+      // Something else was asked for meanwhile, or "وقفي".
+      if (running !== mine) return
+      if (!brain.connected().length && !engine.isLocal(text) && !arabicAddress(text)) {
+        end('failed', 'natta:no-key')
+        task = { phase: 'idle', text: '' }
+        return say('need-key')
       }
+      await engine.takeHands()
+      if (running !== mine) return
+      coming = null
+      engine.submit(text, { voice: spoken })
     } catch (error) {
       report.add('request', error.message)
+      if (running !== mine) return
       end('failed', error.message)
-      running = goesOn
       task = { phase: 'error', text: error.message, at: Date.now() }
       changed()
+    }
+  }
+
+  /** A small thing while she works on something bigger. It has its own line and its own answer. */
+  async function aside(text, spoken) {
+    const mine = remember(text, spoken)
+    changed()
+    try {
+      const { message } = await engine.aside(text)
+      settle(mine, 'done', message)
+      say('done', { text: message })
+    } catch (error) {
+      report.add('request', error.message)
+      settle(mine, 'failed', error.message)
+      say('failed', { text: error.message })
     }
   }
 
@@ -303,6 +314,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
 
   /** Everything the engine says arrives here. */
   function fromEngine(op, value) {
+    if (coming && coming === running && (op === 'state' || op === 'error')) return
     if (op === 'state') {
       const { phase, text = '' } = value
       // A stop the person asked for needs no message.
@@ -415,6 +427,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       if ([shape?.x, shape?.y, shape?.width, shape?.height].every(Number.isFinite)) island.setShape(shape)
     },
     open: (value) => {
+      typing = value === true
       island.setOpen(value === true || ['review', 'paused'].includes(task.phase))
       if (value === true) island.focus()
     },
@@ -505,6 +518,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
 
   return {
     brain, keys, settings, island, appWindow, tray, fromEngine, request, open, view,
+    /** The card for writing a request is open. */
+    typing: () => typing,
     /** Another start of Natta by name means: show me the app. */
     openAgain: (argv = []) => (byItself(argv) ? undefined : void open('home')),
     async start() {

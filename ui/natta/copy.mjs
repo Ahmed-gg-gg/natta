@@ -63,9 +63,12 @@ const NOW = {
 const site = (text) => text.replace(/https?:\/\/(?:www\.)?([^/\s]+)\S*/g, '$1')
 const short = (text, limit = 26) => ([...text].length > limit ? [...text].slice(0, limit).join('') + '…' : text)
 /** What she is doing right now, said the way a person would say it. */
+const PROGRAM = /^(打开|切换)应用：(.+)$/
 export function workText(raw) {
   const text = String(raw ?? '')
   if (NOW[text]) return NOW[text]
+  const program = PROGRAM.exec(text)
+  if (program) return `${program[1] === '打开' ? 'بفتح' : 'بروح على'} ${short(program[2])}…`
   const opened = /^Open · (.+)$/.exec(text)
   if (opened) return `بفتح ${short(site(opened[1]))}…`
   const closed = /^Close · (.+)$/.exec(text)
@@ -85,10 +88,13 @@ export function workText(raw) {
 const POWER = { 'Shut down the computer': ['أقفل الجهاز؟', 'هيقفل'], 'Restart the computer': ['أعمل ريستارت؟', 'هيعمل ريستارت'], 'Put the computer to sleep': ['أنيّم الجهاز؟', 'هينام'], 'Hibernate the computer': ['أنيّم الجهاز؟', 'هينام'], 'Sign out of the computer': ['أسجّل خروج؟', 'هيخرج من حسابك'] }
 /** The question she asks before a step that needs a yes. */
 export function askText(task) {
-  const raw = String(task.text ?? '')
+  // The engine has no description for opening a program, only the reason why it asks.
+  const raw = String(task.text && task.text !== 'undefined' ? task.text : task.review ?? '')
   const reasonText = engineText(task.review)
   if (task.message) return { title: 'أبعتها؟', text: '', why: '', yes: 'أيوه، ابعتيها' }
   if (POWER[raw]) return { title: POWER[raw][0], text: task.until ? `${POWER[raw][1]} لوحده بعد {n}. لو مش عايز قول «لأ».` : reasonText || 'احفظ شغلك الأول.', why: '', yes: 'دلوقتي' }
+  const program = PROGRAM.exec(raw)
+  if (program) return { title: program[1] === '打开' ? 'أفتح ده؟' : 'أروح على ده؟', text: program[2], why: '', yes: program[1] === '打开' ? 'أيوه، افتحيه' : 'أيوه، روحي' }
   const opened = /^Open · (.+)$/.exec(raw)
   if (opened) return { title: 'أفتح ده؟', text: site(opened[1]), why: reasonText === raw ? '' : reasonText, yes: 'أيوه، افتحيه' }
   const typed = /^输入 “([\s\S]*)”$/.exec(raw)

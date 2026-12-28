@@ -42,6 +42,19 @@ test('a finished sentence stays long enough to be read and then leaves by itself
   assert.equal(face({ task: { phase: 'done', text: 'تمام', at } }, { dismissed: 'done' + at }).kind, 'idle')
 })
 
+test('a small thing on the side is confirmed, and then the island shows the big one again', () => {
+  const at = Date.now()
+  const running = { phase: 'running', text: 'Open · جوجل' }
+  const note = { id: 3, at, code: 'done', text: 'Volume 30%' }
+  const shown = face({ task: running, note })
+  assert.equal(shown.kind, 'done')
+  assert.match(shown.title, /30/)
+  assert.doesNotMatch(shown.title, FOREIGN)
+  assert.equal(face({ task: running, note }, { now: at + 20_000 }).kind, 'working')
+  assert.equal(face({ task: running, note }, { dismissed: 'note3' }).kind, 'working')
+  assert.equal(face({ task: running, note: { ...note, code: 'failed', text: 'That program is not open.' } }).kind, 'error')
+})
+
 test('several tasks show how far she is', () => {
   const queue = { active: true, items: [{ goal: 'a', status: 'done' }, { goal: 'b', status: 'running' }, { goal: 'c', status: 'waiting' }] }
   assert.equal(face({ task: { phase: 'running', text: 'Open · جوجل' }, queue }).step, '2/3')
@@ -59,6 +72,8 @@ test('nobody ever reads a raw code, an engine word or a foreign letter', () => {
   }
   for (const code of ['no-key', 'key', 'credit', 'offline', 'busy', 'slow', 'quota', 'quota-day', 'gone', 'invalid', 'region', 'anything-new']) assert.doesNotMatch(engineText('natta:' + code), FOREIGN, code)
   assert.equal(workText('Open · https://www.youtube.com/results?search_query=x'), 'بفتح youtube.com…')
+  assert.equal(workText('打开应用：Google Chrome'), 'بفتح Google Chrome…')
+  assert.deepEqual(askText({ text: 'undefined', review: '打开应用：Google Chrome' }), { title: 'أفتح ده؟', text: 'Google Chrome', why: '', yes: 'أيوه، افتحيه' })
 })
 
 test('each key says in plain words what is going on', () => {

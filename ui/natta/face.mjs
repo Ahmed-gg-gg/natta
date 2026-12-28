@@ -6,6 +6,11 @@ export const LINE = 40
 /** How long a finished sentence stays: longer when there is more to read. */
 export const stays = (text, base = 3000) => Math.min(16_000, base + Math.max(0, [...text].length - 14) * 60)
 
+/** One finished sentence, for as long as it takes to read it. */
+const told = (failed, text, key, at) => ({
+  kind: failed ? 'error' : 'done', size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? (failed ? 'منفعتش' : 'تمام') : text, text, key, until: at + stays(text, failed ? 5000 : 3000),
+})
+
 const HELD = {
   condition: 'مش قادرة أتأكد إذا كانت موجودة. أكمّل باقي الحاجات؟',
   failed: 'الحاجة دي منفعتش. أكمّل الباقي؟',
@@ -20,7 +25,12 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   if (open) return { kind: 'open', size: 'card', title: 'أمرك', text: '', key: 'open' }
   if (voice === 'awake') return { kind: 'awake', size: 'wide', title: 'سامعاك…', key: 'awake' }
   if (voice === 'understanding') return { kind: 'understanding', size: 'wide', title: 'بفهم كلامك…', key: 'understanding' }
-  if (note) {
+  // Something small that she did on the side.
+  if (note?.text) {
+    const failed = note.code === 'failed'
+    const face = told(failed, failed ? engineText(note.text) : doneText(note), 'note' + note.id, note.at)
+    if (!seen(face.key) && now < face.until) return face
+  } else if (note) {
     const text = NOTE[note.code] ?? ''
     const key = 'note' + note.id
     if (text && !seen(key) && now - note.at < stays(text, 3600)) return { kind: 'note', size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? NOTE_TITLE[note.code] ?? 'نطّة' : text, text, key, until: note.at + stays(text, 3600) }
@@ -32,10 +42,8 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   }
   if (task.phase === 'done' || task.phase === 'error') {
     const failed = task.phase === 'error'
-    const text = failed ? engineText(task.text) : doneText(task)
-    const key = task.phase + task.at
-    const ms = stays(text, failed ? 5000 : 3000)
-    if (!seen(key) && now - task.at < ms) return { kind: task.phase, size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? (failed ? 'منفعتش' : 'تمام') : text, text, key, until: task.at + ms }
+    const face = told(failed, failed ? engineText(task.text) : doneText(task), task.phase + task.at, task.at)
+    if (!seen(face.key) && now < face.until) return face
   }
   const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'
   return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title: 'نطّة', quiet, key: 'idle' }
