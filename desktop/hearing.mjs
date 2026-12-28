@@ -41,19 +41,20 @@ const TOGETHER = 'After writing the words down, also decide what to do for them,
 const HINT = 'نطة افتحي يوتيوب. نطة شغلي سورة البقرة. نطة اكتبي ورايا. نطة دوري على سماعة بلوتوث. وطي الصوت شوية. ابعتي لأحمد على الواتساب. اقفلي الجهاز.'
 const HELP_MS = 900
 
-export function createHearing(brain, { mind = null, context = () => ({}) } = {}) {
+/** @param {{use?: 'request'|'dictation'}} options for dictation nobody decides anything, and no name is expected */
+export function createHearing(brain, { mind = null, context = () => ({}), use = 'request' } = {}) {
   /** The words by the quickest way there is, and what to do about them when the same model could say so. */
   async function hear(samples, options = {}) {
     if (!brain.writes?.()) return listen(samples, options)
     const race = new AbortController()
     const signal = AbortSignal.any([race.signal, ...(options.signal ? [options.signal] : [])])
-    const written = brain.transcribe(wavBytes(samples), { signal, hint: options.sure === false ? '' : HINT }).then((text) => {
+    const written = brain.transcribe(wavBytes(samples), { signal, use, hint: options.sure === false || use === 'dictation' ? '' : HINT }).then((text) => {
       if (text === null) throw new BrainError('busy')
       return { text: text.replace(/\s+/g, ' ').trim().slice(0, 600), called: false }
     })
     // Somebody else listens as well when the quick one takes long or is out of its free limit.
     const heard = new Promise((go) => {
-      const timer = setTimeout(go, HELP_MS)
+      const timer = setTimeout(go, use === 'dictation' ? HELP_MS * 4 : HELP_MS)
       written.catch(() => (clearTimeout(timer), go()))
     }).then(() => {
       signal.throwIfAborted()

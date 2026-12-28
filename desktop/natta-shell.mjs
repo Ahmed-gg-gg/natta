@@ -19,7 +19,7 @@ import { createFacts } from './facts.mjs'
 import { createFilesAgent } from './files-agent.mjs'
 import { createFileFinder } from './find-files.mjs'
 import { createFullscreenCheck } from './fullscreen.mjs'
-import { createHearing, wavBytes } from './hearing.mjs'
+import { createHearing } from './hearing.mjs'
 import { createInstaller } from './installer.mjs'
 import { addressOf, createKeyBox, readCode, tokenOf } from './key-box.mjs'
 import { createKeyStore } from './key-store.mjs'
@@ -255,8 +255,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     else if (own) return self(own)
     if (tray.isLocked()) return
     reveal()
-    const dictation = startsWriting(text)
-    if (dictation) return void dictate(dictation).catch(failure)
+    const page = startsWriting(text)
+    if (page) return void dictate(page).catch(failure)
     if (scribe.active()) {
       if (stopsWriting(text)) return void scribe.stop('asked')
       // Something small may happen in between. Anything else moves on to other windows.
@@ -441,8 +441,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
 
   // ---- "اكتبي ورايا" ------------------------------------------------------------------------------
+  const dictation = createHearing(brain, { use: 'dictation' })
   const scribe = createScribe({
-    hear: (samples) => (settings.get().cloud && brain.writes() ? brain.transcribe(wavBytes(samples), { use: 'dictation', limitMs: 15_000 }) : Promise.resolve(null)),
+    hear: async (samples, guess) => (settings.get().cloud && dictation.available() ? (await dictation.hear(samples, { guess })).text || null : null),
     type: engine.write, strike: engine.strike, front: () => engine.frontProgram().join(' '),
     blocked: () => (engine.isTerminal() ? 'terminal' : ''),
     onState(state, error) {

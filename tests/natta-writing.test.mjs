@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readDrawing } from '../desktop/board.mjs'
+import { createHearing } from '../desktop/hearing.mjs'
 import { createScribe } from '../desktop/scribe.mjs'
 import { createListener } from '../src/listener.mjs'
 import { quickIntent } from '../src/quick-intents.mjs'
@@ -24,6 +25,7 @@ test('what is said is written, and what is said about the text is done', () => {
   assert.deepEqual(writes('ورحمة الله', { before: 'م' }), { text: ' ورحمة الله' })
   assert.deepEqual(writes('نقطة', { before: 'م' }), { text: '.' })
   assert.deepEqual(writes('أنا رايح الشغل نقطة', { before: 'م' }), { text: ' أنا رايح الشغل.' })
+  assert.deepEqual(writes('نطة', { before: 'م' }), { text: '.' })
   assert.deepEqual(writes('إزيك علامة استفهام'), { text: 'إزيك؟' })
   assert.deepEqual(writes('سطر جديد'), { text: '\n' })
   assert.deepEqual(writes('امسحي آخر جملة'), { undo: 'last' })
@@ -72,6 +74,25 @@ test('sentences reach the page in the order they were said, however long it take
   assert.equal(text(), 'أولا ثانيا\nثالثا')
   assert.deepEqual(ended, [{ reason: 'asked', count: 4 }])
   assert.equal(scribe.active(), false)
+})
+
+test('dictation is heard by whoever writes speech down, and by a model that can listen when nobody does', async () => {
+  const asked = []
+  const world = (writer) => createHearing({
+    hears: () => true, writes: () => Boolean(writer), transcribe: async (_wav, { use, hint }) => (asked.push([use, hint]), writer),
+    ask: async (question) => (asked.push(['model', /quick mind/.test(question.system)]), { value: question.accept('{"text":"كلام للورقة","called":false}') }),
+  }, { use: 'dictation' })
+  assert.equal((await world('من الخدمة').hear(new Float32Array(9))).text, 'من الخدمة')
+  assert.equal((await world(null).hear(new Float32Array(9), { guess: 'كلان' })).text, 'كلام للورقة')
+  assert.deepEqual(asked, [['dictation', ''], ['model', false]], 'nobody expects her name or decides anything')
+})
+
+test('a pause is no full stop, and what the small recognizer could not read is listened to again', async () => {
+  const words = ['إلى السيد المدير.', 'تحية طيبة وبعد،', 'إزيك؟', 'خلصت نقطة.']
+  const { scribe, text } = paper({ hear: async () => words.shift() })
+  scribe.start()
+  await say(scribe, 'الي السيد', '', 'ازيك', 'خلصت')
+  assert.equal(text(), 'إلى السيد المدير تحية طيبة وبعد إزيك؟ خلصت.')
 })
 
 test('taking back, saving, and a new slide', async () => {

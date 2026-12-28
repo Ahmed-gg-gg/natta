@@ -11,7 +11,7 @@ const SLIDES = /power ?point|powerpnt|impress/i
 
 /**
  * @param {object} tools
- * `hear(samples)` the exact words or null; `type(text)`; `strike(codes, held)`; `front()` what the program
+ * `hear(samples, guess)` the exact words or null; `type(text)`; `strike(codes, held)`; `front()` what the program
  * in front calls itself; `blocked()` a reason why nothing may be written there, or ''.
  */
 export function createScribe({ hear, type, strike, front = () => '', blocked = () => '', onState = () => {}, onEnd = () => {}, now = Date.now, timers = { set: setTimeout, clear: clearTimeout } }) {
@@ -109,13 +109,15 @@ export function createScribe({ hear, type, strike, front = () => '', blocked = (
       // "سطر جديد", "خلاص كتابة": the small recognizer is good enough for these, and nobody has to wait.
       const quick = writes(text ?? '', { before: current.before })
       if (quick.stop) return void stop('asked')
-      const command = !quick.text || /^[\s.،؟!:؛()-]+$/.test(quick.text)
-      const exact = command ? null : hear(samples).catch(() => null)
+      // Nothing read is not nothing said: somebody who hears better has to listen to it.
+      const command = Boolean(text?.trim()) && (!quick.text || /^[\s.،؟!:؛()-]+$/.test(quick.text))
+      const exact = command ? null : hear(samples, text ?? '').catch(() => null)
       if (exact) publish({ hearing: true })
       line = line.then(async () => {
         if (on !== current) return
         if (command) return act(current, quick)
-        const words = (await exact) ?? text
+        // Every pause looks like the end of a sentence to them. Whoever wants a full stop says so.
+        const words = ((await exact) ?? text ?? '').replace(/[\s.،,]+$/, '')
         if (on !== current) return
         current.view.hearing = false
         const better = writes(words, { before: current.before })

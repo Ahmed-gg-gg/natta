@@ -22,7 +22,8 @@ export function startsWriting(text) {
 }
 export const stopsWriting = (text) => STOP.test(plain(text))
 
-const MARKS = { نقطه: '.', فاصله: '،', 'علامه استفهام': '؟', 'علامه تعجب': '!', نقطتين: ':', 'فاصله منقوطه': '؛', شرطه: ' -', 'افتحي قوس': ' (', 'افتح قوس': ' (', 'اقفلي قوس': ')', 'اقفل قوس': ')' }
+// Her own name sounds so much like a full stop that, while she writes, it is one.
+const MARKS = { نقطه: '.', نطه: '.', فاصله: '،', 'علامه استفهام': '؟', 'علامه تعجب': '!', نقطتين: ':', 'فاصله منقوطه': '؛', شرطه: ' -', 'افتحي قوس': ' (', 'افتح قوس': ' (', 'اقفلي قوس': ')', 'اقفل قوس': ')' }
 // [what is said, what is done]. Windows key codes; `held` are kept down.
 const DO = [
   [/^(?:سطر جديد|انزلي سطر|انزل سطر|سطر تاني|اللي بعده)$/, { text: '\n' }],
@@ -53,7 +54,7 @@ export function writes(sentence, { before = '' } = {}) {
   if (Object.hasOwn(MARKS, said)) return { text: MARKS[said] }
   let text = String(sentence).replace(/\s+/g, ' ').trim()
   // "... نقطة" at the end of a sentence is the mark and not the word.
-  const last = new RegExp(`[ ،,.]+(?<mark>نقطة|نقطه|فاصلة|فاصله|علامة استفهام|علامه استفهام|علامة تعجب|علامه تعجب|نقطتين|سطر جديد)[.،,؟!]*$`).exec(text)
+  const last = new RegExp(`[ ،,.]+(?<mark>نقطة|نقطه|نطة|نطه|فاصلة|فاصله|علامة استفهام|علامه استفهام|علامة تعجب|علامه تعجب|نقطتين|سطر جديد)[.،,؟!]*$`).exec(text)
   if (last && last.index > 0) {
     const mark = normalizeArabic(last.groups.mark)
     text = text.slice(0, last.index) + (mark === 'سطر جديد' ? '\n' : MARKS[mark])
