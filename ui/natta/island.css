@@ -1,0 +1,209 @@
+/* A drop of black glass at the top centre. Light on its rim means it hears you. */
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --glow { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+body { display: flex; justify-content: center; align-items: flex-start; }
+#island {
+  --glow: 0;
+  --rim: 124, 196, 255;
+  position: relative;
+  margin-top: 8px;
+  width: 176px;
+  height: 38px;
+  transition: width 0.62s var(--spring), height 0.62s var(--spring);
+}
+/* The light around the glass, behind it. */
+.aura {
+  position: absolute;
+  inset: -3px;
+  border-radius: 24px;
+  background: conic-gradient(from var(--turn), rgba(var(--rim), 0.95), rgba(110, 150, 255, 0.85), rgba(150, 226, 255, 0.95), rgba(140, 128, 255, 0.8), rgba(var(--rim), 0.95));
+  filter: blur(11px);
+  opacity: calc(var(--glow) * 0.85);
+  transition: border-radius 0.5s var(--ease);
+}
+.glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    radial-gradient(130% 90px at 50% -46px, rgba(255, 255, 255, 0.3), rgba(190, 214, 255, 0.08) 62%, transparent 78%),
+    linear-gradient(180deg, rgba(27, 31, 43, 0.95), rgba(9, 11, 18, 0.975) 58%, rgba(5, 6, 11, 0.985));
+  box-shadow:
+    inset 0 0.8px 0.4px rgba(255, 255, 255, 0.5),
+    inset 0 0 0 0.8px rgba(255, 255, 255, 0.13),
+    inset 0 -14px 24px -16px rgba(124, 190, 255, 0.34),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 9px 26px -8px rgba(0, 0, 0, 0.62);
+  transition: border-radius 0.5s var(--ease);
+}
+#island[data-size='card'] :is(.glass, .aura, .rim) { border-radius: 28px; }
+/* The lit rim itself: a thin turning ring cut out of the edge. */
+.rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  padding: 1.6px;
+  background: conic-gradient(from var(--turn), rgba(var(--rim), 0.25), rgb(190, 230, 255) 18%, rgba(var(--rim), 0.95) 34%, rgba(140, 130, 255, 0.75) 55%, rgb(176, 236, 255) 76%, rgba(var(--rim), 0.25));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: var(--glow);
+  pointer-events: none;
+  transition: border-radius 0.5s var(--ease);
+}
+#island:is([data-kind='working'], [data-kind='understanding'], [data-kind='awake'], [data-kind='speaking']) :is(.aura, .rim) { animation: turn 3.4s linear infinite; }
+#island:is([data-kind='working'], [data-kind='understanding']) :is(.aura, .rim) { animation-duration: 1.7s; }
+@keyframes turn { to { --turn: 360deg; } }
+#island[data-kind='review'] { --rim: 255, 201, 120; }
+#island[data-kind='error'] { --rim: 255, 143, 134; }
+#island[data-kind='done'] { --rim: 111, 240, 192; }
+#island:is([data-kind='review'], [data-kind='error'], [data-kind='done']) :is(.rim, .aura) { background: rgba(var(--rim), 0.9); }
+
+.bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 11px 8px;
+  transition: height 0.4s var(--ease), padding 0.4s var(--ease);
+}
+#island:not([data-size='pill']) .bar { height: 48px; padding-inline: 14px 10px; }
+.face { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 9px; text-align: start; }
+.mark {
+  flex: none;
+  position: relative;
+  width: 21px;
+  height: 21px;
+  color: #a9d8ff;
+  filter: drop-shadow(0 0 6px rgba(124, 196, 255, calc(0.35 + var(--glow) * 0.5)));
+}
+.mark > span { position: absolute; inset: 0; transition: opacity 0.25s, transform 0.45s var(--spring); }
+.mark > span[data-off='true'] { opacity: 0; transform: scale(0.4) rotate(-20deg); }
+#island[data-kind='done'] .mark { color: var(--mint); }
+#island[data-kind='error'] .mark { color: var(--coral); }
+#island[data-kind='review'] .mark { color: var(--amber); }
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+#island[data-size='pill'] .title { font-size: 13.5px; }
+.title.swap { animation: rise 0.36s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(7px); filter: blur(3px); } }
+#island:is([data-kind='understanding'], [data-kind='working']) .title {
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.72) 30%, #fff 45%, #bfe3ff 52%, rgba(255, 255, 255, 0.72) 66%) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+.step { flex: none; padding: 1px 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 600; direction: ltr; }
+
+/* Five bars that move with the voice. Quiet, they are five dots: the microphone is open. */
+.wave { flex: none; display: flex; align-items: center; justify-content: center; gap: 2.6px; width: 26px; height: 22px; }
+.wave i {
+  width: 3px;
+  height: calc(3px + var(--h, 0) * 17px);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #d6eeff, #7cc4ff);
+  opacity: calc(0.6 + var(--h, 0) * 0.4);
+}
+.round {
+  flex: none;
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 50%;
+  color: rgba(226, 236, 255, 0.86);
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0.6px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 0.6px rgba(255, 255, 255, 0.08);
+  transition: background 0.2s, color 0.2s, transform 0.3s var(--spring);
+}
+.round:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.round:active { transform: scale(0.9); }
+#island[data-size='pill'] .round { width: 26px; height: 26px; padding: 5px; }
+.round.off { color: var(--coral); background: rgba(255, 143, 134, 0.14); }
+.round.halt { color: #fff; }
+
+.card {
+  position: absolute;
+  inset: 48px 0 auto;
+  padding: 2px 16px 16px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.2s, transform 0.35s var(--ease);
+  pointer-events: none;
+}
+#island[data-size='card'] .card { opacity: 1; transform: none; pointer-events: auto; transition-delay: 0.09s; }
+.say { margin: 0; max-height: 168px; overflow: auto; font-size: 14.5px; line-height: 1.75; color: rgba(240, 245, 255, 0.94); user-select: text; overflow-wrap: anywhere; white-space: pre-line; }
+.why { margin: 6px 0 0; color: var(--soft); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.message { margin: 8px 0 0; padding: 9px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 0.7px rgba(255, 255, 255, 0.09); font-size: 14px; max-height: 112px; overflow: auto; }
+.message b { display: block; font-size: 12px; font-weight: 600; color: var(--blue); }
+.row { display: flex; gap: 9px; margin-top: 14px; }
+.big {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #eef4ff;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0.8px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 0.7px rgba(255, 255, 255, 0.1);
+  transition: background 0.2s, transform 0.3s var(--spring);
+}
+.big:hover { background: rgba(255, 255, 255, 0.17); }
+.big:active { transform: scale(0.97); }
+.big.yes {
+  position: relative;
+  overflow: hidden;
+  color: #04162f;
+  background: linear-gradient(180deg, #c8e8ff, #7cc4ff 52%, #5aa9ff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 6px 18px -6px rgba(86, 168, 255, 0.75);
+}
+.big.yes::before { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.34); transform-origin: 100% 50%; transform: scaleX(var(--left, 0)); }
+.big.yes span { position: relative; }
+.big.yes:hover { background: linear-gradient(180deg, #d8efff, #8dccff 52%, #68b2ff); }
+.card .say + .message + .why + .row + .ask { margin-top: 0; }
+.say:not([hidden]) ~ .ask { margin-top: 12px; }
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px 0 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0 0 0.8px rgba(255, 255, 255, 0.12);
+  transition: box-shadow 0.25s, background 0.25s;
+}
+.ask:focus-within { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 0 0 1.4px rgba(124, 196, 255, 0.85), 0 0 20px -4px rgba(90, 170, 255, 0.6); }
+.ask input { flex: 1; min-width: 0; height: 100%; font-size: 15px; outline: none; user-select: text; cursor: text; }
+.ask input::placeholder { color: var(--faint); }
+.ask button { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: #04162f; background: linear-gradient(180deg, #c8e8ff, #6fbcff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8); transition: opacity 0.2s, transform 0.3s var(--spring); }
+.ask button:disabled { opacity: 0.35; }
+.ask button:not(:disabled):active { transform: scale(0.9); }
+.hint { margin: 11px 4px 0; display: flex; align-items: center; gap: 7px; color: var(--faint); font-size: 12.5px; }
+.hint .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px rgba(111, 240, 192, 0.8); }
+.hint .dot.off { background: var(--coral); box-shadow: none; }
+.list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 5px; max-height: 118px; overflow: auto; }
+.list li { display: flex; gap: 9px; align-items: center; font-size: 13px; color: var(--soft); }
+.list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list li i { flex: none; width: 16px; height: 16px; padding: 2px; border-radius: 50%; font-style: normal; color: var(--mint); background: rgba(255, 255, 255, 0.08); }
+.list li[data-status='running'] { color: #fff; font-weight: 600; }
+.list li[data-status='running'] i { background: transparent; border: 2px solid rgba(124, 196, 255, 0.25); border-top-color: var(--blue); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+}

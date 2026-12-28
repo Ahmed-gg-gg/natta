@@ -4,7 +4,7 @@
 // The entire utterance must match. "افتح صفحة عن قفل الجهاز" is not a request to shut down,
 // and a prohibition ("متقفليش الجهاز") never reaches this file as a command.
 
-import { arabicNumber, commandText, hasArabic, normalizeArabic } from './arabic.mjs'
+import { arabicAppNames, arabicNumber, commandText, hasArabic, normalizeArabic } from './arabic.mjs'
 
 export const POWER_OPS = Object.freeze(['shutdown', 'restart', 'sleep', 'hibernate', 'logout'])
 const powerOps = new Set(POWER_OPS)
@@ -12,6 +12,7 @@ const powerOps = new Set(POWER_OPS)
 export const DISRUPTIVE_OPS = Object.freeze(['shutdown', 'restart', 'logout'])
 const LEVEL_OPS = new Set(['volume-set', 'brightness-set'])
 export const FOLDERS = Object.freeze(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home', 'trash'])
+export const WINDOW_OPS = Object.freeze(['window-close', 'window-minimize', 'window-maximize', 'window-restore', 'tab-close', 'app-close'])
 export const SETTINGS_PAGES = Object.freeze([
   'home', 'wifi', 'bluetooth', 'display', 'sound', 'apps', 'update', 'power', 'language', 'time', 'printers', 'storage', 'background', 'accounts', 'mouse',
 ])
@@ -19,9 +20,10 @@ export const SETTINGS_PAGES = Object.freeze([
 export const MODEL_SYSTEM_OPS = Object.freeze([
   'volume-up', 'volume-down', 'volume-set', 'mute', 'unmute', 'play-pause', 'next-track', 'previous-track',
   'brightness-up', 'brightness-down', 'brightness-set', 'screenshot', 'show-desktop', 'folder', 'settings',
+  'window-close', 'window-minimize', 'window-maximize', 'tab-close', 'app-close',
   'lock', 'sleep', 'hibernate', 'logout', 'shutdown', 'restart',
 ])
-const LOCAL_ONLY_OPS = ['cancel-power', 'autostart-on', 'autostart-off', 'battery', 'clock', 'date']
+const LOCAL_ONLY_OPS = ['window-restore', 'cancel-power', 'autostart-on', 'autostart-off', 'battery', 'clock', 'date']
 const allOps = new Set([...MODEL_SYSTEM_OPS, ...LOCAL_ONLY_OPS])
 
 export const isPowerOp = (op) => powerOps.has(op)
@@ -45,6 +47,11 @@ export function systemCommand(input, { model = false } = {}) {
     if (!SETTINGS_PAGES.includes(page)) throw Error('动作格式无效')
     command.page = page
   }
+  if (op === 'app-close') {
+    const app = typeof input.app === 'string' ? input.app.trim() : ''
+    if (!app || app.length > 80 || /[\u0000-\u001f\u007f/\\]/.test(app)) throw Error('动作格式无效')
+    command.app = app
+  }
   // Only a person can schedule a shutdown. A model asks for one now or not at all.
   if (!model && powerOps.has(op) && input.delayMs != null) {
     if (!Number.isFinite(input.delayMs) || input.delayMs < 1000 || input.delayMs > MAX_POWER_DELAY_MS)
@@ -61,7 +68,8 @@ const OP_NAMES = {
   mute: 'Mute the sound', unmute: 'Unmute the sound', 'play-pause': 'Play or pause', 'next-track': 'Next track',
   'previous-track': 'Previous track', 'brightness-up': 'Turn the brightness up', 'brightness-down': 'Turn the brightness down',
   screenshot: 'Take a screenshot', 'show-desktop': 'Show the desktop', 'autostart-on': 'Start Natta with the computer',
-  'autostart-off': 'Stop starting Natta with the computer', battery: 'Check the battery', clock: 'Tell the time', date: 'Tell the date',
+  'autostart-off': 'Stop starting Natta with the computer', 'window-close': 'Close the window', 'window-minimize': 'Minimise the window',
+  'window-maximize': 'Enlarge the window', 'window-restore': 'Bring the window back', 'tab-close': 'Close the tab', battery: 'Check the battery', clock: 'Tell the time', date: 'Tell the date',
 }
 const FOLDER_NAMES = {
   downloads: 'Open the Downloads folder', documents: 'Open the Documents folder', desktop: 'Open the Desktop folder', pictures: 'Open the Pictures folder',
@@ -70,6 +78,7 @@ const FOLDER_NAMES = {
 export function describeSystem(command) {
   if (command.op === 'folder') return FOLDER_NAMES[command.folder]
   if (command.op === 'settings') return 'Open the computer settings'
+  if (command.op === 'app-close') return 'Close · ' + command.app
   if (command.op === 'volume-set') return `Set the volume to ${command.value}%`
   if (command.op === 'brightness-set') return `Set the brightness to ${command.value}%`
   return OP_NAMES[command.op]
@@ -87,6 +96,10 @@ const LIGHT = '(?:ال)?(?:اضاءه|سطوع|نور الشاشه|اضاءه ا
 const SELF = '(?:مع|اول ما|لما|عند|كل ما|في) ?'
 const SHOW = '(?:افتح|افتحلي|وريني|اعرض|هات|هاتلي|روح علي|ادخل علي|خش علي)'
 const ME = '(?:نطه|البرنامج|نفسك|انت|انتي|انتا)'
+const THIS = '(?: (?:ده|دا|دي|اللي (?:مفتوح|مفتوحه|قدامي|قدامك|فاتح|فاتحه|علي الشاشه)))'
+const WINDOW = '(?:ال)?(?:نافذه|شباك|ويندو|window)'
+const PROGRAM = '(?:ال)?(?:برنامج|تطبيق|لعبه|فيلم|فيديو)'
+const SHUT = '(?:اقفل|قفل|اغلق|سكر)'
 
 const ARABIC = [
   [`(?:اقفل|قفل|اطفي|طفي|سكر|اغلق|اعمل شات ?داون ل?|شات ?داون) ?(?:ل )?${DEVICE}`, 'shutdown'],
@@ -119,6 +132,11 @@ const ARABIC = [
   [`(?:افتح|اشتغل|شغل|تفتح|تشتغل|ابدا|قوم)(?: ${ME})?(?: لوحدك)? ${SELF}(?:${DEVICE}|الويندوز)(?: (?:ي|ت)?(?:فتح|يفتح|يشتغل|يقوم|يبدا))?`, 'autostart-on'],
   [`(?:افتح|اشتغل|شغل|تفتح|تشتغل|ابدا)(?: ${ME})?(?: لوحدك)? (?:مع|عند) (?:بدايه|فتح|تشغيل|بدء) (?:تشغيل )?(?:${DEVICE}|الويندوز)`, 'autostart-on'],
   [`(?:م(?:ا ?)?ت(?:فتح|شتغل|بدا)ي?ش|لا ت(?:فتح|عمل|شتغل|بدا)ي?|بطل ت(?:فتح|شتغل)ي?)(?: ${ME})?(?: لوحدك)? (?:${SELF}|مع (?:بدايه|فتح|تشغيل) )(?:${DEVICE}|الويندوز)(?: (?:ي|ت)?(?:فتح|يفتح|يشتغل|يقوم))?`, 'autostart-off'],
+  [`${SHUT} (?:(?:ال)?(?:تاب|تابه|صفحه|تبويب|موقع)|علامه التبويب)${THIS}?`, 'tab-close'],
+  [`(?:${SHUT}|شيل) (?:${WINDOW}${THIS}?|${PROGRAM}${THIS}|اللي (?:مفتوح|قدامي|قدامك))`, 'window-close'],
+  [`(?:صغر|نزل|اخفي) ${WINDOW}${THIS}?|صغر (?:${PROGRAM}${THIS}?|(?:ال)?شاشه)`, 'window-minimize'],
+  [`(?:كبر|وسع|افرد) (?:${WINDOW}${THIS}?|${PROGRAM}${THIS}?|(?:ال)?شاشه)|(?:خلي|حط) (?:${WINDOW}|${PROGRAM})${THIS}? (?:ملو|مالي|ماليه|علي|تملا|يملا) (?:ال)?شاشه(?: كلها)?`, 'window-maximize'],
+  [`(?:رجع|ارجع) ${WINDOW}${THIS}?(?: (?:تاني|زي الاول|زي ما كانت|لحجمها))?`, 'window-restore'],
   [`${SHOW} (?:فولدر |مجلد |ملف )?(?:ال)?(?:تنزيلات|داونلودز|داون لودز|دونلودز|التحميلات|تحميلات|downloads)`, { op: 'folder', folder: 'downloads' }],
   [`${SHOW} (?:فولدر |مجلد )?(?:ال)?(?:مستندات|دوكيومنتس|documents)`, { op: 'folder', folder: 'documents' }],
   [`${SHOW} (?:فولدر |مجلد )(?:ال)?(?:صور|pictures)`, { op: 'folder', folder: 'pictures' }],
@@ -158,6 +176,14 @@ export function arabicDuration(text) {
   return n * UNIT_MS[/^ث/.test(match[2]) ? 'second' : /^د/.test(match[2]) ? 'minute' : 'hour']
 }
 
+const SHUT_APP = new RegExp(`^${SHUT} (?:(?:ال)?(?:برنامج|تطبيق|لعبه) )?(?<app>[\\p{L}\\d][\\p{L}\\d .+-]{1,40})$`, 'u')
+/** The program named in "اقفلي كروم" or "close Steam", as it was said. Not checked against anything. */
+export function closingApp(text) {
+  if (typeof text !== 'string' || text.length > 80) return null
+  if (hasArabic(text)) return SHUT_APP.exec(commandText(text))?.groups.app ?? null
+  return /^(?:please )?(?:close|quit|exit) (?:the )?([\p{L}\d][\p{L}\d .+-]{1,40}?)(?: please)?[.!]?$/iu.exec(text.trim())?.[1] ?? null
+}
+
 function arabicSystem(text) {
   const s = commandText(text)
   if (!s) return null
@@ -175,6 +201,8 @@ function arabicSystem(text) {
     }
     return { op: target }
   }
+  const [app] = arabicAppNames(closingApp(text) ?? '')
+  if (app) return { op: 'app-close', app }
   const later = DELAY.exec(s)
   if (later?.groups.before) {
     const command = arabicSystem(later.groups.before)
@@ -206,6 +234,11 @@ const ENGLISH = [
   ['(?:turn (?:the )?brightness down|brightness down)', 'brightness-down'],
   ['set (?:the )?brightness to (?<level>\\d{1,3}) ?%?', 'brightness-set'],
   ['take a screenshot', 'screenshot'],
+  ['close (?:the |this )?window', 'window-close'],
+  ['close (?:the |this )?tab', 'tab-close'],
+  ['minimi[sz]e (?:the |this )?window', 'window-minimize'],
+  ['maximi[sz]e (?:the |this )?window', 'window-maximize'],
+  ['restore (?:the |this )?window', 'window-restore'],
   ['(?:show (?:the )?desktop|minimi[sz]e all(?: windows)?)', 'show-desktop'],
   ['next (?:track|song)', 'next-track'],
   ['previous (?:track|song)', 'previous-track'],

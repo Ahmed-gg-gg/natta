@@ -1,7 +1,7 @@
 import { action } from './actions.mjs'
 import { arabicAddress, arabicAppCommand, arabicAppNames, canonicalCommand, hasArabic, normalizeArabic } from './arabic.mjs'
 import { localCommand } from './direct-actions.mjs'
-import { parseSystemCommand } from './system-commands.mjs'
+import { closingApp, parseSystemCommand } from './system-commands.mjs'
 import { evaluateMath } from './instant-math.mjs'
 import { declined, parseControlNumberCommand, shortcut, withdrawn } from './local.mjs'
 
@@ -236,6 +236,12 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
   if (math) {
     if (!math.ok) throw Error(math.error)
     return [action({ name: 'done', text: `${math.expression} = ${math.formatted}` })]
+  }
+  if (knownApps && !cfg.guide) {
+    const closing = closingApp(said)
+    const found = closing && matchKnownAppEntry(knownApps, closing)
+    // Two entries with one name are the same open program, so there is nothing to choose.
+    if (found && found.status !== 'not_found') return one({ name: 'system', op: 'app-close', app: (found.app ?? found.matches[0]).name, [localCommand]: true })
   }
   if (knownApps) {
     const appCmd = parseAppCommand(said)

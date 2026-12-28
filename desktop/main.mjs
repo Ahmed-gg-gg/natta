@@ -99,7 +99,7 @@ import { parseBudget } from '../src/activity.mjs'
 import { viewport } from '../src/viewport.mjs'
 import { createVoiceTest } from '../src/voice-test.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
-import { Session, defaults, goalCorrection, openPractice } from '../src/session.mjs'
+import { Session, defaults, goalCorrection, newTaskGoal, openPractice } from '../src/session.mjs'
 import { matchKnownAppEntry } from '../src/fast.mjs'
 import { actionLabel } from '../src/task-progress.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
@@ -166,9 +166,12 @@ import { trackScroll } from './undo.mjs'
 import { appBundles, layoutCommand, windowLayout } from './window-layout.mjs'
 import { createSystemControl } from './system-control.mjs'
 import { createIslandStart } from './island-start.mjs'
+import { createNatta } from './natta-shell.mjs'
 import { createContinuation, loginItemApp } from './autostart.mjs'
 import { arabicControl, normalizeArabic } from '../src/arabic.mjs'
 import { clearsQueue, createTaskQueue, laterTasks, splitTasks } from '../src/task-queue.mjs'
+import { isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
+import { browserAddress, quickPlan } from '../src/fast.mjs'
 import { createMacKeyStateReader, macScreenLocked } from './macos.mjs'
 import { acceleratorToPhysicalKeys } from '../src/shortcuts.mjs'
 import { createMacPermissionRequest } from './mac-permissions.mjs'
@@ -230,6 +233,10 @@ let config = base,
   voiceProgress = ''
 
 let sessionReady = false
+// The island and the app window (desktop/natta-shell.mjs). Upstream's full panel remains only for
+// its own automated checks.
+const nattaMode = process.env.SKYDIVE_SHELL !== 'panel'
+let natta = null
 const knownAppIndex = createKnownAppIndex()
 const modelPool = createModelConnectionPool()
 const groundingReview = createGroundingReviewSession({
@@ -336,6 +343,7 @@ let win,
   voiceShortcut = '',
   shortcutConflicts = { toggle: false, voice: false, controlNumbers: false, globalPtt: false, emergencyStop: false }
 const primaryInstance = claimSingleInstance(app, () =>
+  nattaMode ? natta?.openAgain() :
   // Opening Natta again while the island is up means "show me the app".
   control && capsuleShell?.getState().mode === 'capsule' ? capsuleShell.expandToPanel({ reason: 'second-instance' })
     : trayController ? trayController.handleSecondInstance() : revealWindow(win),
@@ -432,6 +440,7 @@ const decisionScenes = new WeakMap()
 const observedFrames = new WeakMap()
 const executedActions = new WeakMap()
 const send = (op, value) => {
+  if (nattaMode) return void natta?.fromEngine(op, value)
   if (win && !win.isDestroyed()) win.webContents.send('event', op, value)
 }
 function speechResolveOpts() {
@@ -2327,7 +2336,7 @@ function checkPanelOrder(repair) {
 }
 
 function refreshPanelOrder() {
-  if (process.platform !== 'win32' || (!control && !standby) || panelRefresh) return
+  if (nattaMode || process.platform !== 'win32' || (!control && !standby) || panelRefresh) return
   // Defer until the native focus/overlay transition has completed.
   panelRefresh = setTimeout(() => {
     panelRefresh = null
@@ -2346,6 +2355,7 @@ const session = new Session(host, (state) => {
   // Raise the panel without stealing focus. Enter in the prompt accepts a
   // review, so a key intended for the target app must stay with that app.
   if (['review', 'paused', 'done', 'error'].includes(state.phase)) refreshPanelOrder()
+  if (nattaMode) restSoon()
   const needsEscape = needsGuideEscape(control, session.config, state.walkthrough)
   const registered = guideEscape(needsEscape)
   if (needsEscape && !registered && state.walkthrough) state = { ...state, walkthrough: { ...state.walkthrough, escapeUnavailable: true } }
@@ -2712,8 +2722,94 @@ function continueWhenReady() {
 }
 
 const islandStart = createIslandStart(app.getPath('userData'))
+
+// ---- Natta's hands ----------------------------------------------------------------------------
+// Watching the mouse and keyboard costs power and can disturb games. Natta takes control when a
+// request arrives and lets go shortly after the last one.
+const HANDS_REST_MS = 20_000
+let handsTimer = null
+let takingHands = null
+let handsStale = false
+function handsSettings() {
+  const ready = Boolean(config.brain?.connected().length)
+  return {
+    mode: ready ? 'vision' : 'local', ...(ready && { modelSlot: 'natta' }), brain: 'single', desktop: true, guide: false, dryRun: false, region: null, displayId: null,
+    quick: true, countdown: false, speed: 'fast', incremental: false, continuous: false, localAx: true, pointAndSpeak: false, axTree: true, askPolicy: natta?.settings.get().policy ?? 'turbo',
+  }
+}
+async function takeHands() {
+  clearTimeout(handsTimer)
+  if (takingHands) return takingHands
+  if (control && !handsStale) return
+  handsStale = false
+  takingHands = configure(handsSettings(), false).finally(() => (takingHands = null))
+  return takingHands
+}
+function restHands(message = '') {
+  clearTimeout(handsTimer)
+  handsTimer = null
+  if (control) {
+    dispose({ keepSpeech: true, keepMemory: true })
+    session.task = null
+  }
+  if (message) send('error', message)
+}
+function restSoon() {
+  clearTimeout(handsTimer)
+  if (!control) return
+  handsTimer = setTimeout(() => (session.task || session.controller || taskQueue.active() ? restSoon() : restHands()), HANDS_REST_MS)
+  handsTimer.unref?.()
+}
+const localPlan = (text) => {
+  try {
+    return quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, performance.now(), knownAppIndex.snapshot())
+  } catch {
+    // Two installed programs with the same name: she knows the command, not which one.
+    return null
+  }
+}
+const engine = {
+  knownApps: () => knownAppIndex.snapshot(),
+  // Everything in the sentence can be done without a model.
+  isLocal: (text) => {
+    const parts = splitTasks(text)
+    // "لو لقيتي ..." needs someone to look at the screen.
+    if (parts.some((part) => part.when !== 'always')) return false
+    return (parts.length ? parts.map((part) => part.goal) : [text]).every((part) => Boolean(parseSystemCommand(part) || browserAddress(part) || localPlan(part)))
+  },
+  async submit(text, { voice = false } = {}) {
+    // "وطي الصوت" while she works on something else must not end the other thing.
+    const command = parseSystemCommand(text)
+    if (command && !isPowerOp(command.op) && control && session.task && ['thinking', 'running'].includes(session.state.phase)) return systemControl.perform(command)
+    await takeHands()
+    if (tryQueue(text, { voice, flow: null })) return
+    if (taskQueue.held() || taskQueue.active()) taskQueue.clear()
+    const resuming = arabicControl(text) === 'resume'
+    // Something new replaces what was running. "لا، قصدي ..." changes it instead.
+    if (session.task && !resuming && (goalCorrection(text) === undefined || newTaskGoal(text) !== undefined)) session.stop()
+    void session.submit(text, { voice })
+  },
+  stop() {
+    if (taskQueue.active() || taskQueue.held()) taskQueue.clear()
+    if (session.task || session.controller) session.stop()
+    if (overlay) mark({ name: 'clear' })
+  },
+  answer: (id, yes) => {
+    // Account for the click on the island while it still owns the focus.
+    if (yes && id === session.approval?.id && process.platform === 'win32' && control?.focusState().panel) control.observe()
+    session.review(id, yes === true)
+  },
+  resume: () => session.resume(),
+  queue: { resume: () => taskQueue.resume(), skip: () => taskQueue.skip(), clear: () => taskQueue.clear() },
+  rest: () => restHands(),
+  // New keys or another way of asking apply from the next request on.
+  brainChanged: () => {
+    handsStale = true
+  },
+  applyUpdate: () => applyUpdate(),
+}
 // Automated checks drive the full panel.
-const islandAllowed = process.env.SKYDIVE_SHELL !== 'panel'
+const islandAllowed = !nattaMode && process.env.SKYDIVE_SHELL !== 'panel'
 
 function canStartIsland(settings = islandStart.settings()) {
   if (!islandAllowed || !settings || control || selecting || pendingPortal) return false
@@ -3675,7 +3771,7 @@ function supersedeSpeech({ pause = false } = {}) {
   turns.reset()
 }
 
-function dispose({ keepSpeech = false } = {}) {
+function dispose({ keepSpeech = false, keepMemory = false } = {}) {
   layouts?.close()
   layouts = null
   disableDictation()
@@ -3698,7 +3794,9 @@ function dispose({ keepSpeech = false } = {}) {
   stopMic('dispose')
   if (!keepSpeech) speech.close()
   followUpRouter?.cancel?.('dispose', { pauseIfActive: false })
-  session.forget()
+  // Between two requests Natta lets go of the mouse and keyboard, but remembers what was done.
+  if (keepMemory) session.interrupt('cancelled')
+  else session.forget()
   closeCodexRuntime()
   controlNumbers.invalidate('scope_changed')
   closeAxCollector()
@@ -3735,6 +3833,7 @@ function suspendCaptureAndBridge(reason = 'tray-hide') {
 
 function exitDesktopForDisplay(message) {
   if (!control && !pendingPortal) return
+  if (nattaMode) return restHands(session.task ? message : '')
   activeLive()?.notifyDisplayChanged()
   closeSession()
   send('error', message)
@@ -3756,6 +3855,7 @@ function exitControl() {
 }
 
 function closeSession() {
+  if (nattaMode) return restHands()
   stopLive('exit')
   if (control) {
     configure({ ...defaults }).catch((e) => send('error', e.message))
@@ -3864,6 +3964,7 @@ async function chooseRegion(options) {
 }
 
 function positionPanel(height, display = control?.display ?? screen.getPrimaryDisplay()) {
+  if (nattaMode) return
   const { workArea } = display
   const width = Math.min(510, workArea.width)
   win.setAlwaysOnTop(true, 'floating')
@@ -3979,6 +4080,7 @@ async function arrangeWindow(text, inverse, valid) {
 
 function makeStudio(surface) {
   standby = false
+  if (nattaMode) return
   capsuleShell?.reset()
   const area = screen.getPrimaryDisplay().workArea
   const intro = surface === 'intro'
@@ -4018,7 +4120,7 @@ async function configure(options, notify = true) {
     viewport(targetDisplay.bounds, region)
   }
   const wasDesktop = !!control
-  dispose({ keepSpeech: true })
+  dispose({ keepSpeech: true, keepMemory: nattaMode })
   let effectiveSettings = settings
   let portal
   let pending
@@ -4207,7 +4309,7 @@ async function configure(options, notify = true) {
     send('configured', session.config)
     throw e
   }
-  if (notify) send('configured', effectiveSettings)
+  if (notify && !nattaMode) send('configured', effectiveSettings)
   send('modelEffortChanged', { ...currentEffortResolution(), localDual: localDualScheduler?.snapshot?.() ?? null })
   const capabilityNotice = control?.capabilities?.warnings?.length ? control.capabilities.warnings.join('；') : ''
   session.update('idle', capabilityNotice)
@@ -5752,6 +5854,34 @@ function cancelExternalMcpTask() {
   }
 }
 
+async function startNatta(directory) {
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null)
+  updateLanguage = 'ar'
+  natta = createNatta({
+    electron, app, loginItems: loginItemApp(app), root, directory, engine, updater: () => updater,
+    // Keys saved by versions before 2.0.
+    legacyKeys: () => ({ google: config.geminiKey, deepseek: config.deepseekKey, openrouter: config.chatUrl?.hostname === 'openrouter.ai' ? config.chatKey : '' }),
+  })
+  syncDeciders({ ...setup.config, brain: natta.brain })
+  win = natta.island.panel
+  trayController = natta.tray
+  capsuleShell = { getState: () => ({ mode: 'capsule' }), dodgeForTarget: () => ({ moved: false }), reset() {}, handleDisplayChange() {} }
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(event, (_event, _display, metrics) => {
+      if (metrics?.length === 1 && metrics[0] === 'workArea') return
+      exitDesktopForDisplay('显示器已变化，已退出桌面控制，请重新选择屏幕')
+    })
+  }
+  electron.powerMonitor.on('lock-screen', () => (screenLocked = true))
+  electron.powerMonitor.on('unlock-screen', () => (screenLocked = false))
+  await natta.start()
+  startupReady = true
+  // The rest of a list after a restart that the person asked for in the middle of it.
+  const pending = continuation.take()
+  if (pending) setTimeout(() => void takeHands().then(() => taskQueue.add(pending.tasks)).catch((error) => send('error', error.message)), 4000)
+  updater.startSchedule()
+}
+
 if (!primaryInstance) app.quit()
 else app.whenReady().then(async () => {
   const userDataDir = app.getPath('userData')
@@ -5911,13 +6041,13 @@ else app.whenReady().then(async () => {
     onStatus: (status) => {
       send('updateStatus', status)
       if (status.automaticOffer) updatePrompt?.schedule()
-      if (updatePrompt && !win.isDestroyed()) {
+      if (!nattaMode && updatePrompt && !win.isDestroyed()) {
         win.setProgressBar(status.phase === 'downloading' ? (status.progress ?? 101) / 100 : -1)
       }
     },
     quit: () => app.quit(),
   })
-  if (isPackaged) {
+  if (isPackaged && !nattaMode) {
     updatePrompt = createUpdatePrompt({
       status: updater.status,
       language: () => updateLanguage,
@@ -5929,6 +6059,7 @@ else app.whenReady().then(async () => {
     })
   }
   syncDeciders(setup.config)
+  if (nattaMode) return await startNatta(userDataDir)
   Menu.setApplicationMenu(
     process.platform === 'darwin'
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
@@ -6411,7 +6542,9 @@ app.on('before-quit', () => {
   wakeWarmup.suspend()
   trayController?.markQuitting()
 })
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => {
+  if (!nattaMode) app.quit()
+})
 app.on('will-quit', (event) => {
   if (quitCleanup === 'waiting') return event.preventDefault()
   if (quitCleanup === 'done') return
@@ -6426,6 +6559,7 @@ app.on('will-quit', (event) => {
   } else {
     quitCleanup = 'done'
   }
+  void natta?.dispose()
   inputVerifier?.dispose()
   codexBootstrap?.cancel()
   closeCodexRuntime()

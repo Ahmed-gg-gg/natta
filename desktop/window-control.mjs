@@ -1,0 +1,272 @@
+// Closes, shrinks and enlarges the windows of other programs. A window is asked to close exactly
+// the way its own X button asks, so a program with unsaved work can still say so.
+import { createRequire } from 'node:module'
+import { delay } from '../src/actions.mjs'
+
+// The desktop, the taskbar and the Start menu are windows too, but nobody means them.
+const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow', 'XamlExplorerHostIslandWindow', 'MultitaskingViewFrame', 'ForegroundStaging', 'Shell_InputSwitchTopLevelWindow'])
+const CLOSES_MS = 1500
+
+// The file name of a program is often not the name people know.
+const FILES = {
+  word: ['winword'], excel: ['excel'], powerpoint: ['powerpnt'], outlook: ['outlook', 'olk'], onenote: ['onenote'], edge: ['msedge'], chrome: ['chrome'], 'visual studio code': ['code'], 'vs code': ['code'],
+  'file explorer': ['explorer'], 'task manager': ['taskmgr'], calculator: ['calculatorapp', 'calc'], settings: ['systemsettings'], notepad: ['notepad'], paint: ['mspaint'], 'vlc media player': ['vlc'],
+  'roblox player': ['robloxplayerbeta'], roblox: ['robloxplayerbeta'], steam: ['steam', 'steamwebhelper'], 'epic games launcher': ['epicgameslauncher'], 'microsoft teams': ['msteams', 'teams'],
+  'adobe photoshop': ['photoshop'], 'obs studio': ['obs64', 'obs32', 'obs'], photos: ['photos', 'microsoftphotos'], 'windows media player': ['wmplayer', 'microsoftmediaplayer'],
+}
+// Words that many programs share say nothing about which one is meant.
+const COMMON = /\b(?:microsoft|google|adobe|mozilla|app|desktop|player|the|for|windows|browser)\b/g
+const letters = (text) => String(text ?? '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** Does this window belong to the program people call `name`? */
+export function belongsTo(name, { title = '', process = '' }) {
+  const wanted = String(name ?? '').toLowerCase().normalize('NFC').trim()
+  if (!letters(wanted)) return false
+  const own = wanted.replace(COMMON, ' ').replace(/\s+/g, ' ').trim() || wanted
+  const file = letters(process)
+  if ([...(FILES[wanted] ?? []), ...(FILES[own] ?? [])].includes(file)) return true
+  const short = letters(own)
+  if (file && (file === letters(wanted) || file === short || (short.length >= 4 && file.startsWith(short)) || (file.length >= 5 && short.startsWith(file)))) return true
+  // "Document1 - Word", "WhatsApp". Only the last part of a title names the program.
+  const last = title.split(/ [-–—|] /).at(-1).trim().toLowerCase()
+  return last === wanted || last === own
+}
+
+export function windowsApi() {
+  const koffi = createRequire(import.meta.url)('koffi')
+  const user = koffi.load('user32.dll')
+  const kernel = koffi.load('kernel32.dll')
+  const cloak = koffi.load('dwmapi.dll').func('int32_t DwmGetWindowAttribute(uintptr_t, uint32_t, void *, uint32_t)')
+  const name = user.func('int GetClassNameW(uintptr_t, void *, int)')
+  const caption = user.func('int GetWindowTextW(uintptr_t, void *, int)')
+  const owner = user.func('uint32_t GetWindowThreadProcessId(uintptr_t, void *)')
+  const open = kernel.func('void *OpenProcess(uint32_t, int, uint32_t)')
+  const image = kernel.func('int QueryFullProcessImageNameW(void *, uint32_t, void *, void *)')
+  const done = kernel.func('int CloseHandle(void *)')
+  const top = user.func('uintptr_t GetTopWindow(uintptr_t)')
+  const next = user.func('uintptr_t GetWindow(uintptr_t, uint32_t)')
+  const child = user.func('uintptr_t FindWindowExW(uintptr_t, uintptr_t, str16, void *)')
+  const root = user.func('uintptr_t GetAncestor(uintptr_t, uint32_t)')
+  const look = user.func('int32_t GetWindowLongW(uintptr_t, int)')
+  const visible = user.func('int IsWindowVisible(uintptr_t)')
+  const exists = user.func('int IsWindow(uintptr_t)')
+  const small = user.func('int IsIconic(uintptr_t)')
+  const foreground = user.func('uintptr_t GetForegroundWindow()')
+  const post = user.func('int PostMessageW(uintptr_t, uint32_t, uintptr_t, intptr_t)')
+  const showWindow = user.func('int ShowWindowAsync(uintptr_t, int)')
+  const front = user.func('int SetForegroundWindow(uintptr_t)')
+  const text = (read, id, size) => {
+    const buffer = Buffer.alloc(size * 2)
+    return buffer.toString('utf16le', 0, read(id, buffer, size) * 2)
+  }
+  const pidOf = (id) => {
+    const buffer = Buffer.alloc(4)
+    owner(id, buffer)
+    return buffer.readUInt32LE()
+  }
+  const cloaked = (id) => {
+    const buffer = Buffer.alloc(4)
+    return cloak(id, 14, buffer, 4) === 0 && buffer.readUInt32LE() !== 0
+  }
+  function programOf(pid) {
+    const handle = open(0x1000, 0, pid) // PROCESS_QUERY_LIMITED_INFORMATION
+    if (!handle) return ''
+    try {
+      const path = Buffer.alloc(2048)
+      const length = Buffer.alloc(4)
+      length.writeUInt32LE(1024)
+      return image(handle, 0, path, length) ? path.toString('utf16le', 0, length.readUInt32LE() * 2).split('\\').pop().replace(/\.exe$/i, '') : ''
+    } finally {
+      done(handle)
+    }
+  }
+  const describe = (id) => {
+    let pid = pidOf(id)
+    const kind = text(name, id, 256)
+    // Programs from the store live in a frame that belongs to Windows.
+    if (kind === 'ApplicationFrameWindow') {
+      const inner = child(id, 0, 'Windows.UI.Core.CoreWindow', null)
+      if (inner) pid = pidOf(inner)
+    }
+    return { id, pid, kind, title: text(caption, id, 512), process: programOf(pid), small: Boolean(small(id)) }
+  }
+  const ordinary = (id) => {
+    if (!visible(id) || cloaked(id)) return false
+    const style = look(id, -20)
+    if (style & 0x40000) return true // WS_EX_APPWINDOW
+    return !(style & 0x80) && !(style & 0x08000000) && !next(id, 4) // tool window, never active, owned by another
+  }
+  return {
+    // Front to back, as Alt+Tab would list them.
+    list() {
+      const found = []
+      const seen = new Set()
+      const focused = foreground()
+      const add = (id) => {
+        if (id && !seen.has(id)) seen.add(id), found.push(describe(id))
+      }
+      // A dialog in front has an owner, but it is the window the person is looking at.
+      if (focused && visible(focused)) add(root(focused, 2))
+      for (let id = top(0), n = 0; id && n < 2000; id = next(id, 2), n++) if (ordinary(id)) add(id)
+      return found
+    },
+    close: (id) => Boolean(post(id, 0x0010, 0, 0)), // WM_CLOSE
+    gone: (id) => !exists(id) || !visible(id) || cloaked(id),
+    minimize: (id) => showWindow(root(id, 3) || id, 6),
+    maximize: (id) => showWindow(root(id, 3) || id, 3),
+    restore: (id) => showWindow(id, 9),
+    focus: (id) => front(id),
+    focused: () => root(foreground(), 2),
+  }
+}
+
+function x11Api() {
+  const koffi = createRequire(import.meta.url)('koffi')
+  const xcb = koffi.load('libxcb.so.1')
+  const cookie = koffi.struct({ sequence: 'unsigned int' })
+  const connect = xcb.func('void *xcb_connect(void *, void *)')
+  const failed = xcb.func('int xcb_connection_has_error(void *)')
+  const setup = xcb.func('void *xcb_get_setup(void *)')
+  const screens = xcb.func('xcb_setup_roots_iterator', koffi.struct({ data: 'void *', rem: 'int', index: 'int' }), ['void *'])
+  const intern = xcb.func('xcb_intern_atom', cookie, ['void *', 'uint8_t', 'uint16_t', 'const char *'])
+  const interned = xcb.func('xcb_intern_atom_reply', 'void *', ['void *', cookie, 'void *'])
+  const get = xcb.func('xcb_get_property', cookie, ['void *', 'uint8_t', 'uint32_t', 'uint32_t', 'uint32_t', 'uint32_t', 'uint32_t'])
+  const got = xcb.func('xcb_get_property_reply', 'void *', ['void *', cookie, 'void *'])
+  const value = xcb.func('void *xcb_get_property_value(void *)')
+  const size = xcb.func('int xcb_get_property_value_length(void *)')
+  const send = xcb.func('xcb_send_event', cookie, ['void *', 'uint8_t', 'uint32_t', 'uint32_t', 'const void *'])
+  const flush = xcb.func('int xcb_flush(void *)')
+  const connection = connect(null, null)
+  if (!connection || failed(connection)) throw Error('No X11 display')
+  const screen = screens(setup(connection)).data
+  const root = koffi.decode(screen, 0, 'uint32_t')
+  const atoms = new Map()
+  const atom = (name) => {
+    if (!atoms.has(name)) {
+      const reply = interned(connection, intern(connection, 0, name.length, name), null)
+      atoms.set(name, reply ? koffi.decode(reply, 8, 'uint32_t') : 0)
+      if (reply) koffi.free(reply)
+    }
+    return atoms.get(name)
+  }
+  const read = (id, name) => {
+    const reply = got(connection, get(connection, 0, id, atom(name), 0, 0, 1024), null)
+    if (!reply) return Buffer.alloc(0)
+    try {
+      const bytes = size(reply)
+      return bytes > 0 ? Buffer.from(koffi.decode(value(reply), 'uint8_t', bytes)) : Buffer.alloc(0)
+    } finally {
+      koffi.free(reply)
+    }
+  }
+  const numbers = (bytes) => Array.from({ length: Math.floor(bytes.length / 4) }, (_, i) => bytes.readUInt32LE(i * 4))
+  const states = (id) => numbers(read(id, '_NET_WM_STATE'))
+  const tell = (id, type, ...data) => {
+    const event = Buffer.alloc(32)
+    event.writeUInt8(33, 0) // ClientMessage
+    event.writeUInt8(32, 1)
+    event.writeUInt32LE(id, 4)
+    event.writeUInt32LE(atom(type), 8)
+    data.forEach((item, i) => event.writeUInt32LE(item, 12 + i * 4))
+    send(connection, 0, root, 0x180000, event) // SubstructureNotify | SubstructureRedirect
+    flush(connection)
+    return true
+  }
+  const wide = () => [atom('_NET_WM_STATE_MAXIMIZED_VERT'), atom('_NET_WM_STATE_MAXIMIZED_HORZ')]
+  const listed = () => numbers(read(root, '_NET_CLIENT_LIST_STACKING'))
+  return {
+    list: () => listed().reverse().flatMap((id) => {
+      const kinds = numbers(read(id, '_NET_WM_WINDOW_TYPE'))
+      const state = states(id)
+      if (kinds.some((kind) => [atom('_NET_WM_WINDOW_TYPE_DOCK'), atom('_NET_WM_WINDOW_TYPE_DESKTOP')].includes(kind)) || state.includes(atom('_NET_WM_STATE_SKIP_TASKBAR'))) return []
+      const title = read(id, '_NET_WM_NAME').toString() || read(id, 'WM_NAME').toString('latin1')
+      return [{ id, pid: numbers(read(id, '_NET_WM_PID'))[0] ?? 0, kind: '', title, process: read(id, 'WM_CLASS').toString('latin1').split('\0')[1] ?? '', small: state.includes(atom('_NET_WM_STATE_HIDDEN')) }]
+    }),
+    close: (id) => tell(id, '_NET_CLOSE_WINDOW', 0, 2),
+    gone: (id) => !listed().includes(id),
+    minimize: (id) => tell(id, 'WM_CHANGE_STATE', 3),
+    maximize: (id) => tell(id, '_NET_WM_STATE', 1, ...wide(), 2),
+    restore(id) {
+      tell(id, '_NET_WM_STATE', 0, ...wide(), 2)
+      return tell(id, '_NET_ACTIVE_WINDOW', 2)
+    },
+    focus: (id) => tell(id, '_NET_ACTIVE_WINDOW', 2),
+    focused: () => numbers(read(root, '_NET_ACTIVE_WINDOW'))[0] ?? 0,
+  }
+}
+
+const NONE = 'No window is open.'
+const UNSUPPORTED = 'This computer does not support that command.'
+
+export function createWindowControl({ platform = process.platform, pid = process.pid, load = { win32: windowsApi, linux: x11Api }[platform], wait = delay } = {}) {
+  let api = null
+  let lastSmall = 0
+  function native() {
+    if (!load) throw Error(UNSUPPORTED)
+    try {
+      return (api ??= load())
+    } catch (error) {
+      throw Error(UNSUPPORTED, { cause: error })
+    }
+  }
+  const others = () => native().list().filter((item) => item.pid !== pid && !SHELL.has(item.kind))
+  /** The window the person is looking at, never one of Natta's own. */
+  function front() {
+    const found = others().find((item) => !item.small)
+    if (!found) throw Error(NONE)
+    return found
+  }
+  async function shut(ids, signal) {
+    const asked = ids.filter((id) => native().close(id))
+    if (!asked.length) throw Error('This program does not let Natta close it.')
+    for (let waited = 0; waited < CLOSES_MS; waited += 60) {
+      if (asked.every((id) => native().gone(id))) return true
+      await wait(60, signal)
+    }
+    return false
+  }
+  const STILL_OPEN = 'The window is still open. It may be asking about unsaved work.'
+
+  return {
+    async close(signal) {
+      return { message: (await shut([front().id], signal)) ? 'The window is closed.' : STILL_OPEN }
+    },
+    async closeApp(name, signal) {
+      const mine = others().filter((item) => belongsTo(name, item)).slice(0, 20)
+      if (!mine.length) throw Error('That program is not open.')
+      return { message: (await shut(mine.map(({ id }) => id), signal)) ? `Closed · ${name}` : STILL_OPEN }
+    },
+    minimize() {
+      const { id } = front()
+      native().minimize(id)
+      lastSmall = id
+      return { message: 'The window is minimised.' }
+    },
+    maximize() {
+      const list = others()
+      const target = list.find((item) => !item.small) ?? list[0]
+      if (!target) throw Error(NONE)
+      native().maximize(target.id)
+      return { message: 'The window fills the screen.' }
+    },
+    restore() {
+      const list = others()
+      const target = list.find((item) => item.small && item.id === lastSmall) ?? list.find((item) => !item.small) ?? list[0]
+      if (!target) throw Error(NONE)
+      native().restore(target.id)
+      lastSmall = 0
+      return { message: 'The window is back.' }
+    },
+    /** Keys go to whatever is in front. Make sure that is not Natta herself. */
+    async focusFront(signal) {
+      const { id } = front()
+      for (let tries = 0; tries < 8; tries++) {
+        if (native().focused() === id) return id
+        native().focus(id)
+        await wait(50, signal)
+      }
+      if (native().focused() !== id) throw Error('The window did not come to the front.')
+      return id
+    },
+  }
+}

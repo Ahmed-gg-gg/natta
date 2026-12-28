@@ -1409,7 +1409,8 @@ export function createUpdater({
           '  $proc = Start-Process -FilePath $Installer -ArgumentList "/S /D=$InstallRoot" -Wait -PassThru',
           '  if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $TargetExe)) {',
           '    Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue',
-          '    Start-Process -FilePath $TargetExe',
+          // An update nobody is waiting for must not open the app. The island is enough.
+          '    Start-Process -FilePath $TargetExe -ArgumentList "--hidden"',
           '  }',
           '} finally {',
           '  Remove-Item -LiteralPath $SelfScript -Force -ErrorAction SilentlyContinue',

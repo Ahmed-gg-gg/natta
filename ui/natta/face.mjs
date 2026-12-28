@@ -1,0 +1,43 @@
+// Which face the island shows. Pure rules, so they can be tested without a window.
+import { askText, doneText, engineText, NOTE, NOTE_TITLE, workText } from './copy.mjs'
+
+// One line fits in the bar. Longer sentences get a card.
+export const LINE = 40
+/** How long a finished sentence stays: longer when there is more to read. */
+export const stays = (text, base = 3000) => Math.min(16_000, base + Math.max(0, [...text].length - 14) * 60)
+
+const HELD = {
+  condition: 'مش قادرة أتأكد إذا كانت موجودة. أكمّل باقي الحاجات؟',
+  failed: 'الحاجة دي منفعتش. أكمّل الباقي؟',
+}
+
+export function faceOf({ view, open = false, speaking = false, now = Date.now(), dismissed = null }) {
+  const { task, queue, voice, note, mic } = view
+  const seen = (key) => dismissed === key
+  if (task.phase === 'review') return { kind: 'review', size: 'card', ...askText(task), key: 'review' + task.id }
+  if (queue?.held) return { kind: 'held', size: 'card', title: 'أكمّل؟', text: HELD[queue.held.reason] ?? HELD.failed, key: 'held' }
+  if (task.phase === 'paused') return { kind: 'paused', size: 'card', title: 'وقفت', text: engineText(task.text), key: 'paused' }
+  if (open) return { kind: 'open', size: 'card', title: 'أمرك', text: '', key: 'open' }
+  if (voice === 'awake') return { kind: 'awake', size: 'wide', title: 'سامعاك…', key: 'awake' }
+  if (voice === 'understanding') return { kind: 'understanding', size: 'wide', title: 'بفهم كلامك…', key: 'understanding' }
+  if (note) {
+    const text = NOTE[note.code] ?? ''
+    const key = 'note' + note.id
+    if (text && !seen(key) && now - note.at < stays(text, 3600)) return { kind: 'note', size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? NOTE_TITLE[note.code] ?? 'نطّة' : text, text, key, until: note.at + stays(text, 3600) }
+  }
+  if (['thinking', 'running'].includes(task.phase)) {
+    const items = queue?.active ? queue.items : []
+    const at = items.filter((item) => !['waiting', 'running'].includes(item.status)).length + 1
+    return { kind: 'working', size: 'wide', title: task.phase === 'running' ? workText(task.text) : 'بشوف…', step: items.length > 1 ? `${Math.min(at, items.length)}/${items.length}` : '', key: 'working' }
+  }
+  if (task.phase === 'done' || task.phase === 'error') {
+    const failed = task.phase === 'error'
+    const text = failed ? engineText(task.text) : doneText(task)
+    const key = task.phase + task.at
+    const ms = stays(text, failed ? 5000 : 3000)
+    if (!seen(key) && now - task.at < ms) return { kind: task.phase, size: [...text].length > LINE ? 'card' : 'wide', title: [...text].length > LINE ? (failed ? 'منفعتش' : 'تمام') : text, text, key, until: task.at + ms }
+  }
+  const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'
+  return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title: 'نطّة', quiet, key: 'idle' }
+}
+

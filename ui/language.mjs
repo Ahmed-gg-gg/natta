@@ -22,7 +22,7 @@ const translated = dictionaryTranslator(dictionary)
 // writes them in English. Listed by name so that a model's words never match a loose pattern.
 const COMPUTER_COPY = [
   'Set the volume to {value}%', 'Set the brightness to {value}%', 'Volume set to {value}%.', 'Brightness set to {value}%.',
-  'Battery at {value}%, plugged in.', 'Battery at {value}%.', 'The time is {time}.', 'Today is {date}.', 'Open · {target}', 'Opened · {target}', 'Searched · {target}',
+  'Battery at {value}%, plugged in.', 'Battery at {value}%.', 'The time is {time}.', 'Today is {date}.', 'Open · {target}', 'Opened · {target}', 'Close · {target}', 'Closed · {target}', 'Searched · {target}',
   ...['Shut down the computer', 'Restart the computer', 'Put the computer to sleep', 'Hibernate the computer', 'Sign out of the computer']
     .map((action) => action + ' at {time}. Keep Natta open until then.'),
 ]

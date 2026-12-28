@@ -254,6 +254,9 @@ const ARABIC_SITES = new Map(
   }).flatMap(([url, names]) => names.map((name) => [name.replace('خرائط', 'خرايط'), url])),
 )
 
+/** Every Arabic name Natta can open: sites, and apps with the English names they are installed under. */
+export const arabicNames = () => ({ sites: [...ARABIC_SITES.keys()].filter(hasArabic), apps: [...ARABIC_APPS].map(([name, installed]) => ({ name, installed })) })
+
 export const ARABIC_SITE_HOSTS = Object.freeze([...new Set([...ARABIC_SITES.values()].map((url) => new URL(url).hostname))])
 
 const SEARCH_ENGINES = [
@@ -323,6 +326,7 @@ const COMMANDS = [
   [`(?:انزل|نزل الصفحه)${A_LITTLE}${DISTANCE}`, scroll('down')],
   [`(?:اطلع|طلع|ارفع|سكرول|اسكرول|مرر|لف|حرك)${PAGE} (?:ل|الي )?(?:فوق|الاعلي|لاعلي|للاعلي|اعلي)${A_LITTLE}${DISTANCE}`, scroll('up')],
   [`(?:ارفع|طلع) الصفحه${A_LITTLE}${DISTANCE}`, scroll('up')],
+  [`اطلع (?<little>شويه|شوي|حبه|سنه)${DISTANCE}`, scroll('up')],
   [`(?:روح|سكرول|اسكرول|مرر|لف|حرك)${PAGE} (?:لل?|علي ال|ال)?(?:يمين)${A_LITTLE}${DISTANCE}`, scroll('right')],
   [`(?:روح|سكرول|اسكرول|مرر|لف|حرك)${PAGE} (?:لل?|علي ال|ال)?(?:شمال|يسار)${A_LITTLE}${DISTANCE}`, scroll('left')],
   ['(?:كمان|كمان شويه|شويه كمان|زود شويه|كمان حبه|المزيد)', 'a little more'],
@@ -452,7 +456,7 @@ export function arabicAddress(text) {
   if (!hasArabic(text)) return null
   const req = request(text)
   if (!req.text || COMPOUND.test(req.text) || impolite(text)) return null
-  const open = /^(?:افتح|افتحلي|تفتح|تفتحلي|روح علي|ادخل علي|روح ل|خش علي)(?: (?:موقع|صفحه))? ?(?<site>.+)$/u.exec(req.text)
+  const open = /^(?:افتح|افتحلي|تفتح|تفتحلي|شغل|شغللي|تشغل|هات|هاتلي|وريني|روح علي|ادخل علي|روح ل|خش علي)(?: (?:موقع|صفحه))? ?(?<site>.+)$/u.exec(req.text)
   if (open && ARABIC_SITES.has(open.groups.site)) return ARABIC_SITES.get(open.groups.site)
   // "افتحي جوجل ودوري على ..." is one search, not two tasks.
   const inside = /^(?:افتح|افتحلي|تفتح|تفتحلي|روح علي|ادخل علي|خش علي)(?: موقع)? (?<engine>\S+)(?: ?, ?| )و? ?(?:دور|ابحث|سيرش|اعمل سيرش|بحث|اكتب)(?:ي|لي|يلي)?(?: (?:فيه|فيها|هناك|جواه))?(?: (?:علي|عن))? (?<query>.{1,120})$/du.exec(req.text)

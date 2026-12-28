@@ -1,0 +1,184 @@
+// Decides what each spoken sentence means for Natta: her name, a request, an answer to her
+// question, "وقفي", or somebody talking to somebody else. The microphone stays open all day, so
+// the most important job here is doing nothing.
+//
+// Order of trust: an exact local command, then the same sounds as a local command, then a
+// connected model that listens to the recording, then whatever the small recognizer wrote.
+import { arabicControl, commandText, normalizeArabic, unfinishedArabic } from './arabic.mjs'
+import { nearest } from './spoken.mjs'
+import { findName, soundsLikeRequest } from './wake.mjs'
+
+export const AWAKE_MS = 8000
+export const FOLLOW_MS = 7000
+const JOIN_MS = 1700
+const LEAD = ['يا نطة ', 'نطة ']
+
+const YES = /^(?:ا+ه|اهه|ايوه|ايوا|ايوه يا نطه|نعم|تمام|ماشي|اوك|اوكي|موافق|اعمليها|اعملها|نفذي|يلا|كملي|كمل|اه تمام|اه يلا|اه اعمليها)$/
+const NO = /^(?:لا+|لاء|لا لا|لا شكرا|الغي|الغيها|بلاش|سيبيها|سيبك|لا بلاش|متعمليش|متعمليهاش|استني لا)$/
+const unfinished = (text) => unfinishedArabic(text) || unfinishedArabic(commandText(text))
+const plain = (text) => normalizeArabic(text).replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim()
+
+export function createListener({
+  isKnown, phrases = () => [], hearing = null, context = () => ({}), onAwake = () => {}, onUnderstanding = () => {}, onRequest = () => {}, onAnswer = () => {}, onStop = () => {},
+  onLost = () => {}, onIgnored = () => {}, now = () => Date.now(), needName = () => true, useCloud = () => true, timers = { set: setTimeout, clear: clearTimeout },
+} = {}) {
+  let awakeUntil = 0
+  let followUntil = 0
+  let timer = null
+  let held = null
+  let work = Promise.resolve()
+  let current = null
+  let generation = 0
+
+  const awake = () => now() < awakeUntil
+
+  function sleep() {
+    timers.clear(timer)
+    timer = null
+    awakeUntil = 0
+    onAwake(false)
+  }
+  function wake(ms = AWAKE_MS) {
+    awakeUntil = now() + ms
+    timers.clear(timer)
+    timer = timers.set(() => {
+      if (current) return wake(1500)
+      sleep()
+    }, ms + 50)
+    onAwake(true)
+  }
+
+  // A local command, written exactly or merely sounding like one.
+  function local(text, whole, least) {
+    if (text && isKnown(text)) return text
+    const list = phrases()
+    const match = nearest(whole ?? text, list, { lead: whole ? LEAD : [''], least, margin: 0.06 }) ?? (text ? nearest(text, list, { least, margin: 0.06 }) : null)
+    // Shutting down on a guess would be unforgivable.
+    return match && (!match.phrase.careful || match.score >= 0.78) ? match.text : null
+  }
+
+  function give(text, source) {
+    awakeUntil = 0
+    timers.clear(timer)
+    onAwake(false)
+    followUntil = now() + FOLLOW_MS
+    onRequest(text, { source })
+  }
+
+  async function listenAgain(samples, guess) {
+    if (!hearing || !useCloud() || !hearing.available()) return null
+    current = new AbortController()
+    try {
+      return await hearing.hear(samples, { guess, signal: current.signal })
+    } catch {
+      return null
+    } finally {
+      current = null
+    }
+  }
+
+  async function understand({ text, samples }, run) {
+    const said = plain(text)
+    const { asking = false, working = false } = context()
+    const name = findName(text)
+    const bare = name ? plain(name.rest) : said
+    if (asking) {
+      if (YES.test(bare)) return onAnswer(true)
+      if (NO.test(bare)) return onAnswer(false)
+    }
+    if ((working || asking) && arabicControl(name ? name.rest : text) === 'stop') return onStop()
+
+    const called = Boolean(name)
+    const open = awake() || !needName()
+    if (!called && !open) {
+      // Right after a task people go on without repeating the name, but only a clear command counts.
+      if (now() < followUntil && isKnown(text)) return give(text, 'follow')
+      return onIgnored(text)
+    }
+    const request = name ? name.rest : text
+    const sure = open || name?.level === 'sure' || soundsLikeRequest(request) || Boolean(local(request, name ? text : null, 0.72))
+    const quick = local(request, name ? text : null, 0.72)
+    if (quick && sure) return give(quick, 'local')
+    if (sure && name && !request) return wake()
+
+    // Not certain that she was called: ask the model that can hear, or let it go.
+    if (!sure && !(hearing && useCloud() && hearing.available())) return onIgnored(text)
+    if (sure) onUnderstanding(true)
+    const heard = await listenAgain(samples, text)
+    if (run !== generation) return
+    if (sure) onUnderstanding(false)
+    if (heard) {
+      const again = findName(heard.text)
+      if (!sure && !heard.called && again?.level !== 'sure') return onIgnored(heard.text)
+      const words = (again ? again.rest : heard.text).trim()
+      if (!words) return wake()
+      if (asking && YES.test(plain(words))) return onAnswer(true)
+      if (asking && NO.test(plain(words))) return onAnswer(false)
+      if (arabicControl(words) === 'stop' && (working || asking)) return onStop()
+      // Without a name in an open microphone only things said to an assistant count.
+      if (!needName() && !again && !awake() && !heard.called && !isKnown(words) && !soundsLikeRequest(words)) return onIgnored(words)
+      return give(words, 'cloud')
+    }
+    if (!sure) return onIgnored(text)
+    const guess = local(request, name ? text : null, 0.6)
+    if (guess) return give(guess, 'sound')
+    if (!needName() && !name && !awake() && !soundsLikeRequest(request)) return onIgnored(text)
+    if (plain(request).split(' ').length >= 2) return give(request, 'raw')
+    onLost()
+    wake(5000)
+  }
+
+  function join(first, second) {
+    const samples = new Float32Array(first.samples.length + second.samples.length)
+    samples.set(first.samples)
+    samples.set(second.samples, first.samples.length)
+    return { text: first.text + ' ' + second.text, samples }
+  }
+
+  function run(sentence) {
+    const id = generation
+    work = work.then(() => (id === generation ? understand(sentence, id) : null)).catch(() => {})
+    return work
+  }
+
+  return {
+    /** One finished sentence from the ears: `{ text, samples }`. */
+    heard(sentence) {
+      if (!sentence?.text) {
+        // Something was said right after the name but nothing could be read. Listen to it properly.
+        if (awake() && sentence?.samples?.length > 16000 * 0.4) return run({ text: '', samples: sentence.samples })
+        return work
+      }
+      if (held) {
+        const first = held
+        timers.clear(first.timer)
+        held = null
+        return run(join(first.sentence, sentence))
+      }
+      // "افتحي جوجل و..." is not finished. Give the rest of the sentence a moment to arrive.
+      const mine = awake() || findName(sentence.text)
+      if (mine && unfinished(sentence.text)) {
+        held = { sentence, timer: timers.set(() => {
+          const late = held
+          held = null
+          if (late) void run(late.sentence)
+        }, JOIN_MS) }
+        return work
+      }
+      return run(sentence)
+    },
+    wake,
+    sleep,
+    isAwake: awake,
+    /** Typing or a click replaces whatever was being understood. */
+    cancel() {
+      generation++
+      current?.abort(Error('cancelled'))
+      if (held) timers.clear(held.timer)
+      held = null
+      onUnderstanding(false)
+      sleep()
+    },
+    idle: () => work,
+  }
+}

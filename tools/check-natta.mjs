@@ -1,0 +1,625 @@
+// Uses the real Natta the way a person does who has just installed it: an empty profile, no key,
+// a microphone that hears a recorded room, three services of which some hang or refuse, clicks,
+// typing, closing, starting again. Services are a stand-in on this computer.
+//
+// Works on Windows and on a private X11 display with a window manager and a compositor:
+//   DISPLAY=:77 NATTA_PRIVATE_DISPLAY=:77 node tools/check-natta.mjs
+// SKYDIVE_TEST_EXECUTABLE=Natta.exe tests an installed copy. SKYDIVE_SCREENSHOTS=folder keeps
+// pictures. --part=look|voice|keys|use|tasks runs one part; each starts its own Natta. --scale=1.5 and
+// --tag=name are for pictures on other kinds of screens.
+import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { _electron, chromium } from 'playwright-core'
+
+const windows = process.platform === 'win32'
+if (!windows && (!process.env.DISPLAY || process.env.DISPLAY !== process.env.NATTA_PRIVATE_DISPLAY))
+  throw Error('Only run on a private display. Set NATTA_PRIVATE_DISPLAY to its DISPLAY.')
+const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.split('=').slice(1).join('=')
+const only = option('part')?.split(',')
+const tag = option('tag') ?? 'natta'
+const scale = option('scale')
+const root = fileURLToPath(new URL('../', import.meta.url))
+const shots = process.env.SKYDIVE_SCREENSHOTS
+if (shots) mkdirSync(shots, { recursive: true })
+let profile = ''
+const executable = process.env.SKYDIVE_TEST_EXECUTABLE
+const room = join(root, 'tests/fixtures/natta/room.wav')
+let microphone = ''
+const passed = (text) => console.log('PASS  ' + text)
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+// ---- the three services ----------------------------------------------------------------------------
+const KEY = { google: 'AIza' + 'SyTestKeyForNatta0123456789abcdefgh', deepseek: 'sk-' + '0123456789abcdef'.repeat(2), openrouter: 'sk-or-v1-' + '0123456789abcdef'.repeat(4) }
+const MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
+const seen = []
+let services = {}
+let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
+/** What the task engine asked, out of whatever shape the service uses. */
+function questionOf(body) {
+  const texts = []
+  const walk = (value) => (typeof value === 'string' ? texts.push(value) : value && typeof value === 'object' && Object.values(value).forEach(walk))
+  walk(body)
+  const text = texts.find((one) => one.includes('"currentRequest"'))
+  return text ? JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) : { currentRequest: '' }
+}
+const json = (response, status, body) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
+const server = createServer(async (request, response) => {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const { pathname } = new URL(request.url, 'http://x')
+  const [, provider] = pathname.split('/')
+  const path = pathname.slice(provider.length + 1)
+  const key = provider === 'google' ? request.headers['x-goog-api-key'] : String(request.headers.authorization ?? '').replace('Bearer ', '')
+  if (key !== KEY[provider]) return json(response, provider === 'google' ? 400 : 401, { error: { message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } })
+  if (path === '/v1beta/models') return json(response, 200, { models: MODELS.map((name) => ({ name: 'models/' + name, supportedGenerationMethods: ['generateContent'] })) })
+  if (path === '/user/balance') return json(response, 200, { is_available: services.deepseek['deepseek-flash'] !== 'credit' })
+  if (path === '/api/v1/key') return json(response, 200, { data: { limit_remaining: 5 } })
+  const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  const model = provider === 'google' ? /models\/([^:]+):/.exec(path)[1] : body.model
+  const mood = services[provider][model]
+  const raw = JSON.stringify(body)
+  const audio = raw.includes('audio/wav') || raw.includes('input_audio')
+  const probe = raw.includes('main colour')
+  seen.push({ provider, model, mood: mood ?? 'fine', audio, probe, picture: raw.includes('image/'), at: performance.now(), size: raw.length })
+  if (mood === 'hang') return
+  await pause(probe ? 250 : 700)
+  if (mood === 'busy') return json(response, 503, { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } })
+  if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
+  const text = JSON.stringify(probe ? { color: 'red' } : audio ? { text: '', called: false } : { actions: plan(probe || audio ? {} : questionOf(body)) })
+  if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
+  json(response, 200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }] })
+})
+await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
+
+// ---- the app ---------------------------------------------------------------------------------------
+const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
+delete env.SKYDIVE_SHELL
+const switches = () => [
+  '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}%noloop`,
+  ...(scale ? ['--force-device-scale-factor=' + scale] : []), ...(windows ? [] : ['--no-sandbox', '--disable-gpu']),
+]
+const binary = executable || createRequire(import.meta.url)('electron')
+let app = null
+let log = ''
+async function start(...extra) {
+  const at = performance.now()
+  app = await _electron.launch({ executablePath: binary, args: [...switches(), ...extra, ...(executable ? [] : [root])], env, timeout: 60_000 })
+  for (const stream of [app.process().stdout, app.process().stderr]) stream.on('data', (data) => (log += data))
+  app.context().setDefaultTimeout(12_000)
+  return at
+}
+async function pageOf(name, ms = 20_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await pause(60)) {
+    const page = app.windows().find((item) => item.url().includes(name))
+    if (page) return page
+  }
+  throw Error(`The window ${name} never opened.\n` + log.slice(-3000))
+}
+const state = () => app.evaluate(({ BrowserWindow, screen }) => {
+  const of = (name) => {
+    const win = BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes(name))
+    return win ? { visible: win.isVisible() && !win.isMinimized(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), focused: win.isFocused() } : null
+  }
+  const { workArea, bounds, scaleFactor } = screen.getPrimaryDisplay()
+  return { island: of('island.html'), app: of('app.html'), area: workArea, screen: bounds, scaleFactor }
+})
+async function until(what, check, ms = 15_000) {
+  let last
+  for (const end = Date.now() + ms; Date.now() < end; await pause(80)) {
+    last = await check()
+    if (last) return last
+  }
+  throw Error(`Waited in vain: ${what}\n${JSON.stringify(await state())}\n${log.slice(-3000)}`)
+}
+/** The whole screen as raw pixels, taken by the app itself, plus a PNG when pictures are wanted. */
+async function picture(name) {
+  const { data, png, small, width, height } = await app.evaluate(async ({ desktopCapturer, screen }) => {
+    const display = screen.getPrimaryDisplay()
+    const size = { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor) }
+    const [source] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+    const real = source.thumbnail.getSize(1)
+    return { data: source.thumbnail.toBitmap().toString('base64'), png: source.thumbnail.toPNG().toString('base64'), small: source.thumbnail.resize({ width: 1280, quality: 'best' }).toJPEG(74).toString('base64'), ...real }
+  })
+  // The log of a build is easier to reach than its files.
+  if (name && process.env.NATTA_PICTURES_IN_LOG === '1') for (let i = 0; i * 6000 < small.length; i++) console.log(`PICTURE ${tag}-${name} ${i} ${small.slice(i * 6000, (i + 1) * 6000)}`)
+  if (shots && name) writeFileSync(join(shots, `${tag}-${name}.png`), Buffer.from(png, 'base64'))
+  return { data: Buffer.from(data, 'base64'), width, height }
+}
+const FOREIGN = /\p{Script=Han}/u
+// Names of services are fine. Names of models are what nobody wants to see or choose.
+const MODEL_NAMES = /gemini|helium|hydrogen|flash|هيليوم|هيدروجين|gpt|llama|openrouter\/|undefined|null|NaN|\[object|natta:/i
+async function plainWords(page, where) {
+  const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('[title],[placeholder],[aria-label]')].map((node) => `${node.title} ${node.placeholder ?? ''} ${node.ariaLabel ?? ''}`).join(' '))
+  assert.doesNotMatch(text, FOREIGN, where)
+  assert.doesNotMatch(text, MODEL_NAMES, where)
+  return text
+}
+async function noScrollBars(page, where) {
+  const bars = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('*')]
+    .filter((node) => node.checkVisibility?.() !== false && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.offsetWidth - node.clientWidth - node.clientLeft * 2 > 0).map((node) => node.className || node.tagName))
+  assert.deepEqual(bars, [], where)
+  const tall = await page.evaluate(() => [...document.querySelectorAll('.page[data-open=yes]')].map((node) => node.scrollHeight - node.clientHeight))
+  assert.ok(tall.every((extra) => extra <= 0), `${where}: ${tall} pixels do not fit`)
+}
+const shape = (page) => page.evaluate(() => {
+  const { x, y, width, height } = document.getElementById('island').getBoundingClientRect()
+  return { x, y, width, height, kind: document.getElementById('island').dataset.kind, text: document.getElementById('island').innerText }
+})
+
+/** Around the shape the screen must look exactly as if there were no window at all. */
+async function noSquare(island) {
+  const now = await state()
+  const it = await shape(island)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).setOpacity(0))
+  await pause(350)
+  const without = await picture()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).setOpacity(1))
+  await pause(350)
+  const withIt = await picture()
+  const ratio = withIt.width / now.screen.width
+  const window = now.island.bounds
+  const soft = 34 // its shadow and light
+  let square = 0
+  let inside = 0
+  let looked = 0
+  for (let y = window.y + 1; y < window.y + window.height - 1; y += 2) {
+    for (let x = window.x + 1; x < window.x + window.width - 1; x += 2) {
+      const at = (Math.floor(y * ratio) * withIt.width + Math.floor(x * ratio)) * 4
+      const change = Math.max(...[0, 1, 2].map((i) => Math.abs(withIt.data[at + i] - without.data[at + i])))
+      const [dx, dy] = [x - window.x, y - window.y]
+      const near = dx > it.x - soft && dx < it.x + it.width + soft && dy > it.y - soft && dy < it.y + it.height + soft
+      if (near) inside += change > 12
+      else looked++, (square += change > 6)
+    }
+  }
+  assert.ok(inside > 400, `The island is not on the screen (${inside} changed pixels)`)
+  assert.ok(square / looked < 0.004, `Something square is painted around the island: ${square} of ${looked} pixels`)
+}
+
+/** Waits until the island really shows this, and returns the sentence. */
+const shows = (page, pattern, ms) => page.waitForFunction((source) => {
+  const text = ['.title', '.say'].map((name) => document.querySelector('#island ' + name)).filter((node) => node.checkVisibility()).map((node) => node.textContent).join(' ')
+  return new RegExp(source).test(text) && text
+}, pattern.source, { timeout: ms ?? 20_000, polling: 40 }).then((it) => it.jsonValue())
+
+/** A real click of the mouse, through the operating system. */
+let user32 = null
+async function mouse(x, y) {
+  if (windows) {
+    const { scaleFactor } = await state()
+    const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
+    lib.func('int SetCursorPos(int, int)')(Math.round(x * scaleFactor), Math.round(y * scaleFactor))
+    await pause(350)
+    const press = lib.func('void mouse_event(uint32_t, uint32_t, uint32_t, uint32_t, uintptr_t)')
+    press(2, 0, 0, 0, 0)
+    press(4, 0, 0, 0, 0)
+  } else {
+    execFileSync('xdotool', ['mousemove', String(Math.round(x)), String(Math.round(y))])
+    await pause(350)
+    execFileSync('xdotool', ['click', '1'])
+  }
+  await pause(500)
+}
+/** Ends Natta the way Windows or a person would. Refusing to end is a failure. */
+async function end() {
+  const process = app?.process()
+  if (!process || process.exitCode !== null) return
+  await Promise.race([app.close().catch(() => {}), pause(8000)])
+  if (process.exitCode !== null || process.signalCode !== null) return
+  process.kill('SIGKILL')
+  throw Error('Natta did not end when it was asked to')
+}
+const opened = async () => {
+  const island = await pageOf('island.html')
+  await island.waitForSelector('#island[data-kind]')
+  const page = await pageOf('app.html')
+  await page.waitForSelector('body[data-ready=yes]')
+  return { island, page }
+}
+const tab = (page, name) => page.locator('.tab').nth(['home', 'keys', 'mic', 'settings'].indexOf(name)).click()
+
+const parts = {
+  // ---- The first start ---------------------------------------------------------------------------------
+  async look() {
+    const began = await start()
+    await pageOf('island.html')
+    await until('the island is on the screen', async () => (await state()).island?.visible)
+    const ms = performance.now() - began
+    const { island, page } = await opened()
+    await until('the app is open', async () => (await state()).app?.visible)
+    const first = await state()
+    const it = await shape(island)
+    const { bounds } = first.island
+    assert.ok(Math.abs(bounds.x + bounds.width / 2 - (first.area.x + first.area.width / 2)) <= 1, 'centred: ' + JSON.stringify(first))
+    assert.ok(Math.abs(bounds.y - first.area.y) <= 1 && it.y <= 12, 'at the very top')
+    assert.ok(Math.abs(it.x + it.width / 2 - bounds.width / 2) <= 1 && it.width <= 200 && it.height <= 44, 'a small pill: ' + JSON.stringify(it))
+    assert.equal(first.island.top, true)
+    assert.equal(await page.locator('[data-page=keys]').getAttribute('data-open'), 'yes')
+    passed(`With no key and nothing set up, the island is there ${(ms / 1000).toFixed(1)} s after starting, and the app asks for a key`)
+    await pause(900)
+    await picture('first-start')
+    for (const name of ['home', 'keys', 'mic', 'settings']) {
+      await tab(page, name)
+      await pause(450)
+      await noScrollBars(page, name)
+      await plainWords(page, name)
+      if (name !== 'keys') await picture('app-' + name)
+    }
+    await noScrollBars(island, 'island')
+    passed('Every page fits without a scroll bar, without the name of any model and without foreign words')
+    await page.locator('.shut').click()
+    await until('the app is closed', async () => !(await state()).app.visible)
+    await pause(400)
+    await noSquare(island)
+    await picture('island')
+    passed('Closing the app leaves the island, and nothing square is painted around it')
+  },
+
+  // ---- The open microphone -----------------------------------------------------------------------------
+  async voice() {
+    await start()
+    const { island, page } = await opened()
+    await until('"افتحي إعداداتك" opened the settings', async () => (await page.locator('[data-page=settings]').getAttribute('data-open')) === 'yes', 45_000)
+    passed('"يا نطة افتحي إعداداتك" into an open microphone opened the settings, without a key and without a click')
+    const time = await shows(island, /الساعة \d/, 20_000)
+    await picture('answer')
+    passed('"يا نطة الساعة كام" was answered in the island: ' + time.replace(/\s+/g, ' ').trim())
+    const { history } = await island.evaluate(() => window.natta.call('ready'))
+    assert.deepEqual(history.map(({ text }) => /الساعة/.test(text)), [true], 'Talk in the room was not a request: ' + JSON.stringify(history))
+    await tab(page, 'mic')
+    await page.locator('.meter button').click()
+    await until('the microphone is closed', async () => /مقفول/.test(await page.locator('.meter').innerText()))
+    assert.equal(await island.evaluate(() => window.natta.call('ready').then(({ mic }) => mic.state)), 'off')
+    passed('One click closes the microphone, and talk in the room was never taken for a request')
+  },
+
+  // ---- Keys and models ---------------------------------------------------------------------------------
+  async keys() {
+    // The best model hangs, the second is overloaded: exactly what made the old version fail.
+    services = { google: { 'gemini-helium': 'hang', 'gemini-4-hydrogen': 'busy' }, deepseek: { 'deepseek-flash': 'credit' }, openrouter: {} }
+    await start()
+    const { island, page } = await opened()
+    const card = (name) => page.locator(`[data-key=${name}]`)
+    await app.evaluate(({ clipboard }, key) => clipboard.writeText('GEMINI_API_KEY="' + key + '"\n'), KEY.google)
+    await card('google').locator('input').click()
+    await page.keyboard.press('Control+V')
+    let at = performance.now()
+    await card('google').locator('.tag[data-tone=good]').waitFor({ timeout: 25_000 })
+    const googleMs = performance.now() - at
+    assert.match(await card('google').innerText(), /شغال/)
+    assert.ok(seen.some(({ model }) => model === 'gemini-helium') && seen.some(({ model }) => model === 'gemini-3.8-flash'), JSON.stringify(seen))
+    passed(`Pasting a Google key was enough. The best model hung and the second was overloaded; the key still worked after ${(googleMs / 1000).toFixed(1)} s`)
+    // The OpenRouter key in the DeepSeek box goes where it belongs.
+    await card('deepseek').locator('input').fill(KEY.openrouter)
+    await card('deepseek').locator('input').press('Enter')
+    await card('openrouter').locator('.tag[data-tone=good]').waitFor()
+    assert.match(await card('deepseek').innerText(), /أوبن راوتر/)
+    await card('deepseek').locator('input').fill(KEY.deepseek)
+    await card('deepseek').locator('input').press('Enter')
+    await card('deepseek').locator('.tag[data-tone=warn]').waitFor()
+    assert.match(await card('deepseek').innerText(), /رصيد/)
+    passed('Google, DeepSeek and OpenRouter are connected together; an empty balance is explained and does not disturb the others')
+    await card('deepseek').getByText('غيّره').click()
+    await card('deepseek').locator('input').fill('sk-proj-' + 'a'.repeat(40))
+    await card('deepseek').locator('input').press('Enter')
+    assert.match(await card('deepseek').locator('.problem').innerText(), /OpenAI/)
+    await pause(300)
+    await plainWords(page, 'keys')
+    await noScrollBars(page, 'keys')
+    await picture('keys')
+
+    await tab(page, 'home')
+    plan = () => [{ name: 'done', text: 'سعر الجرام النهارده 6240 جنيه.', outcome: 'success' }]
+    await page.locator('.hero input').fill('سعر جرام الدهب كام؟')
+    at = performance.now()
+    await page.locator('.hero input').press('Enter')
+    const answer = await shows(island, /6240/, 30_000)
+    passed(`A question was answered by a model in ${((performance.now() - at) / 1000).toFixed(1)} s: ${answer.replace(/\s+/g, ' ').trim()}`)
+    const asked = seen.filter(({ probe, audio }) => !probe && !audio)
+    if (process.env.NATTA_TIMES) console.log(asked.map((one) => `${one.model} ${one.mood} at ${Math.round(one.at - at)} ms, ${one.size} bytes`).join('\n'))
+    assert.ok(asked.length && asked.every(({ picture }) => picture), 'She looks at the screen: ' + JSON.stringify(asked))
+    assert.equal((await state()).app.visible, false, 'She looks at the screen, not at her own window')
+    await plainWords(island, 'island')
+
+    // Everything is down: a short, plain sentence instead of a stack of errors.
+    const down = Object.fromEntries([...MODELS, 'openrouter/auto', 'openrouter/free', 'deepseek-flash'].map((name) => [name, 'busy']))
+    services = { google: down, deepseek: down, openrouter: down }
+    await ask(island, 'مين كسب ماتش امبارح؟')
+    const sorry = await shows(island, /زحمة/, 30_000)
+    await plainWords(island, 'island after a failure')
+    passed('When every model is overloaded she says so in one sentence: ' + sorry.replace(/\s+/g, ' ').trim())
+  },
+
+  // ---- Everyday use --------------------------------------------------------------------------------------
+  async use() {
+    await start()
+    let { island, page } = await opened()
+    for (const [provider, key] of Object.entries(KEY)) await page.evaluate(([provider, key]) => window.natta.call('set-key', { provider, key }), [provider, key])
+    await page.locator('.shut').click()
+    await until('the app is closed', async () => !(await state()).app.visible)
+    // Real clicks: on the island, and next to it, where its window is but nothing is drawn.
+    const { island: { bounds } } = await state()
+    const beside = [bounds.x + 40, bounds.y + 300]
+    await mouse(...beside)
+    assert.equal((await state()).island.focused, false, 'a click next to the island belongs to the program below')
+    await mouse(bounds.x + bounds.width / 2, bounds.y + 27)
+    await island.locator('.ask input').waitFor()
+    await picture('island-open')
+    await mouse(...beside)
+    await until('a click elsewhere puts the card away', async () => (await shape(island)).kind !== 'open')
+    passed('The mouse works on the island and goes through everywhere else')
+    await island.locator('.face').click()
+    await island.locator('.ask input').waitFor()
+    await island.locator('.ask input').fill('الساعة كام؟')
+    await island.locator('.ask input').press('Enter')
+    await shows(island, /الساعة \d/)
+    assert.equal((await state()).app.visible, false)
+    passed('A click on the island opens a small card and never the app')
+    await ask(island, 'افتحي التطبيق')
+    await until('the app is open again', async () => (await state()).app.visible)
+    await ask(island, 'اقفلي التطبيق')
+    await until('the app is closed again', async () => !(await state()).app.visible)
+    passed('"افتحي التطبيق" and "اقفلي التطبيق" open and close it')
+    if (windows) await onWindows(island)
+    else await onLinux(island)
+
+    const second = spawn(binary, [...switches(), ...(executable ? [] : [root])], { env, stdio: 'ignore' })
+    await until('the second start ended by itself', () => second.exitCode !== null)
+    await until('launching Natta by name opens the app', async () => (await state()).app.visible)
+    passed('Launching Natta again by its name opens the app of the running one')
+    const ended = app.waitForEvent('close', { timeout: 12_000 })
+    void page.evaluate(() => void window.natta.call('quit')).catch(() => {})
+    await ended
+    passed('"اقفل نطّة خالص" ends it completely')
+
+    await start('--at-login')
+    island = await pageOf('island.html')
+    await until('the island is on the screen', async () => (await state()).island?.visible)
+    await pause(2500)
+    assert.equal((await state()).app, null)
+    if (!windows) return passed('Started by the computer: only the island appears')
+    const view = await island.evaluate(() => window.natta.call('ready'))
+    assert.deepEqual(Object.values(view.keys.list).map(({ connected }) => connected), [true, true, true])
+    passed('Started by the computer: only the island, and the three keys are still there')
+  },
+
+  // ---- Lists of tasks, conditions, power (only where every dangerous program is a stand-in) ----------------
+  async tasks() {
+    const [bin, home, calls] = ['bin', 'home', 'calls.log'].map((name) => join(profile, name))
+    mkdirSync(bin)
+    mkdirSync(home)
+    for (const name of ['systemctl', 'loginctl', 'pactl', 'wpctl', 'amixer', 'xdg-open', 'gio', 'playerctl', 'shutdown', 'reboot', 'poweroff']) {
+      writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\n`)
+      chmodSync(join(bin, name), 0o755)
+    }
+    const called = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [])
+    const normal = { PATH: env.PATH, HOME: env.HOME, XDG_CONFIG_HOME: env.XDG_CONFIG_HOME }
+    Object.assign(env, { PATH: bin + ':' + process.env.PATH, HOME: home, XDG_CONFIG_HOME: join(home, '.config') })
+    const { width, height } = await screenSize()
+    const browser = await chromium.launch({
+      executablePath: ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((path) => existsSync(path)), headless: false,
+      args: ['--no-sandbox', '--app=data:text/html,<title>x</title>', '--window-position=0,0', `--window-size=${width},${height}`, '--force-device-scale-factor=1'],
+    })
+    try {
+      const form = browser.contexts()[0]?.pages()[0] ?? (await (await browser.newContext({ viewport: null })).newPage())
+      await form.setContent(`<!doctype html><html lang="ar"><meta charset="utf-8"><title>دفتر</title><style>body{margin:0;background:#eef3fb;font:17px Arial}main{direction:rtl;width:620px;margin:150px 0 0 60px;background:#fff;border-radius:20px;padding:30px}
+        label{display:block;margin:12px 0 6px}input{width:100%;padding:13px;font:inherit;box-sizing:border-box}</style><main><h2>ملاحظات</h2><label>الاسم</label><input id="name"><label>المدينة</label><input id="city"></main></html>`)
+      const at = async (selector) => {
+        const box = await form.locator(selector).boundingBox()
+        const frame = await form.evaluate(() => ({ x: screenX, y: screenY + (outerHeight - innerHeight) }))
+        return { x: Math.round(((frame.x + box.x + box.width / 2) * 1000) / width), y: Math.round(((frame.y + box.y + box.height / 2) * 1000) / height) }
+      }
+      const [nameField, cityField] = [await at('#name'), await at('#city')]
+      const value = (selector) => form.locator(selector).inputValue()
+      const fill = (field, text) => ({ completedActions = [] }) =>
+        completedActions.some((a) => a.name === 'type') ? [{ name: 'done', text: 'كتبت ' + text, outcome: 'success' }] : completedActions.length ? [{ name: 'type', text }] : [{ name: 'click', ...field }]
+
+      await start()
+      let { island, page } = await opened()
+      await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
+      await page.locator('.shut').click()
+      const view = () => island.evaluate(() => window.natta.call('ready'))
+      const settled = (want) => until(want.join(', '), async () => {
+        const { queue } = await view()
+        return JSON.stringify(queue?.items.map(({ status }) => status)) === JSON.stringify(want)
+      }, 25_000)
+
+      await ask(island, 'علّي الصوت')
+      await shows(island, /تمام/)
+      await ask(island, 'خلي الصوت على تلاتين')
+      await shows(island, /30%/)
+      assert.deepEqual(called(), ['pactl set-sink-volume @DEFAULT_SINK@ +10%', 'pactl set-sink-volume @DEFAULT_SINK@ 30%'])
+      const questions = []
+      const reply = (answer) => (plan = (question) => (questions.push(question), answer(question)))
+
+      reply((question) => {
+        if (question.currentRequest.includes('سماعة'))
+          return question.completedActions?.length ? [{ name: 'done', text: 'لقيت سماعة سوني بـ 900 جنيه', outcome: 'success' }] : [{ name: 'openUrl', url: 'https://www.google.com/search?q=headset' }]
+        return fill(nameField, 'سوني 900')(question)
+      })
+      await ask(island, 'افتحي جوجل ودوري على سماعة بلوتوث، وبعد ما تخلصي ولو لقيتي الحاجة دي اكتبي اسمها وسعرها في خانة الاسم، وبعد كده اكتمي الصوت')
+      await until('the island shows how far she is', async () => /\d\/3/.test((await shape(island)).text))
+      await picture('tasks')
+      await settled(['done', 'done', 'done'])
+      assert.equal(await value('#name'), 'سوني 900')
+      assert.deepEqual(called().slice(2), ['xdg-open https://www.google.com/search?q=headset', 'pactl set-sink-mute @DEFAULT_SINK@ 1'])
+      assert.equal(questions.find((question) => question.currentRequest.startsWith('اكتبي')).taskList.tasks[0].result, 'لقيت سماعة سوني بـ 900 جنيه')
+      passed('Three tasks in one sentence ran in order, and the second knew what the first one found')
+
+      reply((question) => (question.currentRequest.includes('نادرة') ? [{ name: 'done', text: 'ملقتهاش', outcome: 'not_found' }] : fill(cityField, 'مفيش')(question)))
+      await ask(island, 'دوري على سماعة نادرة ولو لقيتيها اكتبي موجودة في خانة الاسم ولو ملقتيش اكتبي مفيش في خانة المدينة')
+      await settled(['missing', 'skipped', 'done'])
+      assert.deepEqual([await value('#name'), await value('#city')], ['سوني 900', 'مفيش'])
+      passed('"لو لقيتيها" was skipped and "لو ملقتيش" ran')
+
+      let hold = true
+      reply(() => (hold ? [{ name: 'wait', ms: 500 }] : [{ name: 'done', text: 'خلصت', outcome: 'success' }]))
+      await ask(island, 'راقبي الصفحة لحد ما تخلص')
+      await until('she is working', async () => (await view()).task.phase === 'running')
+      await ask(island, 'لما تخلصي افتحي يوتيوب')
+      await until('the second task waits', async () => (await view()).queue?.items.length === 2)
+      hold = false
+      await settled(['done', 'done'])
+      assert.equal(called().at(-1), 'xdg-open https://www.youtube.com/')
+      passed('"لما تخلصي ..." waited for the running task')
+
+      await ask(island, 'اقفلي الجهاز')
+      const asked = await shows(island, /أقفل الجهاز؟.*\d/)
+      await picture('shutdown')
+      await island.locator('.big:not(.yes)').click()
+      await until('the question is gone', async () => (await view()).task.phase === 'idle')
+      assert.equal(called().some((line) => /poweroff/.test(line)), false)
+      passed('Shutting down counted down first and "لأ" stopped it: ' + asked.replace(/\s+/g, ' ').trim())
+
+      reply(() => [{ name: 'system', op: 'shutdown' }])
+      await ask(island, 'شوفي الجهاز ده محتاج إيه')
+      await until('she asks', async () => (await view()).task.phase === 'review')
+      await pause(900)
+      assert.equal((await view()).task.countdownMs, 0)
+      await island.locator('.big:not(.yes)').click()
+      passed('A shutdown that a model wants never happens without a yes')
+
+      await ask(island, 'اعملي ريستارت وبعدين اكتبي رجعت في خانة المدينة')
+      await until('she asks about the restart', async () => (await view()).task.phase === 'review')
+      await island.locator('.yes').click()
+      await until('the restart was requested', () => called().includes('systemctl reboot'))
+      const file = join(profile, 'continue-after-restart.json')
+      const saved = JSON.parse(readFileSync(file, 'utf8'))
+      assert.deepEqual(saved.tasks.map((task) => task.goal), ['اكتبي رجعت في خانة المدينة'])
+      await end()
+      // Open again as if the computer had just started.
+      saved.savedAt = Date.now() - Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0]) * 1000 - 5000
+      if (Date.now() - saved.savedAt > 29 * 60_000) return passed('Restart ran and the remaining task was saved (this machine has been up too long to imitate the rest)')
+      writeFileSync(file, JSON.stringify(saved))
+      await form.locator('#city').fill('')
+      reply(fill(cityField, 'رجعت'))
+      await start('--at-login')
+      island = await pageOf('island.html')
+      await until('the island is there', async () => (await state()).island?.visible)
+      // This machine cannot store keys, so give it one again before the list goes on.
+      await ask(island, 'افتحي المفاتيح')
+      page = await pageOf('app.html')
+      await page.waitForSelector('body[data-ready=yes]')
+      await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
+      await page.locator('.shut').click()
+      await until('the saved task ran', async () => (await value('#city')) === 'رجعت', 25_000)
+      assert.equal(existsSync(file), false)
+      passed('Restart ran, and afterwards Natta finished the list by herself')
+    } finally {
+      for (const [name, was] of Object.entries(normal)) was === undefined ? delete env[name] : (env[name] = was)
+      await browser.close().catch(() => {})
+    }
+  },
+}
+const screenSize = async () => {
+  const [width, height] = execFileSync('xdotool', ['getdisplaygeometry']).toString().trim().split(' ').map(Number)
+  return { width, height }
+}
+
+/** A quiet room: 1 s of 16 kHz sound that is not quite zero, because exact zeros mean a muted microphone. */
+function quietRoom(file) {
+  const sound = Buffer.alloc(44 + 32_000)
+  sound.write('RIFF', 0)
+  sound.writeUInt32LE(36 + 32_000, 4)
+  sound.write('WAVEfmt ', 8)
+  for (const [value, at] of [[16, 16], [16_000, 24], [32_000, 28], [32_000, 40]]) sound.writeUInt32LE(value, at)
+  for (const [value, at] of [[1, 20], [1, 22], [2, 32], [16, 34]]) sound.writeUInt16LE(value, at)
+  sound.write('data', 36)
+  for (let i = 44; i < sound.length; i += 2) sound.writeInt16LE((i % 7) - 3, i)
+  writeFileSync(file, sound)
+  return file
+}
+
+if (windows) delete parts.tasks
+let failures = 0
+for (const [name, run] of Object.entries(parts)) {
+  if (only && !only.includes(name)) continue
+  profile = await mkdtemp(join(tmpdir(), 'natta-check-'))
+  services = { google: {}, deepseek: {}, openrouter: {} }
+  microphone = name === 'voice' ? room : quietRoom(join(profile, 'quiet.wav'))
+  log = ''
+  seen.length = 0
+  const began = performance.now()
+  try {
+    await run()
+    await end()
+    const problems = log.split('\n').filter((line) => /Uncaught|UnhandledPromise|TypeError|ReferenceError|SyntaxError/.test(line))
+    assert.deepEqual(problems, [])
+    console.log(`----  ${name}: ${((performance.now() - began) / 1000).toFixed(0)} s`)
+  } catch (error) {
+    failures++
+    console.error(`FAIL  ${name}`, error)
+    console.error(log.split('\n').filter((line) => !/dbus|gpu|GLES|viz|ANGLE|Fontconfig|login1|vaapi/i.test(line)).slice(-30).join('\n'))
+    await Promise.race([picture('failed-' + name).catch(() => {}), pause(5000)])
+    await end().catch((stuck) => console.error(stuck.message))
+  }
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {})
+}
+server.close()
+server.closeAllConnections()
+process.exit(failures ? 1 : 0)
+
+async function ask(island, text) {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).webContents.send('natta:event', 'type', null))
+  await island.locator('.ask input').waitFor()
+  await island.locator('.ask input').fill(text)
+  await island.locator('.ask input').press('Enter')
+}
+
+async function onLinux(island) {
+  const image = join(profile, 'window.png')
+  execFileSync('convert', ['-size', '420x300', 'xc:#dfe8f5', image])
+  const other = spawn('display', ['-title', 'Notes', image], { stdio: 'ignore' })
+  await until('another window is open', () => {
+    try {
+      return execFileSync('xdotool', ['search', '--name', 'Notes']).length > 0
+    } catch {
+      return false
+    }
+  })
+  await pause(500)
+  await ask(island, 'اقفلي النافذة')
+  await shows(island, /قفلتها/)
+  await until('the window is closed', () => other.exitCode !== null)
+  passed('"اقفلي النافذة" closed the window in front, and only that one')
+}
+
+async function onWindows(island) {
+  const powershell = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]).toString().trim()
+  await ask(island, 'خلي الصوت على تلاتين')
+  await shows(island, /30%/)
+  await ask(island, 'صوري الشاشة')
+  await shows(island, /فولدر الصور/)
+  const folder = join(process.env.USERPROFILE, 'Pictures', 'Natta')
+  assert.ok(existsSync(folder) && readdirSync(folder).some((name) => name.endsWith('.png')))
+  passed('Volume and a screenshot, through real Windows')
+
+  const running = (name) => powershell(`@(Get-Process ${name} -ErrorAction SilentlyContinue).Count`) !== '0'
+  execFile('notepad.exe')
+  await until('Notepad is open', () => running('notepad'))
+  await pause(2500)
+  await ask(island, 'صغري النافذة')
+  await shows(island, /صغّرتها/)
+  await ask(island, 'رجعي النافذة')
+  await shows(island, /رجّعتها/)
+  await pause(600)
+  await ask(island, 'اقفلي النوت باد')
+  await shows(island, /قفلت/)
+  await until('Notepad is closed', () => !running('notepad'))
+  passed('Notepad was minimised, brought back and closed by request')
+
+  // A game or a film that fills the screen: she steps aside and still answers.
+  const film = spawn('powershell.exe', ['-NoProfile', '-Command',
+    'Add-Type -AssemblyName System.Windows.Forms;$f=New-Object System.Windows.Forms.Form;$f.FormBorderStyle="None";$f.WindowState="Maximized";$f.TopMost=$true;$f.BackColor="Black";$f.Add_Shown({$f.Activate()});$t=New-Object System.Windows.Forms.Timer;$t.Interval=14000;$t.Add_Tick({$f.Close()});$t.Start();[void]$f.ShowDialog()'], { stdio: 'ignore' })
+  await until('the island hides under a full-screen program', async () => !(await state()).island.visible, 12_000)
+  film.kill()
+  await until('the island is back', async () => (await state()).island.visible, 12_000)
+  passed('The island hides while a program fills the screen and comes back afterwards')
+}

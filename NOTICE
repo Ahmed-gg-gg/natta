@@ -8,7 +8,9 @@ Main changes made in Natta:
 - Arabic and Egyptian Arabic commands, corrections, questions and stop words.
 - Arabic vocabulary in the safety rules for sending, paying, deleting, publishing and passwords.
 - Arabic interface with a right-to-left layout.
-- Offline Arabic speech recognition with Cohere Transcribe, and recorded Arabic prompts.
+- An open microphone with the name "نطة", understood on the computer itself, and Arabic replies.
+- Google AI Studio, DeepSeek and OpenRouter connected at the same time, with the model chosen automatically.
+- A new interface: an island at the top of the screen and a glass app window.
 - No hosted third-party decision service unless the person sets its address.
 - New name, application ID, cache folder and update source.
 
@@ -17,6 +19,10 @@ Natta is an independent project. It is not affiliated with OpenAI or with the Op
 Bundled assets
 - ui/fonts: IBM Plex Sans Arabic, Copyright 2017 IBM Corp., SIL Open Font License 1.1.
 - assets/voice-ar: speech generated with Supertonic 3 by Supertone Inc. (MIT).
+- resources/ears (in the installers): Moonshine Base Arabic and Silero VAD (MIT).
+  This Moonshine AI Model is licensed under the Moonshine AI Community License, Copyright © Moonshine AI Ltd. All Rights Reserved.
+  Powered by Moonshine AI. The license is in resources/ears/LICENSE. The files are the unchanged
+  quantized export published by the sherpa-onnx project.
 
-Speech models are downloaded on request and keep their own licenses. Cohere Transcribe and
+Other speech models are downloaded on request and keep their own licenses. Cohere Transcribe and
 Qwen3-ASR are Apache-2.0. Whisper and Silero VAD are MIT.

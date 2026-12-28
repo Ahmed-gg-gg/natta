@@ -27,3 +27,17 @@ test('shutdown.exe and reg.exe are where Natta expects them', only, () => {
     run('delete', key, '/v', 'NattaTest', '/f')
   }
 })
+
+test('the Windows window functions load and list what is open', only, async () => {
+  const { windowsApi } = await import('../desktop/window-control.mjs')
+  const api = windowsApi()
+  const list = api.list()
+  assert.ok(Array.isArray(list))
+  for (const item of list) {
+    assert.ok(item.id && item.pid > 0, JSON.stringify(item))
+    assert.equal(typeof item.title, 'string')
+    assert.equal(api.gone(item.id), false)
+  }
+  assert.equal(api.gone(1), true)
+  assert.equal(typeof (await import('../desktop/fullscreen.mjs')).createFullscreenCheck({ platform: 'win32', screen: { getPrimaryDisplay: () => ({ bounds: { x: 0, y: 0, width: 1024, height: 768 } }) } })(), 'boolean')
+})

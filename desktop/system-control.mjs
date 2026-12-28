@@ -9,8 +9,9 @@ import { promisify } from 'node:util'
 import { delay } from '../src/actions.mjs'
 import { describeSystem, isPowerOp, systemCommand } from '../src/system-commands.mjs'
 import { resolvePowerShellCommand } from './tts.mjs'
+import { createWindowControl } from './window-control.mjs'
 
-const VK = { mute: 0xad, volumeDown: 0xae, volumeUp: 0xaf, next: 0xb0, previous: 0xb1, playPause: 0xb3, win: 0x5b, d: 0x44 }
+const VK = { mute: 0xad, volumeDown: 0xae, volumeUp: 0xaf, next: 0xb0, previous: 0xb1, playPause: 0xb3, win: 0x5b, d: 0x44, control: 0x11, w: 0x57 }
 const REPEAT = (code, count) => Array(count).fill(code)
 const UNSUPPORTED = 'This computer does not support that command.'
 
@@ -70,6 +71,7 @@ export function createSystemControl({
   beforePower = async () => {},
   powerFailed = () => {},
   windowsApi = windowsPowerApi,
+  windowControl = createWindowControl({ platform }),
   now = () => new Date(),
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -95,12 +97,12 @@ export function createSystemControl({
     throw Error(UNSUPPORTED)
   }
 
-  async function keys(codes, signal) {
+  async function keys(codes, signal, held = []) {
     if (typeof mediaKeys !== 'function') throw Error(UNSUPPORTED)
     // Windows drops media keys that arrive in one large burst.
     for (let i = 0; i < codes.length; i += 10) {
       signal?.throwIfAborted()
-      mediaKeys(codes.slice(i, i + 10))
+      mediaKeys(codes.slice(i, i + 10), ...(held.length ? [held] : []))
       if (i + 10 < codes.length) await delay(20, signal)
     }
   }
@@ -131,6 +133,7 @@ export function createSystemControl({
     'play-pause': (signal) => keys([VK.playPause], signal),
     'next-track': (signal) => keys([VK.next], signal),
     'previous-track': (signal) => keys([VK.previous], signal),
+    'close-tab': (signal) => keys([VK.w], signal, [VK.control]),
     'show-desktop'() {
       if (typeof mediaKeys !== 'function') throw Error(UNSUPPORTED)
       mediaKeys([VK.d], [VK.win])
@@ -191,6 +194,7 @@ export function createSystemControl({
     'next-track': (signal) => run('playerctl', ['next'], signal),
     'previous-track': (signal) => run('playerctl', ['previous'], signal),
     'show-desktop': (signal) => run('wmctrl', ['-k', 'on'], signal),
+    'close-tab': (signal) => run('xdotool', ['key', '--clearmodifiers', 'ctrl+w'], signal),
     brightness: (signal, { value, by }) => run('brightnessctl', ['set', value === undefined ? (by > 0 ? by + '%+' : -by + '%-') : value + '%'], signal),
     trash: (signal) => run('gio', ['open', 'trash:///'], signal),
     async battery() {
@@ -309,6 +313,20 @@ export function createSystemControl({
         return { message: `The time is ${clock(now())}.` }
       case 'date':
         return { message: `Today is ${new Intl.DateTimeFormat(locale(), { dateStyle: 'full' }).format(now())}.` }
+      case 'window-close':
+        return windowControl.close(signal)
+      case 'window-minimize':
+        return windowControl.minimize()
+      case 'window-maximize':
+        return windowControl.maximize()
+      case 'window-restore':
+        return windowControl.restore()
+      case 'app-close':
+        return windowControl.closeApp(command.app, signal)
+      case 'tab-close':
+        await windowControl.focusFront(signal)
+        await runNative('close-tab', signal)
+        return { message: 'The tab is closed.' }
       case 'lock':
         await runNative('lock', signal)
         return { message: 'The screen is locked.' }

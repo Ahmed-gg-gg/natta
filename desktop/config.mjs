@@ -194,6 +194,7 @@ const chatReady = (config) =>
 // Choose a configured image model for the launch form. An available public
 // endpoint alone is not consent to share a screenshot.
 export function defaultVisionSlot(config) {
+  if (config.brain) return config.brain.connected().length ? 'natta' : null
   if (config.deepseekKey) return 'deepseek'
   if (config.token && !config.textOnly) return 'primary'
   if (config.token && config.alternate && !config.alternate.textOnly) return 'alternate'
@@ -208,6 +209,7 @@ export function defaultVisionSlot(config) {
 // isolated credential and never inherit a proxy token. Only a settings change
 // can select another model. A failed text request must never trigger a screenshot.
 export function selectModel(config, slot = 'primary') {
+  if (slot === 'natta' && config.brain) return { model: 'auto', textOnly: false, brain: config.brain }
   if (slot === 'primary' || (slot === 'alternate' && config.alternate)) {
     const { model, textOnly, effort } = slot === 'primary' ? config : config.alternate
     return { model, textOnly, effort, responses: config.responses, token: config.token }

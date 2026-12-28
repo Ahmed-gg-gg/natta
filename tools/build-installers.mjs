@@ -157,7 +157,8 @@ async function runCli() {
   await verifyElectron(target, zip)
   accessSync(icon)
   if (win) accessSync(join(root, 'tools/windows.nsi'))
-  stageApp(target, undefined, { withVoice })
+  const ears = join(root, 'vendor/ears')
+  stageApp(target, undefined, { withVoice, ears })
   console.log(
     'Verified runtime ZIP and checked build inputs for ' + target + (withVoice ? ' (with bundled speech)' : ''),
   )
@@ -183,6 +184,7 @@ async function runCli() {
       HOME: process.env.HOME,
       LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
       ELECTRON_RUN_AS_NODE: '1',
+      NATTA_EXPECTED_RESOURCES: resources,
       ...(withVoice && { SKYDIVE_EXPECTED_RESOURCES: resources }),
     }
     exec(
@@ -195,7 +197,13 @@ async function runCli() {
           "import {createRequire} from 'node:module'",
           "import {join} from 'node:path'",
           "import {modelName, resolveVoice} from './desktop/speech.mjs'",
-          "const {OnlineRecognizer}=createRequire(import.meta.url)('sherpa-onnx-node')",
+          "import {createEars} from './desktop/ears.mjs'",
+          "import {findEars} from './desktop/ears-host.mjs'",
+          "const sherpa=createRequire(import.meta.url)('sherpa-onnx-node')",
+          'const {OnlineRecognizer}=sherpa',
+          "const files=findEars({root:'/nowhere',env:{},resources:process.env.NATTA_EXPECTED_RESOURCES})",
+          "if(!files) throw Error('The recognizer is not in the package')",
+          "createEars({sherpa,files}).decode(new Float32Array(16000))",
           "if(![OnlineRecognizer,koffi.load].every(x=>typeof x==='function')) throw Error('Incomplete app runtime')",
           'if (process.env.SKYDIVE_EXPECTED_RESOURCES) {',
           '  const found = resolveVoice({ env: {}, resourcesPath: process.env.SKYDIVE_EXPECTED_RESOURCES })',
@@ -221,7 +229,7 @@ async function runCli() {
     renameSync(join(extracted, 'Electron.app'), bundle)
     for (const file of ['LICENSE', 'LICENSES.chromium.html']) copy(join(extracted, file), join(resources, file))
     unlinkSync(join(resources, 'default_app.asar'))
-    const files = stageApp(target, app, { withVoice, resourcesDir: resources })
+    const files = stageApp(target, app, { withVoice, ears, resourcesDir: resources })
     copy(icon, join(resources, 'electron.icns'))
     for (const [k, v] of Object.entries(macosInfoPlistStrings(version, id)))
       exec('plutil', ['-replace', k, '-string', v, plist])
@@ -316,7 +324,7 @@ async function runCli() {
     const resources = join(payload, 'resources')
     unlinkSync(join(resources, 'default_app.asar'))
     const app = join(resources, 'app')
-    stageApp(target, app, { withVoice, resourcesDir: resources })
+    stageApp(target, app, { withVoice, ears, resourcesDir: resources })
     return { app, resources }
   }
 
@@ -326,21 +334,6 @@ async function runCli() {
     renameSync(join(payload, 'electron.exe'), join(payload, 'Natta.exe'))
     copy(icon, join(dir, 'icon.ico'))
     copy(icon, join(payload, 'icon.ico'))
-    write(
-      join(payload, 'install-voice.cmd'),
-      [
-        '@echo off',
-        'setlocal',
-        'set "ELECTRON_RUN_AS_NODE=1"',
-        'set "PACK=%*"',
-        'if "%~1"=="" set "PACK=--pack cohere"',
-        '"%~dp0Natta.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %PACK%',
-        'if errorlevel 1 (pause & exit /b 1)',
-        'echo Voice model ready. Restart Natta.',
-        'pause',
-        '',
-      ].join('\r\n'),
-    )
     // Delete exactly the installed files, preserving local settings and any extra files.
     const commands = []
     function collect(folder) {
@@ -357,7 +350,7 @@ async function runCli() {
     collect('')
     write(join(dir, 'uninstall-files.nsh'), commands.join('\n') + '\n')
     copy(join(root, 'tools/windows.nsi'), join(dir, 'windows.nsi'))
-    exec('makensis', ['-V2', '-DVERSION=' + version, 'windows.nsi'], { cwd: dir })
+    exec('makensis', ['-V2', '-INPUTCHARSET', 'UTF8', '-DVERSION=' + version, 'windows.nsi'], { cwd: dir })
     await deliver(join(dir, 'Natta-x64.exe'), base + '-windows-x64.exe')
   }
 
@@ -372,18 +365,6 @@ async function runCli() {
     // unprivileged namespaces. The user-owned portable archive stays unprivileged.
     chmodSync(join(payload, 'chrome-sandbox'), 0o4755)
     smoke(binary, app, resources)
-    write(
-      join(payload, 'install-voice'),
-      [
-        '#!/bin/sh',
-        'set -eu',
-        'dir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)',
-        'export ELECTRON_RUN_AS_NODE=1',
-        'exec "$dir/natta" "$dir/resources/app/tools/voice-install.mjs" "$@"',
-        '',
-      ].join('\n'),
-      0o755,
-    )
     write(join(tree, 'usr/lib/natta/install-update'), readFileSync(join(root, 'tools/install-update.py')), 0o755)
     mkdirSync(join(tree, 'usr/bin'), { recursive: true })
     symlinkSync('/opt/natta/natta', join(tree, 'usr/bin/natta'))
@@ -417,10 +398,10 @@ async function runCli() {
         'Maintainer: Natta contributors <natta@users.noreply.github.com>',
         'Homepage: https://github.com/Ahmed-gg-gg/natta',
         'Depends: python3, python3-venv, ca-certificates, libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
-        'Recommends: pkexec, tesseract-ocr, tesseract-ocr-eng, bzip2, tar',
+        'Recommends: pkexec, tesseract-ocr, tesseract-ocr-eng, bzip2, tar, wmctrl, xdotool, playerctl',
         'Description: Desktop control with local voice and optional model assistance',
-        ' Natta supports practice, screen annotation, local speech and',
-        ' reviewed desktop actions. Desktop control on Linux requires X11.',
+        ' Say "يا نطة" and what you want. The microphone is understood on this',
+        ' computer. Desktop control on Linux requires X11.',
         '',
       ].join('\n'),
     )

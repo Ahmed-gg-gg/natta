@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { modelManifest, modelName, modelSha256 } from '../desktop/speech.mjs'
+import { EARS_FILES } from '../src/ears-pack.mjs'
 import { resolveTarCommand } from './voice-install.mjs'
 
 export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
@@ -153,6 +154,20 @@ const sources = {
     'windows.mjs',
     'workflows.mjs',
     'x11.mjs',
+    'brain.mjs',
+    'brain-planner.mjs',
+    'ears.mjs',
+    'ears-host.mjs',
+    'ears-worker.mjs',
+    'fullscreen.mjs',
+    'hearing.mjs',
+    'key-store.mjs',
+    'natta-preload.cjs',
+    'natta-settings.mjs',
+    'natta-shell.mjs',
+    'natta-tray.mjs',
+    'natta-windows.mjs',
+    'window-control.mjs',
   ],
   src: [
     'actions.mjs',
@@ -187,6 +202,28 @@ const sources = {
     'workflow-import.mjs',
     'workflows.mjs',
     'yield-policy.mjs',
+    'ears-pack.mjs',
+    'keys.mjs',
+    'listener.mjs',
+    'phrases.mjs',
+    'self-commands.mjs',
+    'spoken.mjs',
+    'wake.mjs',
+  ],
+  'ui/natta': [
+    'app.css',
+    'app.html',
+    'app.mjs',
+    'base.css',
+    'copy.mjs',
+    'face.mjs',
+    'icons.mjs',
+    'island.css',
+    'island.html',
+    'island.mjs',
+    'mic-worklet.js',
+    'mic.mjs',
+    'orb.mjs',
   ],
   ui: [
     'activity.mjs',
@@ -310,6 +347,17 @@ export function collectBundledVoiceFiles(dir, expected = modelManifest) {
   })
 }
 
+/** The recognizer that ships with Natta: every file, exactly as pinned. */
+export function collectEars(dir) {
+  return Object.entries(EARS_FILES).map(([name, [size, digest]]) => {
+    const source = join(dir, name)
+    const file = lstatSync(source, { throwIfNoEntry: false })
+    if (!file?.isFile() || file.size !== size || sha256FileSync(source) !== digest)
+      throw Error('Missing or changed recognizer file: ' + source + '. Run node tools/fetch-ears.mjs first.')
+    return { name, source }
+  })
+}
+
 export async function verifyElectron(target, zip) {
   const pinned = manifest.devDependencies.electron
   const checksums = read(join(modules, 'electron/checksums.json'))
@@ -328,6 +376,7 @@ function copy(source, dest) {
 export function stageApp(target, app, options = {}) {
   const {
     withVoice = null,
+    ears = null,
     resourcesDir = null,
     expectedSha256 = modelSha256,
     expectedVoiceFiles = modelManifest,
@@ -399,6 +448,15 @@ export function stageApp(target, app, options = {}) {
   add(join(root, 'NOTICE'), 'NOTICE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
+
+  if (ears) {
+    const files = collectEars(ears)
+    const dest = app ? join(resourcesDir ? resolve(resourcesDir) : dirname(app), 'ears') : null
+    for (const { name, source } of files) {
+      if (dest) copy(source, join(dest, name))
+      bundled.push(app ? join(relative(app, dest), name) : join('resources', 'ears', name))
+    }
+  }
 
   if (withVoice) {
     const voiceInput = resolve(String(withVoice))

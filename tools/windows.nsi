@@ -1,6 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 Name "Natta"
 OutFile "Natta-x64.exe"
@@ -17,7 +18,6 @@ ShowUninstDetails show
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Natta.exe"
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -41,15 +41,29 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+; Files of a running copy cannot be replaced. Settings are saved as they change, so nothing is lost.
+!macro CloseNatta
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Natta.exe'
+  Pop $0
+  ${If} $0 == 0
+    Sleep 1200
+  ${EndIf}
+!macroend
+
 Section "Natta"
   SetShellVarContext current
   SetRegView 64
+  !insertmacro CloseNatta
+  ; Take the files of the previous version away first. Keys and settings live elsewhere and stay.
+  ${If} ${FileExists} "$INSTDIR\Uninstall.exe"
+    ExecWait '"$INSTDIR\Uninstall.exe" /S /UPGRADE _?=$INSTDIR'
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "payload\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Natta"
-  CreateShortCut "$SMPROGRAMS\Natta\Natta.lnk" "$INSTDIR\Natta.exe" "" "$INSTDIR\icon.ico"
-  CreateShortCut "$SMPROGRAMS\Natta\Install Arabic speech.lnk" "$INSTDIR\install-voice.cmd" "" "$INSTDIR\icon.ico"
+  ; Both spellings, so typing either one in the Start menu finds it.
+  CreateShortCut "$SMPROGRAMS\Natta\Natta نطة.lnk" "$INSTDIR\Natta.exe" "" "$INSTDIR\icon.ico"
   CreateShortCut "$SMPROGRAMS\Natta\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Natta"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
@@ -63,11 +77,21 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
+  !insertmacro CloseNatta
+  Delete "$SMPROGRAMS\Natta\Natta نطة.lnk"
   Delete "$SMPROGRAMS\Natta\Natta.lnk"
   Delete "$SMPROGRAMS\Natta\Install Arabic speech.lnk"
   Delete "$SMPROGRAMS\Natta\Uninstall.lnk"
   RMDir "$SMPROGRAMS\Natta"
   DeleteRegKey HKCU "${UNKEY}"
+  ; An upgrade keeps starting with the computer, or not, exactly as it was.
+  ${GetParameters} $1
+  ClearErrors
+  ${GetOptions} $1 "/UPGRADE" $2
+  ${If} ${Errors}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Natta"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "electron.app.Natta"
+  ${EndIf}
   !include "uninstall-files.nsh"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

@@ -7,6 +7,7 @@ import { planGemini } from './gemini-vision.mjs'
 import { planChatVision } from './chat-vision.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
 import { planCodex } from './codex-planner.mjs'
+import { planWithBrain } from './brain-planner.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 import { supportsFlow } from './voice-flow.mjs'
 import { sanitizeWalkthroughProposal } from './walkthrough.mjs'
@@ -20,8 +21,10 @@ const planners = new Map([
   ['chat', planChatVision],
   ['valen', planValen],
   ['codex', planCodex],
+  // Every connected key at once. The model is chosen for each request.
+  ['natta', planWithBrain],
 ])
-export const AX_VISION_SLOTS = new Set(['primary', 'alternate', 'deepseek', 'gemini', 'anthropic', 'chat'])
+export const AX_VISION_SLOTS = new Set(['primary', 'alternate', 'deepseek', 'gemini', 'anthropic', 'chat', 'natta'])
 export const SUPPORTED_AX_PLATFORMS = Object.freeze(new Set(['darwin', 'win32', 'linux']))
 
 export function supportsAxTree({ platform = process.platform, env = process.env } = {}) {
@@ -34,7 +37,7 @@ export function nativePlanner(slot, provider, screenshotSize, send) {
   const run = planners.get(slot)
   if (!run || !provider || provider.textOnly) throw Error('所选模型不支持原生视觉')
   const usesCoordinates =
-    slot === 'primary' || slot === 'alternate' || slot === 'chat' || slot === 'deepseek' || slot === 'gemini' || slot === 'codex'
+    slot === 'primary' || slot === 'alternate' || slot === 'chat' || slot === 'deepseek' || slot === 'gemini' || slot === 'codex' || slot === 'natta'
   return (task, frame, signal) => {
     const size = usesCoordinates && task.config.desktop && !task.landmarks && !task.verifyingGoal && screenshotSize?.(frame)
     const nextTask = size ? { ...task, screenshotSize: size } : task
