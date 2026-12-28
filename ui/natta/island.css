@@ -25,7 +25,8 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .glass {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  /* Not hidden: a hidden box still scrolls towards a field that gets the keyboard, and stays there. */
+  overflow: clip;
   border-radius: 20px;
   background:
     radial-gradient(130% 90px at 50% -46px, rgba(255, 255, 255, 0.3), rgba(190, 214, 255, 0.08) 62%, transparent 78%),

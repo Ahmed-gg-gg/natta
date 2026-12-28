@@ -185,7 +185,9 @@ export function arabicNumber(text) {
 // Apps and sites
 // ---------------------------------------------------------------------------
 
-const apps = (names, ...targets) => names.map((name) => [name, targets])
+// The names a program is installed under, the usual one first. On an Arabic Windows Notepad is called
+// "المفكرة", so whoever says "النوت باد" means that too.
+const apps = (names, ...targets) => names.map((name) => [name, [...targets, ...names]])
 const ARABIC_APPS = new Map(
   [
     apps(['كروم', 'الكروم', 'جوجل كروم', 'قوقل كروم', 'غوغل كروم'], 'google chrome', 'chrome'),
@@ -211,13 +213,14 @@ const ARABIC_APPS = new Map(
     apps(['ماسنجر', 'الماسنجر'], 'messenger'),
     apps(['سناب', 'سناب شات', 'السناب'], 'snapchat'),
     apps(['كلود', 'برنامج كلود'], 'claude'),
-    apps(['الترمنال', 'ترمنال', 'التيرمنال'], 'terminal', 'windows terminal'),
+    apps(['الترمنال', 'ترمنال', 'التيرمنال', 'المحطه الطرفيه'], 'terminal', 'windows terminal'),
+    apps(['موجه الاوامر', 'السي ام دي', 'سي ام دي'], 'command prompt'),
     apps(['الباور شل', 'باور شل', 'باورشل'], 'windows powershell'),
     apps(['لوحه التحكم', 'الكنترول بانل', 'كنترول بانل'], 'control panel'),
-    apps(['الساعه', 'المنبه'], 'clock', 'alarms & clock'),
+    apps(['الساعه', 'المنبه', 'المنبهات والساعه'], 'clock', 'alarms & clock'),
     apps(['الطقس'], 'weather', 'msn weather'),
     apps(['مسجل الصوت'], 'sound recorder', 'voice recorder'),
-    apps(['اداه القص', 'القصاصه'], 'snipping tool'),
+    apps(['اداه القص', 'القصاصه', 'اداه القطع', 'اداه القصاصه'], 'snipping tool'),
     apps(['الاكس بوكس', 'اكس بوكس'], 'xbox'),
     apps(['سبوتيفاي', 'سبوتفاي'], 'spotify'),
     apps(['ستيم', 'الستيم'], 'steam'),
@@ -233,12 +236,12 @@ const ARABIC_APPS = new Map(
     apps(['اوبس', 'او بي اس'], 'obs studio'),
     apps(['الاعدادات', 'اعدادات', 'الضبط', 'السيتنج'], 'settings', 'system settings', 'system preferences'),
     apps(['الملفات', 'مستكشف الملفات', 'الفايلات', 'ملفاتي'], 'file explorer', 'finder', 'files'),
-    apps(['مدير المهام', 'التاسك مانجر', 'تاسك مانجر'], 'task manager', 'activity monitor', 'system monitor'),
-    apps(['المتجر', 'متجر مايكروسوفت'], 'microsoft store', 'app store'),
+    apps(['مدير المهام', 'التاسك مانجر', 'تاسك مانجر', 'اداره المهام'], 'task manager', 'activity monitor', 'system monitor'),
+    apps(['المتجر', 'متجر مايكروسوفت', 'متجر microsoft'], 'microsoft store', 'app store'),
     apps(['الكاميرا', 'كاميرا'], 'camera'),
     apps(['الصور', 'صوري'], 'photos'),
     apps(['التقويم', 'النتيجه'], 'calendar'),
-    apps(['الملاحظات'], 'notes', 'sticky notes'),
+    apps(['الملاحظات', 'الملاحظات الملصقه', 'الملاحظات اللاصقه'], 'notes', 'sticky notes'),
   ].flat(),
 )
 

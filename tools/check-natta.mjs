@@ -716,6 +716,25 @@ Object.assign(parts, {
     await until('the calculator is closed and Notepad is in front', () => !openWindows('calculator').length && inFront() && belongsTo('notepad', inFront()), 30_000)
     passed('A model opened a program by its name, and "… وبعدين …" closed one and opened another')
 
+    const BROWSERS = { 'google chrome': 'chrome.exe', 'microsoft edge': 'msedge.exe', firefox: 'firefox.exe' }
+    const site = async (text, words) => {
+      const at = performance.now()
+      await ask(island, text)
+      const said = await shows(island, words, 40_000)
+      const it = await until('a browser is in front', () => Object.keys(BROWSERS).some((name) => inFront() && belongsTo(name, inFront())) && inFront(), 15_000).catch((error) => {
+        const know = (command, ...args) => {
+          try {
+            return execFileSync(command, args).toString().trim()
+          } catch (problem) {
+            return problem.message
+          }
+        }
+        throw Error([error.message, 'Windows: ' + desk.list().map(({ process, title }) => `${process} "${title}"`).join(', '), ...Object.values(BROWSERS).map((file) => know('tasklist.exe', '/NH', '/FI', 'IMAGENAME eq ' + file).split('\n').length + ' ' + file),
+          know('reg.exe', 'query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice')].join('\n'))
+      })
+      passed(`"${text}" ${said.trim()} In front after ${((performance.now() - at) / 1000).toFixed(1)} s: "${it.title}"`)
+    }
+    await site('افتحي يوتيوب', /فتحت يوتيوب/)
     for (const [text, name] of [['اقفلي كروم', 'google chrome'], ['اقفلي ايدج', 'microsoft edge']]) {
       await ask(island, text)
       await until(name + ' is closed', () => !openWindows(name).length, 15_000)
@@ -727,12 +746,13 @@ Object.assign(parts, {
     assert.deepEqual(closed.slice(0, 2).map(({ text }) => text), ['اقفلي ايدج', 'اقفلي كروم'])
     assert.ok(/chrome/i.test(closed[1].answer) && !/chrome/i.test(closed[0].answer), JSON.stringify(closed.slice(0, 2)))
     passed('"اقفلي كروم" and "اقفلي ايدج" closed them, one right after the other: ' + closed.slice(0, 2).map(({ answer }) => answer).join(' | '))
-    await ask(island, 'افتحي يوتيوب')
-    const said = await shows(island, /فتحت يوتيوب/, 40_000)
-    const browser = await until('a browser is in front', () => ['google chrome', 'microsoft edge', 'firefox'].some((name) => inFront() && belongsTo(name, inFront())) && inFront(), 20_000)
-    passed(`"افتحي يوتيوب": ${said.trim()} In front: "${browser.title}"`)
+    // A browser loses what it is asked to open while it is still ending.
+    await site('افتحي جوجل', /فتحت جوجل/)
+    await ask(island, 'اقفلي كروم واقفلي ايدج وبعدين افتحي كروم')
+    await until('Chrome is open again', () => inFront() && belongsTo('google chrome', inFront()) && !openWindows('microsoft edge').length, 30_000)
+    passed('"اقفلي كروم ... وبعدين افتحي كروم" started it again')
     execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
-    for (const name of ['google chrome', 'microsoft edge', 'firefox']) for (const item of openWindows(name)) desk.close(item.id)
+    for (const name of Object.keys(BROWSERS)) for (const item of openWindows(name)) desk.close(item.id)
   },
 
   // ---- Only the voice, while another program is in front ------------------------------------------------------
@@ -809,6 +829,7 @@ async function ask(island, text) {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('island.html')).webContents.send('natta:event', 'type', null))
     // A window that opens at this very moment can take the keyboard and put the card away.
     const sent = await input.fill(text, { timeout: 4000 }).then(() => input.press('Enter', { timeout: 4000 })).then(() => true, () => false)
+    assert.equal(await island.evaluate(() => document.querySelector('.glass').scrollTop + document.scrollingElement.scrollTop), 0, 'nothing on the island ever moves out of its place')
     if (sent && !(await input.inputValue())) return
     console.log('NOTE  Something took the keyboard while typing. Trying again.')
   }

@@ -2,6 +2,7 @@
 // the way its own X button asks, so a program with unsaved work can still say so.
 import { createRequire } from 'node:module'
 import { delay } from '../src/actions.mjs'
+import { arabicAppNames } from '../src/arabic.mjs'
 
 // The desktop, the taskbar and the Start menu are windows too, but nobody means them.
 const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow', 'XamlExplorerHostIslandWindow', 'MultitaskingViewFrame', 'ForegroundStaging', 'Shell_InputSwitchTopLevelWindow'])
@@ -19,7 +20,11 @@ const COMMON = /\b(?:microsoft|google|adobe|mozilla|app|desktop|player|the|for|w
 const letters = (text) => String(text ?? '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** Does this window belong to the program people call `name`? */
-export function belongsTo(name, { title = '', process = '' }) {
+export function belongsTo(name, window) {
+  // On an Arabic Windows the program is "المفكرة" and its file is still notepad.exe.
+  return [name, ...arabicAppNames(String(name ?? ''))].some((one) => isIts(one, window))
+}
+function isIts(name, { title = '', process = '' }) {
   const wanted = String(name ?? '').toLowerCase().normalize('NFC').trim()
   if (!letters(wanted)) return false
   const own = wanted.replace(COMMON, ' ').replace(/\s+/g, ' ').trim() || wanted
@@ -201,9 +206,19 @@ function x11Api() {
 const NONE = 'No window is open.'
 const UNSUPPORTED = 'This computer does not support that command.'
 
-export function createWindowControl({ platform = process.platform, pid = process.pid, load = { win32: windowsApi, linux: x11Api }[platform], wait = delay } = {}) {
+const running = (pid) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
+export function createWindowControl({ platform = process.platform, pid = process.pid, load = { win32: windowsApi, linux: x11Api }[platform], wait = delay, now = Date.now, alive = running } = {}) {
   let api = null
   let lastSmall = 0
+  // Windows that were closed here a moment ago.
+  let shutting = { at: 0, items: [] }
   function native() {
     if (!load) throw Error(UNSUPPORTED)
     try {
@@ -219,11 +234,14 @@ export function createWindowControl({ platform = process.platform, pid = process
     if (!found) throw Error(NONE)
     return found
   }
-  async function shut(ids, signal) {
-    const asked = ids.filter((id) => native().close(id))
+  async function shut(items, signal) {
+    const asked = items.filter(({ id }) => native().close(id))
     if (!asked.length) throw Error('This program does not let Natta close it.')
     for (let waited = 0; waited < CLOSES_MS; waited += 60) {
-      if (asked.every((id) => native().gone(id))) return true
+      if (asked.every(({ id }) => native().gone(id))) {
+        shutting = { at: now(), items: asked }
+        return true
+      }
       await wait(60, signal)
     }
     return false
@@ -232,12 +250,12 @@ export function createWindowControl({ platform = process.platform, pid = process
 
   return {
     async close(signal) {
-      return { message: (await shut([front().id], signal)) ? 'The window is closed.' : STILL_OPEN }
+      return { message: (await shut([front()], signal)) ? 'The window is closed.' : STILL_OPEN }
     },
     async closeApp(name, signal) {
       const mine = others().filter((item) => belongsTo(name, item)).slice(0, 20)
       if (!mine.length) throw Error('That program is not open.')
-      return { message: (await shut(mine.map(({ id }) => id), signal)) ? `Closed · ${name}` : STILL_OPEN }
+      return { message: (await shut(mine, signal)) ? `Closed · ${name}` : STILL_OPEN }
     },
     minimize() {
       const { id } = front()
@@ -268,6 +286,16 @@ export function createWindowControl({ platform = process.platform, pid = process
       } catch {
         return null
       }
+    },
+    /**
+     * "اقفلي كروم وافتحيه تاني": the window is gone at once, but the program needs a moment to end,
+     * and a browser forgets what it is asked to open in that moment. Wait for it, not longer than
+     * needed: some programs stay in the background for good.
+     */
+    async ended(names, signal) {
+      if (now() - shutting.at > 6000) return
+      const mine = shutting.items.filter((item) => [names].flat().some((name) => belongsTo(name, item)))
+      for (let waited = 0; waited < 2400 && mine.some((item) => alive(item.pid)); waited += 100) await wait(100, signal)
     },
     allowFront() {
       try {

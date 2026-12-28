@@ -6,7 +6,7 @@ import { quickPlan } from '../src/fast.mjs'
 import { parseSystemCommand, systemCommand } from '../src/system-commands.mjs'
 
 const ME = 42
-function desk(windows, { stubborn = [], refuses = [] } = {}) {
+function desk(windows, { stubborn = [], refuses = [], ...options } = {}) {
   const log = []
   let open = windows.map((item, i) => ({ id: i + 1, pid: 100 + i, kind: 'Chrome_WidgetWin_1', title: '', process: '', small: false, ...item }))
   let focused = open[0]?.id ?? 0
@@ -20,7 +20,7 @@ function desk(windows, { stubborn = [], refuses = [] } = {}) {
     focus: (id) => (log.push(['focus', id]), (focused = id)),
     focused: () => focused,
   }
-  return { log, control: createWindowControl({ platform: 'win32', pid: ME, load: () => api, wait: async () => {} }) }
+  return { log, control: createWindowControl({ platform: 'win32', pid: ME, load: () => api, wait: async () => {}, ...options }) }
 }
 
 test('closing names the window in front and never one of her own or the desktop', async () => {
@@ -35,6 +35,28 @@ test('a program that asks about unsaved work is not reported as closed', async (
   assert.match((await control.close()).message, /still open/)
   const locked = desk([{ title: 'Task Manager', process: 'Taskmgr' }], { refuses: [1] })
   await assert.rejects(locked.control.close(), /does not let Natta close it/)
+})
+
+test('a browser that is still ending is given the moment it needs, and only the browser', async () => {
+  let steps = 0
+  let time = 1000
+  const make = (left) => desk([{ title: 'New Tab - Google Chrome', process: 'chrome' }, { title: 'Untitled - Notepad', process: 'notepad' }], { alive: () => left-- > 0, wait: async () => void steps++, now: () => time }).control
+  const chrome = make(4)
+  await chrome.closeApp('google chrome')
+  steps = 0
+  await chrome.ended(['google chrome', 'microsoft edge'])
+  assert.equal(steps, 4)
+  const stays = make(Infinity)
+  await stays.closeApp('google chrome')
+  steps = 0
+  await stays.ended('notepad')
+  assert.equal(steps, 0, 'another program does not wait')
+  await stays.ended('google chrome')
+  assert.ok(steps > 10 && steps < 30, 'and nobody waits for a program that lives in the background')
+  time += 60_000
+  steps = 0
+  await stays.ended('google chrome')
+  assert.equal(steps, 0)
 })
 
 test('closing a program closes all its windows and nothing else', async () => {

@@ -2606,6 +2606,7 @@ async function openInFront(names, run, options = {}) {
     } catch {}
     windows.allowFront()
   }
+  await windows.ended(names, options.signal)
   const before = windows.look()
   nudge()
   const failed = await run()

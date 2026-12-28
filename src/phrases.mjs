@@ -75,14 +75,15 @@ export function phrasesFor(installed) {
   const opened = (name, means) => add(means, VERBS.map((verb) => `${verb} ${name}`))
   const closed = (name, means) => add(means, [`${SHUT} ${name}`])
   for (const name of sites) opened(name, 'open ' + name.replace(/^ال/, ''))
-  const here = new Set((installed?.apps ?? []).map(({ name }) => String(name).toLowerCase()))
+  const folded = (name) => (hasArabic(name) ? normalizeArabic(name) : String(name).toLowerCase())
+  const here = new Set((installed?.apps ?? []).map(({ name }) => folded(name)))
   for (const { name, installed: names } of apps) if (names.some((one) => here.has(one))) {
     opened(name, 'open ' + names[0])
     closed(name, 'close ' + names[0])
   }
   const covered = new Set(apps.flatMap(({ installed: names }) => names))
   for (const { name } of (installed?.apps ?? []).slice(0, 400)) {
-    if (covered.has(String(name).toLowerCase())) continue
+    if (covered.has(folded(name))) continue
     if (hasArabic(name)) {
       opened(name, 'open ' + normalizeArabic(name))
       closed(name, 'close ' + normalizeArabic(name))

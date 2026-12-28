@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { createStartApps, launchEntry, parseStartApps, START } from '../desktop/start-apps.mjs'
 import { matchAppPolicy } from '../desktop/app-policy.mjs'
 import { executeKnownAppAction } from '../desktop/known-apps.mjs'
-import { createWindowControl } from '../desktop/window-control.mjs'
+import { belongsTo, createWindowControl } from '../desktop/window-control.mjs'
 import { matchKnownAppEntry, quickPlan } from '../src/fast.mjs'
 
 // What Windows lists on a computer like the one of the first person who tried this.
@@ -66,6 +66,22 @@ test('exactly what was asked for on the first day: Chrome and Edge, by voice and
     assert.equal(result.ok, true, text)
     assert.deepEqual(opened, [START + '\\' + id], text)
   }
+})
+
+test('on an Arabic Windows the same requests find the Arabic names', async () => {
+  const names = { 'المفكرة': 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', 'الحاسبة': 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App', 'الإعدادات': 'settings', 'مستكشف الملفات': 'Microsoft.Windows.Explorer', 'أداة القطع': 'snip', 'الرسام': 'paint', 'إدارة المهام': 'task', 'Google Chrome': 'Chrome' }
+  const start = await ready({ execFile: async () => ({ stdout: JSON.stringify(Object.entries(names).map(([Name, AppID]) => ({ Name, AppID }))) }) })
+  const catalog = start.merge(links())
+  const cases = { 'افتحي النوت باد': 'المفكرة', 'افتحي المفكرة': 'المفكرة', 'افتحي الآلة الحاسبة': 'الحاسبة', 'open notepad': null, 'افتحي الملفات': 'مستكشف الملفات', 'افتحي أداة القص': 'أداة القطع', 'افتحي مدير المهام': 'إدارة المهام', 'افتحي كروم': 'Google Chrome' }
+  for (const [text, name] of Object.entries(cases)) {
+    const plan = quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, 0, catalog)
+    assert.equal(plan?.[0].app?.name ?? null, name, text)
+  }
+  const { phrasesFor } = await import('../src/phrases.mjs')
+  assert.ok(phrasesFor(catalog).some(({ text }) => text === 'افتحي النوت باد'), 'and they are recognised by their sound')
+  assert.equal(belongsTo('المفكرة', { title: 'بدون عنوان', process: 'Notepad' }), true)
+  assert.equal(belongsTo('الحاسبة', { title: 'الحاسبة', process: 'ApplicationFrameHost' }), true)
+  assert.equal(belongsTo('المفكرة', { title: 'تقرير - Word', process: 'WINWORD' }), false)
 })
 
 test('a shortcut without any identity is only blocked when there are rules to enforce', async () => {
