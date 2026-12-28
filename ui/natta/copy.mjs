@@ -1,19 +1,17 @@
 // Every sentence of the new interface, in plain Egyptian Arabic. Natta speaks as a woman.
+import { SERVICES } from '../../src/services.mjs'
 import { t } from '../language.mjs'
 import { engineArabic, errorCode } from './engine-ar.mjs'
 
+/** Every service with a card on the page of the keys. */
 export const PROVIDER = {
-  google: { name: 'جوجل', full: 'Google AI Studio', about: 'الأساس. مجاني كل يوم، وبيشوف ويسمع.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
-  nvidia: { name: 'إنفيديا', full: 'NVIDIA', about: 'مجاني وبيشوف الشاشة. بيطلب رقم موبايل.', page: 'build.nvidia.com', starts: 'المفتاح بيبدأ بـ nvapi-' },
-  groq: { name: 'جروك', full: 'Groq', about: 'مجاني وأسرع واحد. 100 طلب في اليوم.', page: 'console.groq.com', starts: 'المفتاح بيبدأ بـ gsk_' },
-  deepseek: { name: 'ديب سيك', full: 'DeepSeek', about: 'رخيص وسريع، بس محتاج شحن.', page: 'platform.deepseek.com', starts: 'المفتاح بيبدأ بـ sk-' },
-  openrouter: { name: 'أوبن راوتر', full: 'OpenRouter', about: 'مجاني 50 طلب في اليوم، وبيختار لوحده.', page: 'openrouter.ai', starts: 'المفتاح بيبدأ بـ sk-or-' },
-  orcarouter: { name: 'أوركا راوتر', full: 'OrcaRouter', about: 'فيه نماذج مجانية لو ربطت جيت هاب.', page: 'orcarouter.ai', starts: 'انسخ المفتاح كامل زي ما هو' },
+  ...SERVICES,
+  kilo: { name: 'كيلو', full: 'Kilo', free: 'من غير مفتاح', about: 'بيرد من غير مفتاح ولا حساب، 200 طلب في الساعة، وبستخدمه لما الباقي يخلص.', how: 'كلامك وصورة الشاشة ممكن يتحفظوا عندهم، فاقفله لو بتشتغل على حاجة خاصة.', starts: '' },
 }
 
 // Why a model did not answer. `who` is the provider, when it is known.
 const REASON = {
-  'no-key': () => 'محتاجة مفتاح واحد على الأقل. افتح نطّة وحط مفتاح جوجل.',
+  'no-key': () => 'محتاجة مفتاح واحد على الأقل. افتح نطّة وحط مفتاح جوجل، أو شغّل «كيلو» اللي من غير مفتاح.',
   key: (who) => `مفتاح ${who} مش صحيح. انسخه تاني كامل وحطه.`,
   'blocked-key': (who) => `المفتاح ده مقفول على خدمات تانية. اعمل مفتاح جديد من موقع ${who}.`,
   disabled: (who) => `الخدمة مش مفعّلة في حساب ${who}. اعمل مفتاح جديد من موقعهم.`,
@@ -33,6 +31,7 @@ export const reason = (code, provider) => (REASON[code] ?? REASON.busy)(PROVIDER
 export function keyState({ connected, checking, checked, state, ms }, provider) {
   if (!connected) return { tone: 'none', badge: 'مش مربوط', text: PROVIDER[provider].about }
   if (checking) return { tone: 'wait', badge: 'بجرّبه…', text: 'لحظة واحدة، بتأكد إنه شغال.' }
+  if (provider === 'kilo' && ['ok', 'unknown'].includes(state)) return { tone: 'good', badge: 'شغال', text: 'شغال من غير مفتاح.' }
   const code = state === 'unknown' ? checked?.code ?? 'unknown' : state
   if (code === 'ok') return { tone: 'good', badge: 'شغال', text: ms || checked?.ms ? `رد في ${((ms ?? checked.ms) / 1000).toFixed(1)} ثانية.` : 'جاهز.' }
   if (code === 'unknown') return { tone: 'good', badge: 'محفوظ', text: 'هستخدمه أول ما تطلب حاجة.' }
@@ -43,12 +42,16 @@ export function keyState({ connected, checking, checked, state, ms }, provider) 
 }
 
 const HAN = /\p{Script=Han}/u
+const PLAIN = {
+  paint: 'مقدرتش أرسم الصورة دلوقتي. جرّب تاني بعد شوية.', web: 'مش لاقية مواقع أقراها عن ده دلوقتي. جرّب بكلام تاني.',
+  length: 'الملف طلع طويل أوي ومكملش. اطلبه أصغر شوية.',
+}
 /** Text from the task engine. Whatever happens, nobody ever sees Chinese or a raw code here. */
 export function engineText(text, { fromModel = false } = {}) {
   const raw = String(text ?? '').trim()
   if (!raw) return ''
   const code = /^natta:([\w-]+)$/.exec(raw)?.[1]
-  if (code) return code === 'no-key' ? REASON['no-key']() : code === 'offline' ? REASON.offline() : ['key', 'credit', 'region'].includes(code) ? `${reason(code).replace('المزود', 'النموذج')} شوف صفحة المفاتيح.` : 'النماذج كلها زحمة دلوقتي. استنى شوية وقولي تاني.'
+  if (code) return code === 'no-key' ? REASON['no-key']() : PLAIN[code] ? PLAIN[code] : code === 'offline' ? REASON.offline() : ['key', 'credit', 'region'].includes(code) ? `${reason(code).replace('المزود', 'النموذج')} شوف صفحة المفاتيح.` : 'النماذج كلها زحمة دلوقتي. استنى شوية وقولي تاني.'
   if (fromModel && !HAN.test(raw)) return raw
   const mine = engineArabic(raw)
   if (mine) return mine
@@ -90,11 +93,13 @@ export function workText(raw) {
 }
 
 /** The same for the things she does without the mouse. */
-export function doingText({ stage, site: place, name = '' } = {}) {
-  const what = short(String(name), 20)
+const MAKING = { pptx: 'بعمل العرض…', docx: 'بكتب الملف…', xlsx: 'بعمل الجدول…', html: 'ببرمجها…' }
+export function doingText({ stage, site: place, name = '', kind = '' } = {}) {
+  const what = short(String(name), stage === 'files' ? 34 : 20)
   return {
     search: 'بدوّر…', read: `بشوف ${short(String(place ?? 'موقع'), 20)}…`, compare: 'بقارن بينهم…', weather: 'بشوف الجو…', money: 'بشوف السعر…', prayer: 'بشوف المواعيد…', play: `بشغّل ${what}…`, write: 'بكتب…', file: 'بدوّر على الملف…',
-    look: 'ببص على الشاشة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
+    look: 'ببص على الشاشة…', show: 'ببص على الشاشة…', draw: 'بجهّز الرسمة…', paint: 'برسم الصورة…', files: what || 'بشتغل على الملفات…', make: MAKING[kind] ?? 'بكتب الملف…', test: 'بجرّبها قبل ما أدّيهالك…', repair: 'بصلّح حاجة فيها…',
+    football: 'بشوف الماتشات…', games: 'بدوّر على ألعاب ببلاش…', quran: 'بجيب الآية…', watch: 'بفتح الشات…', 'open-page': 'بفتح صفحة جديدة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
   }[stage] ?? 'بشتغل عليها…'
 }
 /** "2,199 جنيه", "★ 4.4 (1,203)", "أمازون" */
@@ -103,6 +108,7 @@ export const facts = ({ price, stars, votes, site: place }) => [price, stars && 
 // With a countdown it is under way already. Without one only a model thinks that this was meant.
 const POWER = { 'Shut down the computer': ['بقفل الجهاز', 'أقفل الجهاز؟'], 'Restart the computer': ['بعمل ريستارت', 'أعمل ريستارت؟'], 'Put the computer to sleep': ['بنيّم الجهاز', 'أنيّم الجهاز؟'], 'Hibernate the computer': ['بنيّم الجهاز', 'أنيّم الجهاز؟'], 'Sign out of the computer': ['بسجّل خروج', 'أسجّل خروج؟'] }
 const MINE = { shutdown: 'أقفل الجهاز؟', restart: 'أعمل ريستارت؟', sleep: 'أنيّم الجهاز؟' }
+const CHAT = { claude: 'كلود', chatgpt: 'ChatGPT', gemini: 'جيميني' }
 const SURE = 'قول «متأكد» أو «لأ».'
 /** The question she asks before a step that needs a yes. */
 export function askText(task) {
@@ -111,6 +117,7 @@ export function askText(task) {
   const reasonText = engineText(task.review)
   if (task.question) {
     const { what, name } = task.question
+    if (what === 'watch') return { title: 'على مسؤوليتك؟', text: `شروط ${CHAT[name] ?? 'الموقع ده'} مش بتسمح لبرنامج يتحكم في الموقع لوحده، وممكن يوقفوا حسابك. أكمّل؟`, why: SURE, yes: 'أكمّل' }
     return { title: 'متأكد؟', text: what === 'install' ? `هنزّل ${name} وأثبّته على الجهاز.` : MINE[what] ?? '', why: SURE, yes: 'متأكد' }
   }
   if (task.message) return { title: 'أبعتها؟', text: '', why: SURE, yes: 'ابعتيها' }
@@ -125,6 +132,8 @@ export function askText(task) {
   if (clicked) return { title: 'أدوس هنا؟', text: clicked[1] ? `على «${clicked[1]}»` : reasonText || 'في المكان اللي متعلّم على الشاشة.', why: clicked[1] ? reasonText : '', yes: 'أيوه، دوسي' }
   return { title: 'متأكد؟', text: engineText(raw), why: reasonText || SURE, yes: 'متأكد' }
 }
+/** The last thing she wrote down, or what to do. */
+export const writingText = ({ hearing, text, did, count }) => (did === 'undo' ? 'مسحتها' : did === 'slide' ? 'شريحة جديدة' : did === 'next' ? 'الخانة اللي بعدها' : did && !['done', 'failed'].includes(did) ? did : text ? `«${[...text].length > 30 ? '…' + [...text].slice(-29).join('') : text}»` : hearing ? 'بكتب…' : count ? 'سامعاك…' : 'قول وأنا أكتب وراك')
 export const secondsText = (n) => (n <= 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : n < 11 ? `${n} ثواني` : `${n} ثانية`)
 
 /** What she says at the end. Short, always. */
@@ -135,11 +144,14 @@ export function doneText(task) {
 
 export const NOTE = {
   lost: 'مسمعتش كويس. قول تاني؟',
-  'need-key': 'الطلب ده محتاج مفتاح جوجل أو غيره. قول «يا نطة افتحي المفاتيح» وحطه هناك.',
+  'need-key': 'الطلب ده محتاج مفتاح جوجل أو غيره. قول «نطة افتحي المفاتيح» وحطه هناك.',
   'mic-off': 'قفلت المايك. دوس على المايك هنا عشان أسمعك تاني.',
   closed: 'تمام، قفلته.',
   here: 'أنا هنا.',
   queued: 'تمام، هعملها بعد ما أخلص.',
+  written: 'تمام، وقفت الكتابة.',
+  'no-terminal': 'مش بكتب في شاشة الأوامر. افتح ملف وقول لي تاني.',
+  'watch-off': 'وقفت المتابعة.',
 }
 
 export const NOTE_TITLE = { 'need-key': 'محتاجة مفتاح', 'mic-off': 'قفلت المايك' }
@@ -154,7 +166,7 @@ export const MIC = {
   silent: 'المايك مفتوح بس مفيش صوت واصل.',
 }
 
-export const TRY = ['افتحي يوتيوب', 'وطي الصوت للنص', 'خدي سكرين شوت', 'الساعة كام؟', 'دوري على سعر الدهب في جوجل', 'افتحي الواتساب', 'اقفلي الجهاز بعد ساعة', 'افتحي النوت باد واكتبي قايمة طلبات']
+export const TRY = ['بتعرفي تعملي إيه؟', 'اكتبي ورايا', 'ارسمي قطة على الشاشة', 'الأهلي عمل إيه؟', 'افتحي يوتيوب', 'وطي الصوت للنص', 'خدي سكرين شوت', 'الساعة كام؟', 'دوري على سعر الدهب في جوجل', 'افتحي الواتساب', 'اقفلي الجهاز بعد ساعة', 'افتحي النوت باد واكتبي قايمة طلبات']
 
 export const ago = (at, now = Date.now()) => {
   const minutes = Math.floor((now - at) / 60_000)

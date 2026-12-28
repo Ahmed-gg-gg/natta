@@ -44,6 +44,8 @@ const SAID = {
   keys: ['افتحي المفاتيح'],
   'mic-off': ['اقفلي المايك', 'بطلي تسمعي'],
   hide: ['اختفي'],
+  write: ['اكتبي ورايا', 'اكتبي اللي هقوله', 'ابدئي كتابة', 'افتحي وورد واكتبي ورايا'],
+  can: ['بتعرفي تعملي ايه'],
 }
 // These lose work or leave the desk. A resemblance is not enough for them.
 const CAREFUL = {

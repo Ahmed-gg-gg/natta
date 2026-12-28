@@ -7,6 +7,7 @@
 import { arabicControl, commandText, normalizeArabic, unfinishedArabic } from './arabic.mjs'
 import { nearest } from './spoken.mjs'
 import { findName, soundsLikeRequest } from './wake.mjs'
+import { stopsWriting } from './writing.mjs'
 
 export const AWAKE_MS = 8000
 export const FOLLOW_MS = 7000
@@ -20,7 +21,7 @@ const unfinished = (text) => unfinishedArabic(text) || unfinishedArabic(commandT
 const plain = (text) => normalizeArabic(text).replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim()
 
 export function createListener({
-  isKnown, phrases = () => [], hearing = null, context = () => ({}), onAwake = () => {}, onUnderstanding = () => {}, onRequest = () => {}, onAnswer = () => {}, onQuiet = () => {}, onStop = () => {},
+  isKnown, phrases = () => [], hearing = null, context = () => ({}), onDictation = () => {}, onAwake = () => {}, onUnderstanding = () => {}, onRequest = () => {}, onAnswer = () => {}, onQuiet = () => {}, onStop = () => {},
   onLost = () => {}, onIgnored = () => {}, now = () => Date.now(), needName = () => true, useCloud = () => true, timers = { set: setTimeout, clear: clearTimeout },
 } = {}) {
   let awakeUntil = 0
@@ -80,7 +81,13 @@ export function createListener({
 
   async function understand({ text, samples }, run) {
     const said = plain(text)
-    const { asking = false, working = false, ringing = false } = context()
+    const { asking = false, working = false, ringing = false, dictating = false } = context()
+    // She is writing after somebody. "نطة افتحي جوجل" is still a request, everything else belongs on the page.
+    if (dictating) {
+      const called = findName(text)
+      const words = called?.level === 'sure' ? called.rest : ''
+      if (!words || stopsWriting(text) || !(isKnown(words) || soundsLikeRequest(words))) return onDictation({ text, samples })
+    }
     const name = findName(text)
     const bare = name ? plain(name.rest) : said
     if (asking) {
@@ -112,7 +119,9 @@ export function createListener({
     if (sure) onUnderstanding(false)
     if (heard) {
       const again = findName(heard.text)
-      if (!sure && !heard.called && again?.level !== 'sure') return onIgnored(heard.text)
+      // Two listeners that know nothing of each other both heard something like her name before a request.
+      const twice = name && again && (soundsLikeRequest(again.rest) || isKnown(again.rest))
+      if (!sure && !heard.called && again?.level !== 'sure' && !twice) return onIgnored(heard.text)
       const words = (again ? again.rest : heard.text).trim()
       if (!words) return wake()
       if (asking && YES.test(plain(words))) return onAnswer(true)
@@ -148,6 +157,7 @@ export function createListener({
   return {
     /** One finished sentence from the ears: `{ text, samples }`. */
     heard(sentence) {
+      if (!sentence?.text && context().dictating && sentence?.samples?.length > 16000 * 0.4) return run({ text: '', samples: sentence.samples })
       if (!sentence?.text) {
         // Something was said right after the name but nothing could be read. Listen to it properly.
         if (awake() && sentence?.samples?.length > 16000 * 0.4) return run({ text: '', samples: sentence.samples })
@@ -160,7 +170,7 @@ export function createListener({
         return run(join(first.sentence, sentence))
       }
       // "افتحي جوجل و..." is not finished. Give the rest of the sentence a moment to arrive.
-      const mine = awake() || findName(sentence.text)
+      const mine = !context().dictating && (awake() || findName(sentence.text))
       if (mine && unfinished(sentence.text)) {
         held = { sentence, timer: timers.set(() => {
           const late = held

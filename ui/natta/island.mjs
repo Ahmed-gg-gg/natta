@@ -125,15 +125,15 @@ function render() {
 
   const working = now.kind === 'working'
   const asking = ['review', 'held', 'paused'].includes(now.kind)
-  halt.hidden = !(working || now.kind === 'understanding' || asking)
   const pill = now.size === 'pill'
+  halt.hidden = !(working || ['understanding', 'writing'].includes(now.kind) || asking || (pill && hover && now.busy))
   const micSeen = now.quiet || now.kind === 'open' || (pill && hover)
   mic.hidden = !micSeen
   mic.classList.toggle('off', !view.mic.on)
   mic.innerHTML = view.mic.on && !now.quiet ? ICONS.mic : ICONS.micOff
   mic.title = view.mic.on ? 'اقفل المايك' : 'افتح المايك'
   wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind)
-  close.hidden = !(now.kind === 'open' || (now.size === 'card' && ['done', 'error', 'note'].includes(now.kind)))
+  close.hidden = !(now.kind === 'open' || (now.size === 'card' && (['done', 'error', 'note'].includes(now.kind) || now.quietly)))
 
   // The card.
   const { task, queue } = view
@@ -145,15 +145,15 @@ function render() {
   message.hidden = !(now.kind === 'review' && task.message?.text)
   if (!message.hidden) message.replaceChildren(...(task.message.recipient ? [make('b', '', { textContent: 'لـ ' + task.message.recipient })] : []), task.message.text)
   showResult(now.size === 'card' ? now.result : null)
-  heard.hidden = now.kind !== 'ringing'
-  if (now.kind === 'ringing' && before?.key !== now.key) void ring(now.key)
+  heard.hidden = now.kind !== 'ringing' || now.quietly === true
+  if (now.kind === 'ringing' && before?.key !== now.key) void ring(now.key, now.quietly ? 1 : 3)
   row.hidden = !asking
   setText(yes.firstChild, now.kind === 'review' ? now.yes : 'كمّلي')
   setText(no, now.kind === 'review' ? 'لأ' : now.kind === 'held' && queue.held.reason === 'condition' ? 'عدّيها' : 'خلاص كده')
   ask.hidden = hint.hidden = now.kind !== 'open'
   const micOk = view.mic.on && view.mic.state === 'on'
   dot.classList.toggle('off', !micOk)
-  setText(hintText, view.ears === 'missing' ? 'ملفات السمع ناقصة. ثبّت نطّة تاني.' : micOk ? 'قول «يا نطة» في أي وقت' : MIC[view.mic.on ? view.mic.state : 'off'])
+  setText(hintText, view.ears === 'missing' ? 'ملفات السمع ناقصة. ثبّت نطّة تاني.' : micOk ? 'قول «نطة» في أي وقت' : MIC[view.mic.on ? view.mic.state : 'off'])
   const items = now.kind === 'open' && queue?.active ? queue.items : []
   list.hidden = !items.length
   list.replaceChildren(...items.map((item) => {
@@ -192,9 +192,9 @@ function showResult(result) {
   sources.hidden = !sources.children.length
 }
 /** A soft bell, three times. Reminders are the only thing Natta makes a sound for. */
-async function ring(key) {
+async function ring(key, times = 3) {
   const sound = new AudioContext()
-  for (let n = 0; n < 3 && shown?.key === key; n++) {
+  for (let n = 0; n < times && shown?.key === key; n++) {
     for (const [i, tone] of [880, 1174.7, 1568].entries()) {
       const at = sound.currentTime + i * 0.16
       const bell = new OscillatorNode(sound, { frequency: tone })
@@ -240,12 +240,12 @@ function animate() {
 function tick(time) {
   frame = 0
   if (!shown) return
-  const target = { speaking: 0.32 + level * 0.68, awake: 0.8 + level * 0.2, understanding: 0.72, working: 0.6, review: 0.85, ringing: 0.9, held: 0.5, paused: 0.4, done: 0.55, error: 0.75 }[shown.kind] ?? 0
+  const target = { speaking: 0.32 + level * 0.68, writing: 0.42 + level * 0.5, awake: 0.8 + level * 0.2, understanding: 0.72, working: 0.6, review: 0.85, ringing: 0.9, held: 0.5, paused: 0.4, done: 0.55, error: 0.75 }[shown.kind] ?? 0
   glow += (target - glow) * (target > glow ? 0.22 : 0.07)
   level *= 0.88
   root.style.setProperty('--glow', glow.toFixed(3))
   if (!wave.hidden) {
-    const lively = ['speaking', 'awake'].includes(shown.kind)
+    const lively = ['speaking', 'awake', 'writing'].includes(shown.kind)
     ;[...wave.children].forEach((bar, i) => {
       const wobble = 0.62 + 0.38 * Math.sin(time / 92 + i * 1.7)
       const calm = shown.kind === 'understanding' ? 0.28 + 0.24 * Math.sin(time / 210 + i * 0.9) : 0
@@ -257,7 +257,7 @@ function tick(time) {
     setText(say, counted(shown.text))
     if (left()) return animate()
   } else yes.style.setProperty('--left', 0)
-  if (level > 0.004 || Math.abs(target - glow) > 0.004 || ['speaking', 'awake', 'understanding'].includes(shown.kind)) animate()
+  if (level > 0.004 || Math.abs(target - glow) > 0.004 || ['speaking', 'awake', 'understanding', 'writing'].includes(shown.kind)) animate()
 }
 /** Loudness of one packet as 0..1. An ordinary quiet room stays near zero. */
 function loudness(samples) {

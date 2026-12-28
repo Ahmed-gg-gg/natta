@@ -116,6 +116,23 @@ const GOLD = /^(?:كام )?(?:سعر |اسعار )?(?:جرام )?(?:ال)?(?:د�
 const PRAYER = { الفجر: 'fajr', الضهر: 'dhuhr', الظهر: 'dhuhr', العصر: 'asr', المغرب: 'maghrib', العشا: 'isha', العشاء: 'isha' }
 const PRAY = new RegExp(`^(?:(?:ميعاد |معاد |صلاه |اذان |هو |امتي )*)(?<name>${Object.keys(PRAYER).join('|')})(?: (?:امتي|الساعه كام|بياذن امتي|هياذن امتي|بتاذن امتي|كام|النهارده|فاضل عليه كام))+$|^(?:امتي |ميعاد |معاد )(?:(?:صلاه |اذان )?)(?<later>${Object.keys(PRAYER).join('|')})$|^(?:مواعيد|مواقيت) (?:ال)?(?:صلاه|اذان)(?: (?:النهارده|ايه|اليوم))*$|^(?:ايه )?(?:ال)?صلاه (?:الجايه|اللي جايه)(?: (?:امتي|ايه|الساعه كام))*$`)
 
+// ---- things she says and does by herself --------------------------------------------------------
+const CAN = /^(?:(?:انت|انتي) )?(?:(?:ب)?تعرفي? تعملي? (?:ايه|اي)(?: (?:كمان|تاني|بالظبط))?|(?:ب)?تقدري? تعملي? (?:ايه|اي)(?: (?:كمان|تاني))?|ايه (?:هي )?(?:(?:ال)?(?:حاجات|مميزات|ميزات|امكانيات|قدرات) )?(?:اللي )?(?:ب|انت |انتي )?(?:تعرفي?|تقدري?) (?:تعمليها|تعمليه|تعملها|تعمله|تعملي?)|(?:ايه )?(?:مميزاتك|امكانياتك|قدراتك|ميزاتك)(?: ايه)?|(?:ايه )?(?:ال)?(?:مميزات|ميزات) (?:اللي )?(?:عندك|بتعمليها|بتعملها|فيكي|فيك)(?: ايه)?|بتعملي? ايه|ساعديني|(?:ال)?مساعده|وريني (?:ال)?(?:مميزات|ميزات|اوامر))$/
+const QUICK = [
+  [/^(?:امسح|شيل|نضف|الغي)(?:لي)? (?:ال)?(?:رسم|رسمه|رسومات|رسمات|اسهم|شاشه|علامات|كتابه من علي الشاشه)(?: (?:دي|ده|من علي الشاشه))?$/, { do: 'board-clear' }],
+  [/^(?:وقف|اقفل|اطفي|سكت|بلاش|خلاص|كفايه)(?:لي)? (?:ال)?(?:راديو|اذاعه|محطه)$/, { do: 'radio-stop' }],
+  [/^(?:وقف|بطل|خلاص|الغي|كفايه|انهي|بلاش) (?:ال)?(?:مراقبه|متابعه)(?: .{2,20})?$|^(?:وقف|بطل) (?:تراقب|تتابع|مراقبه|متابعه)(?: .{2,20})?$/, { do: 'watch-stop' }],
+  [/^(?:وصلت|وصلتي|عملت|عملتي) (?:ل ?فين|ل ?ايه|ايه) (?:مع|في) (?:كلود|شات جي بي تي|تشات جي بي تي|جيميناي|جيميني|المشروع)$|^(?:كلود|شات جي بي تي|المشروع) (?:وصل ل ?فين|عمل ايه|خلص ولا لسه)$|^ايه اخبار (?:كلود|شات جي بي تي|المشروع)$/, { do: 'watch-status' }],
+  [/^(?:رجع|الغي|تراجع عن)(?:لي)? (?:كل )?(?:اللي عملتيه|اللي عملته|اللي عملتيه في الملفات|الملفات زي ما كانت|الملفات)$/, { do: 'files-undo' }],
+  [/^(?:ايه )?(?:ال)?العاب (?:(?:اللي )?(?:ببلاش|مجانيه|المجانيه|مجانا|بقت ببلاش))(?: (?:دلوقتي|النهارده|ايه|علي (?:ال)?(?:كمبيوتر|بي سي|ستيم)))*$|^(?:ايه|فيه|وريني|هات|هاتلي) (?:ايه )?(?:ال)?العاب (?:ال)?(?:ببلاش|مجانيه|مجانا)(?: دلوقتي| النهارده)?$/, { do: 'games' }],
+  [/^(?:ايه|امتي|هي) (?:ال)?(?:اجازه|اجازات) (?:الجايه|اللي جايه|الرسميه)(?: (?:امتي|ايه))?$|^(?:ال)?(?:اجازه|اجازات) (?:الرسميه )?(?:الجايه|اللي جايه)(?: (?:امتي|ايه))?$/, { do: 'holidays' }],
+]
+const ON_SCREEN = '(?:علي|ع) (?:ال)?شاشه'
+const DRAWS = new RegExp(`^ارسمي?(?:لي)? (?!(?:لي )?(?:صوره|لوجو|شعار))(?<what>.+?)(?: ${ON_SCREEN}(?: قدامي)?)?$`, 'du')
+const BOARD = new RegExp(`^اكتبي?(?:لي)? ${ON_SCREEN} (?<text>.+)$`, 'du')
+const RADIO = /^(?:شغل|شغللي|افتح|افتحلي|سمعني|هات|هاتلي)(?:لي)? (?<name>(?:ال)?(?:راديو|اذاعه|محطه)(?: .+)?|نجوم اف ام|ميكس اف ام|اون سبورت اف ام)$/du
+const STATIONS = { 'اذاعه القران الكريم': 'Quran Cairo', 'نجوم اف ام': 'Nogoum FM', 'نجوم fm': 'Nogoum FM', 'ميكس اف ام': 'Mix FM', 'راديو 9090': 'Radio 9090', 'اون سبورت': 'On Sport FM' }
+
 const ALARMS = '(?:ال)?(?:منبه|منبهات|تايمر|تيمر|مؤقت|تذكير|تذكيرات|تنبيه|تنبيهات)'
 const LIST_ALARMS = new RegExp(`^(?:(?:ايه|وريني|قولي|قوليلي|اعرض|هات|هاتلي|عندي|فيه) )*(?:ايه )?(?:ال)?${ALARMS}(?: (?:ايه|اللي عندي|بتاعتي|عندي|الجايه|كلها))*$`, 'u')
 const DROP_ALARMS = new RegExp(`^(?:الغي|الغيلي|امسح|شيل|وقف|اقفل|بلاش) (?:كل )?${ALARMS}(?: (?:كلها|بتاعتي|بتاعي|ده|دي))?$`, 'u')
@@ -129,7 +146,7 @@ const DROP_ALARMS = new RegExp(`^(?:الغي|الغيلي|امسح|شيل|وقف
  */
 export function quickIntent(text, { closed = false, ...options } = {}) {
   const steps = everyday(text, options)
-  const own = ({ do: kind, text: words, place }) => kind === 'play' || (kind === 'remind' && words) || (kind === 'weather' && place)
+  const own = ({ do: kind, text: words, place }) => ['play', 'board', 'draw', 'radio'].includes(kind) || (kind === 'remind' && words) || (kind === 'weather' && place)
   return closed && steps?.some(own) ? null : steps
 }
 function everyday(text, { now = Date.now(), items = [] }) {
@@ -145,6 +162,21 @@ function everyday(text, { now = Date.now(), items = [] }) {
     const item = which ? items[PLACE[which] - 1] : PICK_BEST.test(said) ? items[0] : null
     if (item?.url) return [{ do: 'open', url: item.url }]
     if (item?.path) return [{ do: 'open-file', path: item.path, name: item.name ?? '' }]
+  }
+  if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
+  for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
+  if (!SECOND.test(said)) {
+    const board = BOARD.exec(said)
+    if (board) return [{ do: 'board', text: command.original(...board.indices.groups.text) }]
+    const drawn = DRAWS.exec(said)
+    if (drawn) return [{ do: 'draw', what: command.original(...drawn.indices.groups.what) }]
+    const radio = RADIO.exec(said)
+    if (radio) {
+      const words = radio.groups.name.replace(/^(?:ال)?(?:راديو|اذاعه|محطه) /, '')
+      if (/^(?:ال)?(?:راديو|اذاعه|محطه)$/.test(radio.groups.name)) return [{ do: 'radio', name: 'نجوم إف إم', english: 'Nogoum FM' }]
+      const known = Object.entries(STATIONS).find(([name]) => radio.groups.name.includes(name) || name.includes(words))
+      return [{ do: 'radio', name: known && /قران/.test(known[0]) ? 'إذاعة القرآن الكريم' : command.original(...radio.indices.groups.name).replace(/^(?:ال)?(?:راديو|إذاعة|اذاعة|محطة) (?=\S)/, ''), english: known?.[1] ?? '' }]
+    }
   }
   if (said.includes(' ') && LIST_ALARMS.test(said)) return [{ do: 'reminders' }]
   if (DROP_ALARMS.test(said)) return [{ do: 'reminders-cancel' }]

@@ -130,30 +130,51 @@ export function createResearch({ reader, brain, region, now = () => new Date(), 
     onStep({ stage: 'search' })
     const pages = []
     const started = Date.now()
-    const deadline = AbortSignal.any([AbortSignal.timeout(14_000), ...(signal ? [signal] : [])])
+    const rest = new AbortController()
+    const deadline = AbortSignal.any([rest.signal, AbortSignal.timeout(14_000), ...(signal ? [signal] : [])])
+    let open = 0
+    const run = (work) => {
+      open++
+      void work.catch(() => {}).finally(() => open--)
+    }
     const readOne = async ({ url, shop, title }) => {
       const site = siteOf(url)
+      if (pages.some((page) => page.url === url)) return
       onStep({ stage: 'read', site: shop?.name ?? site })
       const page = await reader.read(url, { signal: deadline }).catch(() => null)
-      if (page && (page.cards.length || page.products.length || page.text.length > 200)) pages.push({ ...page, title: page.title || title || site, site, shop: Boolean(shop), at: Date.now() - started })
+      if (page && !deadline.aborted && (page.cards.length || page.products.length || page.text.length > 200)) pages.push({ ...page, title: page.title || title || site, site, shop: Boolean(shop), at: Date.now() - started })
     }
     // The shops are known already. They are read while the search is still running.
-    const shopping = shops.map((shop) => readOne({ url: shop.url(enc(item || queries[0]), max), shop }))
-    if (kind === 'product' && region.code === 'EG') shopping.push(egyptianPrices(reader, english || item || queries[0], { signal: deadline }).then((page) => page && pages.push(page), () => {}))
-    const lists = await Promise.all(queries.slice(0, 4).map((query, i) => searchOnce(reader, query, region, { signal, first: i % 3 })))
-    signal?.throwIfAborted()
-    const found = mergeResults(lists).filter(({ site }) => !shops.some(({ host }) => host.endsWith(site)))
-    const reading = [...shopping, ...found.slice(0, choosing ? 5 : 6).map(readOne)]
-    let open = reading.length
-    for (const one of reading) void one.finally(() => open--)
-    // Good answers do not need every page. Slow sites may finish, but nobody waits for them.
+    for (const shop of shops) run(readOne({ url: shop.url(enc(item || queries[0]), max), shop }))
+    if (kind === 'product' && region.code === 'EG') run(egyptianPrices(reader, english || item || queries[0], { signal: deadline }).then((page) => page && !deadline.aborted && pages.push(page)))
+    // A search made for this brings the words of the pages along, in one second instead of eight.
+    let quick = 0
+    const mine = ({ site, url }) => site && !USELESS.test(site) && !FILES.test(url) && !shops.some(({ host }) => host.endsWith(site))
+    if (brain.search) for (const query of queries.slice(0, kind === 'product' ? 1 : 2)) run(brain.search(query, { signal: deadline, country: region.country, topic: kind === 'news' ? 'news' : 'general' }).then((list) => {
+      if (deadline.aborted) return
+      for (const { url, title, text } of list ?? []) {
+        const page = { url, title, text, site: siteOf(url), products: [], cards: [], shop: false, at: Date.now() - started }
+        if (!mine(page) || text.length < 200 || pages.some((other) => other.url === url)) continue
+        pages.push(page)
+        quick++
+        onStep({ stage: 'read', site: page.site })
+      }
+    }))
+    let found = []
+    run((async () => {
+      const lists = await Promise.all(queries.slice(0, 4).map((query, i) => searchOnce(reader, query, region, { signal: deadline, first: i % 3 })))
+      found = mergeResults(lists).filter(mine)
+      await Promise.all(found.slice(0, choosing ? 5 : 6).map(readOne))
+    })())
+    // Good answers do not need every page. Nobody waits for the slow ones.
     const offers = () => pages.reduce((sum, { cards, products }) => sum + cards.length + products.length, 0)
     const enough = () => (kind === 'product' ? offers() >= 12 && pages.filter(({ shop }) => !shop).length >= 2 : pages.length >= 4)
     while (open > 0 && !deadline.aborted) {
       const spent = Date.now() - started
-      if ((enough() && spent > 2500) || (pages.length >= 2 && spent > 6500)) break
-      await pause(120)
+      if (enough() && (spent > 2500 || (quick >= 4 && !choosing)) || (pages.length >= 2 && spent > 6500)) break
+      await pause(100)
     }
+    rest.abort(new BrainError('enough'))
     signal?.throwIfAborted()
     // Search results alone still answer many questions.
     if (pages.length < 2) for (const { url, title, about, site } of found.slice(0, 8)) if (about) pages.push({ title, text: about, site, url, products: [], cards: [], shop: false })

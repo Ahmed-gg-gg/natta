@@ -13,6 +13,8 @@ import { testOrigins } from '../desktop/natta-shell.mjs'
 import { APP, appPlace, ISLAND, islandPlace } from '../desktop/natta-windows.mjs'
 import { ORIGINS } from '../desktop/brain.mjs'
 import { arabicSpelling, phrasesFor } from '../src/phrases.mjs'
+import { quickIntent } from '../src/quick-intents.mjs'
+import { startsWriting } from '../src/writing.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
 import { nearest } from '../src/spoken.mjs'
 import { arabicAddress } from '../src/arabic.mjs'
@@ -47,7 +49,7 @@ test('everything the listener recognises by its sound is something she really do
   const installed = { apps: ['Google Chrome', 'WhatsApp', 'Discord', 'Notepad', 'HackFix', 'Calculator'].map((name) => ({ name, path: 'C:/' + name + '.lnk', appId: name, platform: 'win32' })) }
   const understood = (text) => {
     try {
-      return Boolean(selfCommand(text) || arabicAddress(text) || parseSystemCommand(text) || browserAddress(text) || quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, 0, installed))
+      return Boolean(selfCommand(text) || startsWriting(text) || quickIntent(text, { closed: true }) || arabicAddress(text) || parseSystemCommand(text) || browserAddress(text) || quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, 0, installed))
     } catch {
       return false
     }

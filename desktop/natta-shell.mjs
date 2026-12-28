@@ -3,41 +3,44 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { join } from 'node:path'
-import { arabicAddress } from '../src/arabic.mjs'
+import { arabicAddress, arabicControl } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
 import { quickIntent } from '../src/quick-intents.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
+import { SERVICES } from '../src/services.mjs'
 import { laterTasks, splitTasks } from '../src/task-queue.mjs'
-import { BrainError, createBrain, ORIGINS, PROVIDERS } from './brain.mjs'
+import { startsWriting, stopsWriting } from '../src/writing.mjs'
+import { createBoard } from './board.mjs'
+import { ACCOUNTS, accountsOf, BrainError, createBrain, MOST_KEYS, ORIGINS, providerOf, PROVIDERS } from './brain.mjs'
 import { createDoer } from './doer.mjs'
 import { createEarsHost, findEars } from './ears-host.mjs'
 import { createFacts } from './facts.mjs'
+import { createFilesAgent } from './files-agent.mjs'
 import { createFileFinder } from './find-files.mjs'
 import { createFullscreenCheck } from './fullscreen.mjs'
-import { createHearing } from './hearing.mjs'
+import { createHearing, wavBytes } from './hearing.mjs'
 import { createInstaller } from './installer.mjs'
+import { addressOf, createKeyBox, readCode, tokenOf } from './key-box.mjs'
 import { createKeyStore } from './key-store.mjs'
+import { createMaker } from './maker.mjs'
 import { createMind } from './mind.mjs'
 import { createReport } from './natta-report.mjs'
 import { createSettings } from './natta-settings.mjs'
 import { createNattaTray } from './natta-tray.mjs'
 import { createAppWindow, createIslandWindow } from './natta-windows.mjs'
+import { fileBytes } from './office.mjs'
+import { createPageTest } from './page-test.mjs'
 import { testImage } from './probe.mjs'
+import { createRadio } from './radio.mjs'
 import { createReader } from './reader.mjs'
 import { regionOf } from './region.mjs'
 import { createReminders } from './reminders.mjs'
 import { createResearch } from './research.mjs'
+import { createScribe } from './scribe.mjs'
+import { CHATS, createWatcher } from './watcher.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
 
-const KEY_PAGES = {
-  google: 'https://aistudio.google.com/apikey',
-  deepseek: 'https://platform.deepseek.com/api_keys',
-  openrouter: 'https://openrouter.ai/settings/keys',
-  nvidia: 'https://build.nvidia.com/settings/api-keys',
-  groq: 'https://console.groq.com/keys',
-  orcarouter: 'https://www.orcarouter.ai/ar/offers',
-}
 const HISTORY = 12
 // "افتحي التانية" and "وأرخص منها؟" are about the last answer, not about one from this morning.
 const RECENT_MS = 10 * 60_000
@@ -58,9 +61,9 @@ export function testOrigins(value) {
 }
 
 /** Saves without ever writing over a file that is there. */
-function saveDocument(where, name, bytes) {
+function saveNew(where, name, kind, bytes) {
   for (let n = 1; n < 100; n++) {
-    const path = join(where, `${name}${n > 1 ? ` (${n})` : ''}.docx`)
+    const path = join(where, `${name}${n > 1 ? ` (${n})` : ''}.${kind}`)
     try {
       writeFileSync(path, bytes, { flag: 'wx' })
       return { path, name }
@@ -77,15 +80,21 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   electron.session.defaultSession.setSpellCheckerEnabled(false)
   const settings = createSettings(directory)
   const keys = createKeyStore({ safeStorage: electron.safeStorage, directory, platform, legacy: legacyKeys })
-  const report = createReport({ secrets: () => PROVIDERS.map(keys.get) })
+  const report = createReport({ secrets: () => [...ACCOUNTS.map(keys.get), keys.code()] })
   const memory = join(directory, 'brain.json')
   const origins = testOrigins(env.NATTA_TEST_API)
+  const testBox = onThisComputer(env.NATTA_TEST_BOX)
+  // The person's own server thinks, listens and draws. Making its password takes a moment, so once is enough.
+  let pass = { code: '', token: '' }
+  const token = (code = keys.code()) => (code ? (pass.code === code ? pass : (pass = { code, token: tokenOf(code) })).token : '')
   const brain = createBrain({
-    getKey: keys.get,
+    // One service answers without a key. Whoever does not want that can switch it off.
+    getKey: (account) => (account === 'kilo' ? (settings.get().open ? 'open' : '') : account === 'mine' ? token() : keys.get(account)),
+    open: () => settings.get().open,
     // Chromium's network: it knows the proxy of the computer and trusts the certificates Windows
     // trusts, so antivirus programs that inspect HTTPS do not break it.
     send: (url, options) => electron.net.fetch(url, options),
-    origins,
+    origins: { ...origins, mine: () => testBox || addressOf(keys.code()).replace(/\/box$/, '') },
     load: () => {
       try {
         return JSON.parse(readFileSync(memory, 'utf8'))
@@ -116,6 +125,14 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const folders = (...names) => names.map(folder).filter(Boolean)
   const reminders = createReminders({ directory, onDue: (item) => ring(item) })
+  const saveFile = (name, kind, content, options) => saveNew(folder(kind === 'jpg' ? 'pictures' : 'documents') || directory, name, kind, Buffer.isBuffer(content) ? content : fileBytes(`x.${kind}`, content, options))
+  const board = createBoard({ electron, root, brain, picture: engine.picture, platform })
+  const radio = createRadio({ electron, onState: () => changed() })
+  const PLACES = { Desktop: 'desktop', Documents: 'documents', Downloads: 'downloads', Pictures: 'pictures', Videos: 'videos', Music: 'music' }
+  const filesAgent = createFilesAgent({
+    brain, region, trash: (path) => shell.trashItem(path),
+    places: () => Object.fromEntries(Object.entries(PLACES).map(([name, id]) => [name, folder(id)]).filter(([, path]) => path)),
+  })
   const doer = createDoer({
     region, brain, reader, reminders,
     research: createResearch({ reader, brain, region }),
@@ -125,7 +142,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     openPages: () => settings.get().openPages,
     openUrl: engine.openUrl, openApp: engine.openApp, openPath: engine.openPath, showPath: (path) => shell.showItemInFolder(path), system: engine.system,
     copy: (text) => electron.clipboard.writeText(text), paste: engine.paste, picture: engine.picture, front: engine.front,
-    saveDocument: (name, bytes) => saveDocument(folder('documents') || directory, name, bytes),
+    saveDocument: (name, bytes) => saveFile(name, 'docx', bytes),
+    saveFile, filesAgent, board, radio, paint, selection: engine.selection,
+    make: createMaker({ brain, region, tryPage: createPageTest({ electron }) }),
+    watch: { start: startWatch, add: (text) => watcher.add(text), stop: () => watcher.stop(), status: () => watcher.status() },
     screen: (goal, options) => useScreen(goal, options),
   })
 
@@ -144,6 +164,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   let update = null
   let hidden = false
   let ringing = null
+  let writing = null
+  let watching = null
   // Her own steps under way: an answer, a comparison, a text. The engine knows nothing about them.
   let job = null
   let afterwards = []
@@ -157,11 +179,20 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   function keyView() {
     const { keys: hints, ...storage } = keys.status()
     const states = brain.status()
-    return { ...storage, list: Object.fromEntries(PROVIDERS.map((provider) => [provider, { ...states[provider], hint: hints[provider], ...checks[provider] }])) }
+    const one = (account) => ({ account, ...states[account], hint: hints[account], ...checks[account] })
+    return {
+      ...storage, most: MOST_KEYS, code: codeState,
+      list: Object.fromEntries(PROVIDERS.map((provider) => {
+        const mine = accountsOf(provider).map(one).filter(({ connected }) => connected)
+        // One word for the whole service: working when any of its keys is.
+        const best = mine.find(({ state }) => state === 'ok') ?? mine.find(({ checking }) => checking) ?? mine[0] ?? one(provider)
+        return [provider, { ...best, keys: mine.map(({ account, hint, state, checking, checked }) => ({ account, hint, state, checking, checked })) }]
+      })),
+    }
   }
   const view = () => ({
     version: app.getVersion(), platform, settings: settings.get(), keys: keyView(), mic: { ...mic, on: settings.get().mic, locked: tray.isLocked() }, ears: ears.state,
-    voice, speaking, task, queue, note, history, update, ringing,
+    voice, speaking, task, queue, note, history, update, ringing, writing, watching, radio: radio.name(),
   })
   let telling = false
   function changed() {
@@ -196,7 +227,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const recent = () => talk.filter(({ at }) => Date.now() - at < RECENT_MS)
   const listed = () => recent().findLast(({ items }) => items?.length)?.items ?? []
-  const isKnown = (text) => Boolean(selfCommand(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
+  const isKnown = (text) => Boolean(selfCommand(text) || startsWriting(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
 
   // A new request that the engine has not started yet. Until then it talks about the one before.
   let coming = null
@@ -224,6 +255,15 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     else if (own) return self(own)
     if (tray.isLocked()) return
     reveal()
+    const dictation = startsWriting(text)
+    if (dictation) return void dictate(dictation).catch(failure)
+    if (scribe.active()) {
+      if (stopsWriting(text)) return void scribe.stop('asked')
+      // Something small may happen in between. Anything else moves on to other windows.
+      if (!engine.isSmall(text)) scribe.stop('other')
+    }
+    // "وقفي" while nothing is under way means what can be heard or goes on by itself.
+    if (resting() && arabicControl(text) === 'stop') return quiet()
     // "لما تخلصي ..." joins the list. "وطي الصوت" is done on the side. Anything else replaces what is running.
     const later = working() && laterTasks(text)
     if (later) {
@@ -293,6 +333,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const context = () => ({
     front: engine.front(),
+    ...(watcher.active() && { watching: { chat: watcher.status().chat, ...(watcher.status().why && { asks: watcher.status().why }) } }),
     last: recent().slice(-2).map(({ request, answer, items }) => ({ request, ...(answer && { answer: answer.slice(0, 160) }), ...(items?.length && { listed: items.map(({ name, price }) => [name.slice(0, 60), price].filter(Boolean).join(' · ')) }) })),
   })
 
@@ -311,17 +352,18 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       const result = await doer(steps, {
         request: text, signal,
         tell: (stage, data = {}) => show({ phase: 'running', text: '', doing: { stage, ...data } }),
-        ask: (question) => new Promise((answered) => {
+        ask: (question) => (question.what === 'watch' && settings.get().watchAgreed ? Promise.resolve(true) : new Promise((answered) => {
           const timer = setTimeout(() => current.asking?.(false), ASK_MS)
           current.asking = (yes) => {
             clearTimeout(timer)
+            if (yes === true && question.what === 'watch') settings.set({ watchAgreed: true })
             current.asking = null
             answered(yes === true && alive())
           }
           show({ phase: 'review', text: '', id: 'mine-' + mine.id, question })
           reveal()
           island.setOpen(true)
-        }).finally(() => island.setOpen(false)),
+        }).finally(() => island.setOpen(false))),
       })
       if (!alive()) return
       job = null
@@ -344,9 +386,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     // The window only gets numbers. What they lead to stays here.
     const mineLinks = []
     const link = (it) => {
-      if (!it || !(it.url || it.path)) return it
-      const { url, path, ...shown } = it
-      return { ...shown, n: mineLinks.push({ url, path }) - 1 }
+      if (!it || !(it.url || it.path || it.page)) return it
+      const { url, path, page, ...shown } = it
+      return { ...shown, n: mineLinks.push({ url, path, page }) - 1 }
     }
     const result = { id: mine.id, ...rest, ...(rest.best && { best: link(rest.best) }), ...(rest.others && { others: rest.others.map(link) }), ...(rest.sources && { sources: rest.sources.map(link) }) }
     links.set(mine.id, mineLinks)
@@ -386,13 +428,110 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
 
   // ---- reminders --------------------------------------------------------------------------------
+  function notify(body) {
+    try {
+      if (electron.Notification?.isSupported?.()) new electron.Notification({ title: 'نطّة', body, silent: true }).show()
+    } catch {}
+  }
   function ring(item) {
     ringing = { id: item.id, text: item.text, at: Date.now(), due: item.at, late: item.late === true }
-    try {
-      if (electron.Notification?.isSupported?.()) new electron.Notification({ title: 'نطّة', body: item.text || 'الميعاد جه', silent: true }).show()
-    } catch {}
+    notify(item.text || 'الميعاد جه')
     reveal()
     changed()
+  }
+
+  // ---- "اكتبي ورايا" ------------------------------------------------------------------------------
+  const scribe = createScribe({
+    hear: (samples) => (settings.get().cloud && brain.writes() ? brain.transcribe(wavBytes(samples), { use: 'dictation', limitMs: 15_000 }) : Promise.resolve(null)),
+    type: engine.write, strike: engine.strike, front: () => engine.frontProgram().join(' '),
+    blocked: () => (engine.isTerminal() ? 'terminal' : ''),
+    onState(state, error) {
+      if (error) report.add('writing', error.message)
+      writing = state
+      changed()
+    },
+    onEnd: ({ reason, count }) => (reason === 'terminal' ? say('no-terminal') : reason && reason !== 'other' ? say('written', { count }) : changed()),
+  })
+  /** Opens the page to write on when it was named, or when there is none, and listens. */
+  async function dictate({ app }) {
+    dropJob()
+    end('stopped')
+    if (working()) engine.stop()
+    task = { phase: 'idle', text: '' }
+    note = null
+    if (appWindow.isOpen()) appWindow.minimize()
+    const where = app || (engine.frontProgram().length ? '' : 'word')
+    if (where) {
+      task = { phase: 'running', text: '', at: Date.now(), doing: { stage: 'open-page', name: where } }
+      changed()
+      const page = where === 'notepad' ? null : await saveFile(where === 'word' ? 'إملاء نطّة' : 'عرض نطّة', where === 'word' ? 'docx' : 'pptx', '', { right: true })
+      // Without Office the notepad is still a place to write.
+      if (!page || (await engine.openPath(page.path))) await engine.openApp('notepad')
+      await new Promise((next) => setTimeout(next, 900))
+      task = { phase: 'idle', text: '' }
+    }
+    listener.sleep()
+    scribe.start({ app: where })
+    reveal()
+  }
+
+  // ---- "راقبي كلود" --------------------------------------------------------------------------------
+  /** A window as a few grey dots: enough to see whether something in it still moves. */
+  async function smallPicture(id) {
+    const sources = await electron.desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 128, height: 80 }, fetchWindowIcons: false })
+    const picture = sources.find((source) => source.id.split(':')[1] === String(id))?.thumbnail
+    if (!picture || picture.isEmpty()) return null
+    const bytes = picture.toBitmap()
+    return Array.from({ length: bytes.length / 4 }, (_, i) => (bytes[i * 4] + bytes[i * 4 + 1] * 2 + bytes[i * 4 + 2]) >> 2)
+  }
+  const watcher = createWatcher({
+    brain,
+    tools: {
+      windows: engine.windows, toFront: engine.toFront, clickAt: engine.clickAt, write: engine.write, screen: engine.picture, small: smallPicture,
+      enter: () => engine.strike([0x0d]), idle: () => powerMonitor.getSystemIdleTime(),
+      busy: () => Boolean(job || running || working() || scribe.active() || tray.isLocked() || appWindow.isOpen()),
+    },
+    onState(state) {
+      watching = state
+      changed()
+    },
+    onAsk({ why, chat }) {
+      say('watch-asks', { text: `${chat} محتاجك: ${why}` })
+      notify(`${chat} محتاجك: ${why}`)
+    },
+  })
+  async function startWatch({ chat, brief }, { signal } = {}) {
+    if (!watcher.find(chat)) {
+      await engine.openUrl(CHATS[chat].url, signal)
+      for (let i = 0; i < 30 && !watcher.find(chat); i++) {
+        await new Promise((next) => setTimeout(next, 500))
+        signal?.throwIfAborted()
+      }
+      if (!watcher.find(chat)) return null
+    }
+    if (appWindow.isOpen()) appWindow.minimize()
+    watcher.start({ chat, brief }).then((end) => {
+      if (!end) return
+      say(end.done ? 'done' : 'failed', { text: end.say })
+      notify(end.say)
+    }, (error) => report.add('watch', error.message))
+    return CHATS[chat].name
+  }
+
+  // ---- pictures ---------------------------------------------------------------------------------
+  /** Paints a description: the person's own server first, then a service that needs no key. */
+  async function paint(english, { signal } = {}) {
+    const description = `${english.replace(/[.\s]+$/, '')}. Tasteful and suitable for all ages, highly detailed.`
+    if (token()) {
+      const bytes = await box.draw(keys.code(), description, { signal }).catch(() => (signal?.throwIfAborted(), null))
+      if (bytes?.length > 1000) return bytes
+    }
+    if (settings.get().open) {
+      const query = new URLSearchParams({ width: '1024', height: '1024', nologo: 'true', private: 'true', safe: 'true', seed: String(Math.floor(Math.random() * 1e6)) })
+      const response = await electron.net.fetch(`${testBox ? testBox + '/paint/' : 'https://image.pollinations.ai/prompt/'}${encodeURIComponent(description.slice(0, 900))}?${query}`, { credentials: 'omit', signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]) }).catch(() => (signal?.throwIfAborted(), null))
+      if (response?.ok && /^image\//.test(response.headers.get('content-type') ?? '')) return Buffer.from(await response.arrayBuffer())
+    }
+    throw new BrainError('paint')
   }
 
   /** A small thing while she works on something bigger. It has its own line and its own answer. */
@@ -465,20 +604,22 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     },
   })
   const working = () => ['thinking', 'running'].includes(task.phase)
+  const resting = () => !job && !running && !working() && !['review', 'paused'].includes(task.phase) && !queue?.held
   const listener = createListener({
     isKnown,
     phrases: () => phrasesFor(installed()),
     hearing: createHearing(brain, { mind, context: () => context() }),
     useCloud: () => settings.get().cloud,
     needName: () => settings.get().needName,
-    context: () => ({ asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing) }),
+    onDictation: (sentence) => void scribe.heard(sentence),
+    context: () => ({ dictating: scribe.active(), asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing) }),
     onAwake(on) {
       voice = on ? 'awake' : 'idle'
       island.setCalled(on)
       if (on) {
         reveal()
         // The first contact with a service takes longest. Have it while the person is still talking.
-        if (origins === ORIGINS) for (const provider of brain.connected().slice(0, 3)) electron.session.defaultSession.preconnect({ url: ORIGINS[provider], numSockets: 1 })
+        if (origins === ORIGINS) for (const provider of brain.connected().filter((name) => ORIGINS[name]).slice(0, 3)) electron.session.defaultSession.preconnect({ url: ORIGINS[provider], numSockets: 1 })
       }
       changed()
     },
@@ -493,6 +634,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     onStop: () => stop(),
     onLost: () => say('lost'),
   })
+
+  // Automated checks say a sentence without a voice. Only they have a stand-in for the services.
+  if (origins !== ORIGINS) globalThis.nattaHeard = (text) => listener.heard({ text, samples: new Float32Array(9600) })
 
   function setMic(on) {
     settings.set({ mic: on })
@@ -523,8 +667,16 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     ringing = null
     changed()
   }
+  /** "وقفي" when she is not working: the writing first, then the radio, then the one she looks after. */
+  function quiet() {
+    if (scribe.stop('asked') || radio.stop()) return changed()
+    if (watcher.stop()) return say('watch-off')
+    board.clear()
+    changed()
+  }
   function stop() {
     listener.cancel()
+    if (resting()) return quiet()
     afterwards = []
     ringing = null
     dropJob()
@@ -594,11 +746,53 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   function setKey({ provider, key }) {
     const placed = keys.set(provider, key)
-    brain.forget(placed.provider)
+    brain.forget(placed.account)
     engine.brainChanged()
-    void checkKey(placed.provider)
+    void checkKey(placed.account)
+    void syncKeys()
     changed()
     return placed
+  }
+
+  // ---- "عندك كود؟": the same keys on every computer -------------------------------------------------
+  const box = createKeyBox({ send: (url, options) => electron.net.fetch(url, options), origin: testBox })
+  let codeState = { state: keys.code() ? 'saved' : 'none' }
+  let syncing = Promise.resolve()
+  /** Brings in what is newer there and leaves there what is newer here. */
+  function syncKeys(code = keys.code()) {
+    const run = async () => {
+      if (!code || quitting) return
+      codeState = { state: 'busy' }
+      changed()
+      try {
+        const theirs = await box.read(code)
+        if (keys.code() !== code) keys.setCode(code)
+        const { changed: fresh, all } = keys.adopt(theirs)
+        if (JSON.stringify(Object.entries(all).sort()) !== JSON.stringify(Object.entries(theirs).sort())) await box.write(code, all)
+        for (const account of fresh) {
+          brain.forget(account)
+          if (keys.get(account)) void checkKey(account)
+        }
+        if (fresh.length) engine.brainChanged()
+        codeState = { state: 'ok', count: Object.values(all).filter(({ key }) => key).length, came: fresh.filter((account) => keys.get(account)).length, at: Date.now() }
+      } catch (error) {
+        report.add('key-box', error.code ?? error.message)
+        codeState = { state: error.code === 'code' ? 'wrong' : 'offline' }
+      }
+      changed()
+    }
+    return (syncing = syncing.then(run, run))
+  }
+  async function enterCode(text) {
+    const code = readCode(text)
+    if (!code) return { error: 'shape' }
+    await syncKeys(code)
+    return codeState
+  }
+  function leaveCode() {
+    keys.setCode('')
+    codeState = { state: 'none' }
+    changed()
   }
   function removeKey(provider) {
     keys.remove(provider)
@@ -606,6 +800,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     const { [provider]: _, ...rest } = checks
     checks = rest
     engine.brainChanged()
+    void syncKeys()
     changed()
   }
 
@@ -673,9 +868,12 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       return { ...view(), glass: appWindow.glass(), bounds: appWindow.bounds() }
     },
     'set-key': setKey,
-    'remove-key': (provider) => PROVIDERS.includes(provider) && removeKey(provider),
-    'check-key': (provider) => PROVIDERS.includes(provider) && checkKey(provider),
-    'key-page': (provider) => KEY_PAGES[provider] && shell.openExternal(KEY_PAGES[provider]),
+    'remove-key': (account) => ACCOUNTS.includes(account) && removeKey(account),
+    'check-key': (account) => ACCOUNTS.includes(account) && checkKey(account),
+    'key-page': (provider) => Object.hasOwn(SERVICES, provider) && shell.openExternal(SERVICES[provider].page),
+    'enter-code': (text) => enterCode(text),
+    'leave-code': () => leaveCode(),
+    'sync-keys': () => syncKeys(),
     'mic-privacy': () => platform === 'win32' && shell.openExternal('ms-settings:privacy-microphone'),
     settings(patch) {
       const { atLogin, mic: _mic, ...rest } = patch ?? {}
@@ -710,6 +908,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       const target = links.get(id)?.[n]
       if (target?.url) return engine.openUrl(target.url)
       if (target?.path) return engine.openPath(target.path)
+      if (target?.page) return open(target.page)
     },
     hush: () => hush(),
     stop: () => stop(),
@@ -733,6 +932,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
 
   // A locked or sleeping computer hears nothing and does nothing.
   const away = (reason) => () => {
+    scribe.stop('other')
+    radio.stop()
     tray.lock(reason)
     engine.stop()
     engine.rest()
@@ -751,6 +952,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   powerMonitor.on('suspend', away('sleep'))
   powerMonitor.on('resume', back('sleep'))
   powerMonitor.on('resume', () => reminders.check())
+  const again = setInterval(() => void syncKeys(), 6 * 3_600_000)
+  again.unref?.()
 
   return {
     brain, keys, settings, island, appWindow, tray, fromEngine, request, open, view,
@@ -774,12 +977,17 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
         void brain.warm()
         void engine.refreshApps()
         reminders.check()
+        void syncKeys()
       }, 1500).unref?.()
     },
     async dispose() {
       quitting = true
       listener.cancel()
       dropJob()
+      scribe.stop()
+      watcher.stop()
+      radio.stop()
+      board.close()
       reminders.stop()
       reader.close()
       tray.destroy()

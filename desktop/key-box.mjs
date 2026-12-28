@@ -63,6 +63,11 @@ export function createKeyBox({ send = fetch, origin = '', timeoutMs = 12_000 } =
     return response
   }
   return {
+    /** A picture of an English description, by the person's own server. @returns {Promise<Buffer|null>} */
+    async draw(code, description, { signal } = {}) {
+      const response = await send((origin || addressOf(code).replace(/\/box$/, '')) + '/draw', { method: 'POST', headers: { Authorization: 'Bearer ' + tokenOf(code), 'Content-Type': 'text/plain; charset=utf-8' }, body: description, redirect: 'error', credentials: 'omit', signal: AbortSignal.any([AbortSignal.timeout(40_000), ...(signal ? [signal] : [])]) })
+      return response.ok ? Buffer.from(await response.text(), 'base64') : null
+    },
     async read(code) {
       const response = await call(code, 'GET')
       if (response.status === 204) return {}

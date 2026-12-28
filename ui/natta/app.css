@@ -102,34 +102,75 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .callout p { flex: 1; margin: 0; font-size: 14.5px; line-height: 1.7; color: var(--soft); }
 .callout p b { display: block; color: #fff; font-size: 15.5px; font-weight: 600; }
 
+/* ---- everything she can do ------------------------------------------------------------------- */
+.can { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 11px; }
+.can .panel { padding: 11px 14px 10px; border-radius: 20px; display: grid; gap: 3px; align-content: start; }
+.can b { font-size: 14.5px; font-weight: 600; margin-bottom: 2px; }
+.can button { font: inherit; font-size: 12.8px; line-height: 1.5; padding: 3px 9px; margin: 0 -4px; border-radius: 10px; text-align: start; color: var(--soft); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.can button::before { content: '«'; color: var(--blue); }
+.can button::after { content: '»'; color: var(--blue); }
+.can button:not(:disabled):hover { color: #fff; background: rgba(124, 196, 255, 0.16); }
+
 /* ---- keys ------------------------------------------------------------------------------------- */
-.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
-.keycard { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; align-content: start; gap: 0 11px; padding: 11px 15px 11px; }
-.glyph { width: 36px; height: 36px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; font-weight: 700; direction: ltr; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 10px 20px -12px rgba(0, 0, 0, 0.9); }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; }
+.keycard { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 17px; font: inherit; color: inherit; text-align: start; cursor: pointer; min-width: 0; transition: background 0.2s; }
+.keycard:hover { background: rgba(255, 255, 255, 0.13); }
+.keycard[aria-selected='true'] { box-shadow: inset 0 0 0 1.4px rgba(140, 204, 255, 0.85); background: rgba(124, 196, 255, 0.16); }
+.names { flex: 1; min-width: 0; display: grid; }
+.names b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.names small { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keycard .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); }
+.keycard .dot[data-tone='good'] { background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+.keycard .dot[data-tone='warn'] { background: var(--amber); }
+.keycard .dot[data-tone='bad'] { background: var(--coral); }
+.keycard .dot[data-tone='wait'] { background: var(--blue); animation: beat 0.9s ease-in-out infinite alternate; }
+@keyframes beat { to { opacity: 0.25; } }
+.glyph { flex: none; width: 32px; height: 32px; border-radius: 11px; display: grid; place-items: center; font-size: 16px; font-weight: 700; direction: ltr; color: #fff; background: linear-gradient(150deg, #8fa3c8, #56688f 60%, #394769); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 .glyph[data-of='google'] { background: linear-gradient(150deg, #5aa2ff, #2f6df6 60%, #1c4fd6); }
 .glyph[data-of='nvidia'] { background: linear-gradient(150deg, #a5e04a, #76b900 60%, #4f8200); }
 .glyph[data-of='groq'] { background: linear-gradient(150deg, #ff9a6b, #f55036 60%, #c93318); }
 .glyph[data-of='orcarouter'] { background: linear-gradient(150deg, #58d6e8, #1596b8 60%, #0b6c8c); }
-.glyph[data-of='deepseek'] { background: linear-gradient(150deg, #8291ff, #4d5cf5 60%, #3543d0); }
 .glyph[data-of='openrouter'] { background: linear-gradient(150deg, #c49bff, #8b5cf6 60%, #6a3fd8); }
-.keycard h2 { margin: 0; display: flex; align-items: baseline; gap: 9px; font-size: 17px; font-weight: 600; }
-.keycard h2 small { font-size: 13px; font-weight: 500; color: var(--faint); direction: ltr; }
-.keycard p { grid-column: 1 / -1; margin: 4px 0 0; color: var(--soft); font-size: 13px; line-height: 1.55; }
-.tag { grid-column: 3; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--faint); background: rgba(255, 255, 255, 0.07); }
-.tag::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.tag[data-tone='good'] { color: var(--mint); background: rgba(111, 240, 192, 0.12); }
-.tag[data-tone='warn'] { color: var(--amber); background: rgba(255, 201, 120, 0.13); }
-.tag[data-tone='bad'] { color: var(--coral); background: rgba(255, 143, 134, 0.14); }
-.tag[data-tone='wait'] { color: var(--blue); background: rgba(124, 196, 255, 0.13); }
-.tag[data-tone='wait']::before { animation: beat 0.9s ease-in-out infinite alternate; }
-@keyframes beat { to { opacity: 0.25; } }
-.keyrow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
-.keyrow .hintkey { flex: 1; color: var(--soft); font-size: 14px; direction: ltr; text-align: end; letter-spacing: 0.04em; }
-.secret { flex: 1; min-width: 0; display: flex; align-items: center; height: 44px; padding: 0 16px 0 6px; border-radius: 99px; background: rgba(6, 10, 26, 0.36); box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0 0 0.8px rgba(255, 255, 255, 0.13); transition: box-shadow 0.25s; }
-.secret:focus-within { box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 1.5px rgba(124, 196, 255, 0.85); }
+.glyph[data-of='mistral'] { background: linear-gradient(150deg, #ffc04d, #fa7a1e 60%, #d94810); }
+.glyph[data-of='ollama'] { background: linear-gradient(150deg, #f3f5fa, #aab4c8 60%, #7b879f); color: #1b2233; }
+.glyph[data-of='cohere'] { background: linear-gradient(150deg, #ff9f8c, #d1495b 60%, #8f2f45); }
+.glyph[data-of='agnes'] { background: linear-gradient(150deg, #ff9ad5, #d946a6 60%, #9b2a78); }
+.glyph[data-of='deepgram'] { background: linear-gradient(150deg, #7df5c5, #13c78a 60%, #0a8a62); }
+.glyph[data-of='tavily'] { background: linear-gradient(150deg, #a9d6ff, #4a90f0 60%, #2a5fc0); }
+.glyph[data-of='zai'] { background: linear-gradient(150deg, #8f9bb5, #3c4760 60%, #1d2536); }
+.glyph[data-of='requesty'] { background: linear-gradient(150deg, #c7a6ff, #8b5cf6 60%, #5d34c0); }
+.glyph[data-of='elevenlabs'] { background: linear-gradient(150deg, #ffffff, #c9ced9 60%, #8d96a8); color: #151b2b; }
+.glyph[data-of='fanar'] { background: linear-gradient(150deg, #f0a3b8, #a32047 60%, #6d1230); }
+.glyph[data-of='kilo'] { background: linear-gradient(150deg, #fff07a, #f2c61f 60%, #c79a05); color: #3a2c00; }
+.keydetail { margin-top: 9px; padding: 11px 17px 11px; min-height: 136px; }
+.what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.what b { font-size: 16px; }
+.what p { flex: 0 0 100%; margin: 2px 0 0; color: var(--soft); font-size: 13.5px; line-height: 1.65; }
+.free { padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--mint); background: rgba(111, 240, 192, 0.13); }
+.keyrow { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; }
+.secret { flex: 1; min-width: 200px; display: flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 99px; background: rgba(6, 10, 26, 0.36); box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0 0 0.7px rgba(255, 255, 255, 0.1); }
+.secret:focus-within, .codebox input:focus { box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 1.5px rgba(124, 196, 255, 0.85); }
 .secret input { flex: 1; min-width: 0; height: 100%; outline: none; font-size: 14px; user-select: text; cursor: text; }
 .secret input:not(:placeholder-shown) { direction: ltr; text-align: left; -webkit-text-security: disc; }
-.problem { color: var(--coral) !important; }
+.have { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.mykey { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 5px; padding-inline-start: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); font-size: 13px; }
+.mykey > i { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+.mykey[data-tone='good'] > i { background: var(--mint); }
+.mykey[data-tone='warn'] > i { background: var(--amber); }
+.mykey[data-tone='bad'] > i { background: var(--coral); }
+.mykey small { color: var(--soft); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mykey button { width: 22px; height: 22px; padding: 5px; border-radius: 50%; color: var(--soft); background: rgba(255, 255, 255, 0.08); }
+.mykey button:hover { color: #fff; background: rgba(255, 143, 134, 0.35); }
+.problem { margin: 8px 2px 0; font-size: 13.5px; color: var(--coral) !important; }
+.problem[data-soft='true'] { color: var(--blue) !important; }
+.codebox { display: flex; align-items: center; gap: 10px; margin-top: 9px; padding: 9px 17px; }
+.codebox > div { flex: 1; min-width: 0; display: grid; }
+.codebox b { font-size: 15px; }
+.codebox small { font-size: 12.5px; color: var(--soft); }
+.codebox[data-tone='bad'] small { color: var(--coral); }
+.codebox[data-tone='good'] small { color: var(--mint); }
+.codebox input { width: 318px; height: 38px; padding: 0 14px; border-radius: 99px; outline: none; font: 600 13.5px ui-monospace, Consolas, monospace; letter-spacing: 0.04em; text-align: center; text-transform: uppercase; background: rgba(6, 10, 26, 0.36); box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0 0 0.7px rgba(255, 255, 255, 0.1); user-select: text; }
+.codebox input::placeholder { color: rgba(206, 219, 250, 0.25); }
 .fine { margin: 12px 4px 0; color: var(--faint); font-size: 13px; line-height: 1.75; }
 
 /* ---- choices ---------------------------------------------------------------------------------- */
@@ -163,6 +204,4 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .link { color: var(--blue); font-size: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(124, 196, 255, 0.35); }
 .link:hover { color: #fff; }
 
-.keys .secret { height: 38px; }
-.keys button { height: 38px; padding: 0 13px; font-size: 13px; }
-.keys { gap: 10px; margin-top: 12px; }
+.keydetail .button, .codebox .button { height: 38px; padding: 0 15px; font-size: 13.5px; }

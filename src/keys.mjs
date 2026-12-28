@@ -8,14 +8,18 @@ const SHAPES = [
   ['groq', /gsk_\w{20,}/],
   ['nvidia', /nvapi-[\w-]{20,}/],
   ['orcarouter', /sk-orca[\w-]{16,}/],
-  ['deepseek', /sk-[0-9a-f]{32}(?![\w-])/],
+  ['tavily', /tvly-[\w-]{16,}/],
+  ['elevenlabs', /\bsk_[0-9a-f]{40,}\b/],
+  ['requesty', /rqsty-sk-[\w./+=-]{16,}/],
+  ['deepgram', /^[0-9a-f]{40}$/],
 ]
-// Real keys of services Natta does not use. Saying so beats "wrong key".
+// Real keys of services Natta does not use, because they take money. Saying so beats "wrong key".
 const OTHERS = [
   ['OpenAI', /sk-(?:proj|svcacct|admin)-[\w-]{20,}/],
   ['Claude', /sk-ant-[\w-]{20,}/],
   ['xAI', /xai-\w{20,}/],
   ['Hugging Face', /hf_\w{20,}/],
+  ['DeepSeek', /sk-[0-9a-f]{32}(?![\w-])/],
 ]
 
 /** The key inside whatever was pasted: "GEMINI_API_KEY=AIza...", quotes, line breaks and all. */

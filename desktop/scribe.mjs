@@ -1,0 +1,121 @@
+// "نطة اكتبي ورايا": everything that is said is written into the program in front, sentence by sentence and
+// in the order it was said, until "خلاص كتابة". What sounds like an instruction about the text is done.
+import { writes } from '../src/writing.mjs'
+
+const SILENCE_MS = 6 * 60_000
+const ENTER = 0x0d
+const BACKSPACE = 0x08
+const CONTROL = 0x11
+const MOST_BACK = 900
+
+/**
+ * @param {object} tools
+ * `hear(samples)` the exact words or null; `type(text)`; `strike(codes, held)`; `front()` what the program
+ * in front calls itself; `blocked()` a reason why nothing may be written there, or ''.
+ */
+export function createScribe({ hear, type, strike, front = () => '', blocked = () => '', onState = () => {}, onEnd = () => {}, now = Date.now, timers = { set: setTimeout, clear: clearTimeout } }) {
+  let on = null
+  let line = Promise.resolve()
+  let quiet = null
+  const publish = (more = {}) => {
+    if (on) Object.assign(on.view, more)
+    onState(on ? { ...on.view } : null)
+  }
+  function wait(current) {
+    timers.clear(quiet)
+    quiet = timers.set(() => on === current && stop('quiet'), SILENCE_MS)
+    quiet?.unref?.()
+  }
+
+  async function put(current, text) {
+    // A line break is the Enter key. Programs treat a typed line-feed in every way there is.
+    for (const [i, part] of text.split('\n').entries()) {
+      if (on !== current) return
+      if (i) await strike([ENTER])
+      if (part) await type(part)
+    }
+    current.pieces.push(text)
+    current.before = (current.before + text).slice(-20)
+  }
+  async function act(current, action) {
+    if (on !== current) return
+    const problem = blocked()
+    if (problem) return stop(problem)
+    if (action.undo) {
+      const last = current.pieces.pop()
+      if (!last) return
+      const length = Math.min(MOST_BACK, [...last].length)
+      for (let left = length; left > 0 && on === current; left -= 60) await strike(Array(Math.min(60, left)).fill(BACKSPACE))
+      current.before = current.pieces.join('').slice(-20)
+      return publish({ text: '', did: 'undo' })
+    }
+    if (action.slide) {
+      // In PowerPoint this is a new slide, in a document a new page.
+      await strike(/power ?point|impress|بوربوينت/i.test(front()) ? [0x4d] : [ENTER], [CONTROL])
+      Object.assign(current, { pieces: [], before: '' })
+      return publish({ text: '', did: 'slide' })
+    }
+    if (action.next) {
+      await strike(/power ?point|impress/i.test(front()) ? [ENTER] : [0x28], /power ?point|impress/i.test(front()) ? [CONTROL] : [])
+      Object.assign(current, { pieces: [], before: '' })
+      return publish({ text: '', did: 'next' })
+    }
+    if (action.keys) {
+      await strike(action.keys, action.held)
+      if (action.drop === 'word') current.pieces.length = 0
+      return publish({ text: '', did: action.say ?? 'done' })
+    }
+    if (!action.text) return
+    await put(current, action.text)
+    current.view.count++
+    publish({ text: action.text.trim(), did: '' })
+  }
+
+  function start({ app = '' } = {}) {
+    stop()
+    on = { pieces: [], before: '', view: { text: '', did: '', app, count: 0, since: now(), hearing: false } }
+    wait(on)
+    publish()
+  }
+  function stop(reason = '') {
+    if (!on) return false
+    const { count } = on.view
+    on = null
+    timers.clear(quiet)
+    publish()
+    onEnd({ reason, count })
+    return true
+  }
+
+  return {
+    start, stop,
+    active: () => Boolean(on),
+    /** One finished sentence. Recordings are turned into words side by side, and written one after the other. */
+    heard({ text, samples }) {
+      const current = on
+      if (!current) return line
+      wait(current)
+      // "سطر جديد", "خلاص كتابة": the small recognizer is good enough for these, and nobody has to wait.
+      const quick = writes(text ?? '', { before: current.before })
+      if (quick.stop) return void stop('asked')
+      const command = !quick.text || /^[\s.،؟!:؛()-]+$/.test(quick.text)
+      const exact = command ? null : hear(samples).catch(() => null)
+      if (exact) publish({ hearing: true })
+      line = line.then(async () => {
+        if (on !== current) return
+        if (command) return act(current, quick)
+        const words = (await exact) ?? text
+        if (on !== current) return
+        current.view.hearing = false
+        const better = writes(words, { before: current.before })
+        if (better.stop) return void stop('asked')
+        await act(current, better)
+      }).catch((error) => {
+        if (on === current) publish({ hearing: false, did: 'failed' })
+        onState(on ? { ...on.view } : null, error)
+      })
+      return line
+    },
+    idle: () => line,
+  }
+}

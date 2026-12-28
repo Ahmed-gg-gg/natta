@@ -61,6 +61,10 @@ export function windowsApi() {
   const showWindow = user.func('int ShowWindowAsync(uintptr_t, int)')
   const front = user.func('int SetForegroundWindow(uintptr_t)')
   const allow = user.func('int AllowSetForegroundWindow(uint32_t)')
+  const join = user.func('int AttachThreadInput(uint32_t, uint32_t, int)')
+  const raise = user.func('int BringWindowToTop(uintptr_t)')
+  const tap = user.func('void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)')
+  const thread = koffi.load('kernel32.dll').func('uint32_t GetCurrentThreadId()')
   const text = (read, id, size) => {
     const buffer = Buffer.alloc(size * 2)
     return buffer.toString('utf16le', 0, read(id, buffer, size) * 2)
@@ -121,7 +125,25 @@ export function windowsApi() {
     minimize: (id) => showWindow(root(id, 3) || id, 6),
     maximize: (id) => showWindow(root(id, 3) || id, 3),
     restore: (id) => showWindow(id, 9),
-    focus: (id) => front(id),
+    focus(id) {
+      const there = () => root(foreground(), 2) === id
+      if (there() || (front(id) && there())) return true
+      // Windows lets only the program in front give the front away. Belong to it for a moment.
+      const [mine, its] = [thread(), owner(foreground(), Buffer.alloc(4))]
+      const joined = its && its !== mine && join(mine, its, 1)
+      try {
+        raise(id)
+        front(id)
+      } finally {
+        if (joined) join(mine, its, 0)
+      }
+      if (there()) return true
+      // While Alt is held down everybody may.
+      tap(0x12, 0, 0, 0)
+      front(id)
+      tap(0x12, 0, 2, 0)
+      return there()
+    },
     focused: () => root(foreground(), 2),
     // Whatever is opened next may take the front itself.
     allowFront: () => Boolean(allow(0xffffffff)),
@@ -257,6 +279,23 @@ export function createWindowControl({ platform = process.platform, pid = process
       // Nothing went wrong, and "اقفلي كروم وافتحي إيدج" can go on.
       if (!mine.length) return { message: 'That program is not open.' }
       return { message: (await shut(mine, signal)) ? `Closed · ${name}` : STILL_OPEN }
+    },
+    /** Every ordinary window, the one in front first. */
+    all() {
+      try {
+        return others().map(({ id, title, process, small }) => ({ id, title, process, small }))
+      } catch {
+        return []
+      }
+    },
+    focus(id) {
+      try {
+        const api = native()
+        if (api.list().find((item) => item.id === id)?.small) api.restore(id)
+        return Boolean(api.focus(id))
+      } catch {
+        return false
+      }
     },
     /** What the program in front calls itself. */
     frontNames() {

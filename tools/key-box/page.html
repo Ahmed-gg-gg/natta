@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>مفاتيح نطّة</title>
+<style>
+:root { --ink: #eef4ff; --soft: rgba(214, 226, 252, 0.74); --faint: rgba(206, 219, 250, 0.5); --blue: #7cc4ff; --mint: #6ff0c0; --coral: #ff9a90; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.7 'Segoe UI', Tahoma, 'Noto Sans Arabic', system-ui, sans-serif; background: #0b1226 fixed no-repeat; background-image: radial-gradient(900px 620px at 85% -8%, #27509cc0 0, transparent 70%), radial-gradient(760px 640px at 0% 30%, #4a2f8690 0, transparent 70%); }
+main { max-width: 1060px; margin: 0 auto; padding: 34px 18px 60px; }
+h1 { margin: 0; font-size: 30px; }
+p { margin: 0; color: var(--soft); }
+button, input { font: inherit; color: inherit; border: 0; }
+.panel { background: linear-gradient(150deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05)); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 22px; }
+.main, .get { display: inline-flex; align-items: center; justify-content: center; height: 42px; padding: 0 18px; border-radius: 99px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; color: #0a1a33; background: linear-gradient(180deg, #c5e4ff, #6db4ff); }
+.main:disabled { opacity: 0.45; cursor: default; }
+.get { height: 36px; padding: 0 14px; font-size: 14px; color: var(--ink); background: rgba(255, 255, 255, 0.12); }
+.get:hover { background: rgba(255, 255, 255, 0.2); }
+input { min-width: 0; height: 42px; padding: 0 16px; border-radius: 99px; background: rgba(4, 8, 22, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); outline: none; direction: ltr; text-align: left; }
+input::placeholder { color: var(--faint); direction: rtl; text-align: right; }
+input:focus { box-shadow: inset 0 0 0 1.6px var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#door { max-width: 560px; margin: 9vh auto 0; padding: 30px 28px; display: grid; gap: 14px; }
+#code { height: 50px; text-align: center; text-transform: uppercase; font: 600 clamp(12.5px, 3.7vw, 17px) ui-monospace, Consolas, monospace; }
+#code::placeholder { direction: ltr; text-align: center; }
+.say { min-height: 1.7em; font-size: 15px; }
+.say[data-tone='bad'] { color: var(--coral); }
+.say[data-tone='good'] { color: var(--mint); }
+#box header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 18px; }
+#box header div { flex: 1 1 320px; }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 13px; }
+article { padding: 15px 17px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; }
+article header { display: flex; align-items: center; gap: 10px; margin: 0 !important; }
+article b { font-size: 17px; }
+article header small { color: var(--faint); direction: ltr; }
+.free { margin-inline-start: auto; padding: 1px 10px; border-radius: 99px; font-size: 12.5px; color: var(--mint); background: rgba(111, 240, 192, 0.13); white-space: nowrap; }
+article p { font-size: 14px; line-height: 1.65; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; height: 38px; font-size: 14px; }
+.row .main { height: 38px; padding: 0 15px; font-size: 14px; }
+.have { display: flex; flex-wrap: wrap; gap: 7px; }
+.have span { display: inline-flex; align-items: center; gap: 8px; height: 31px; padding-inline: 12px 5px; border-radius: 99px; font-size: 13.5px; background: rgba(111, 240, 192, 0.12); }
+.have i { direction: ltr; font-style: normal; }
+.have button { height: 23px; padding: 0 9px; border-radius: 99px; font-size: 12.5px; cursor: pointer; background: rgba(255, 255, 255, 0.12); }
+.have button:hover { background: rgba(255, 143, 134, 0.4); }
+.wrong { color: var(--coral) !important; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <form id="door" class="panel">
+    <h1>مفاتيح نطّة</h1>
+    <p>اكتب الكود بتاعك عشان تفتح الصندوق. من غيره محدش يقدر يشوف حاجة هنا.</p>
+    <input id="code" autocomplete="off" spellcheck="false" maxlength="60" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" aria-label="الكود">
+    <button class="main">افتح</button>
+    <p class="say" id="doorsay" role="status"></p>
+  </form>
+  <section id="box" hidden>
+    <header><div><h1>مفاتيح نطّة</h1><p class="say" id="say" role="status"></p></div><button class="get" id="shut" type="button">اقفل الصندوق</button></header>
+    <div id="list"></div>
+  </section>
+</main>
+<script type="module">
+/* SERVICES */
+/* KEYS */
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const $ = (id) => document.getElementById(id)
+const make = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const utf8 = new TextEncoder()
+const readCode = (text) => {
+  const plain = String(text).toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return plain.length === 25 && [...plain].every((letter) => LETTERS.includes(letter)) ? plain : ''
+}
+// The same lock as in Natta: desktop/key-box.mjs. The code and the keys never leave this page unlocked.
+async function derive(code, use) {
+  const base = await crypto.subtle.importKey('raw', utf8.encode(code), 'HKDF', false, ['deriveBits'])
+  return crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('natta key box 1'), info: utf8.encode(use) }, base, 256)
+}
+const locker = async (code) => crypto.subtle.importKey('raw', await derive(code, 'keys'), 'AES-GCM', false, ['encrypt', 'decrypt'])
+const pack = (bytes) => btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const unpack = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (letter) => letter.charCodeAt(0))
+async function call(code, method, body) {
+  const response = await fetch('/box', { method, headers: { Authorization: 'Bearer ' + pack(await derive(code, 'token')) }, ...(body && { body }) }).catch(() => null)
+  if (!response) throw Error('مفيش نت. جرّب تاني.')
+  if (response.status === 401) throw Error('الكود ده مش صحيح. راجعه تاني.')
+  if (!response.ok) throw Error('السيرفر مردش. جرّب تاني بعد شوية.')
+  return response
+}
+async function read(code) {
+  const response = await call(code, 'GET')
+  if (response.status === 204) return {}
+  const bytes = unpack(await response.text())
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await locker(code), bytes.slice(12))))
+}
+async function write(code, data) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await locker(code), utf8.encode(JSON.stringify(data))))
+  const all = new Uint8Array(12 + sealed.length)
+  all.set(iv)
+  all.set(sealed, 12)
+  await call(code, 'PUT', pack(all))
+}
+
+let code = ''
+let keys = {}
+const cards = {}
+const accounts = (id) => Array.from({ length: MOST_KEYS }, (_, i) => (i ? `${id}:${i + 1}` : id))
+const tell = (text, tone = '') => Object.assign($('say'), { textContent: text }).setAttribute('data-tone', tone)
+const count = () => Object.values(keys).filter(({ key }) => key).length
+const counted = (n) => (n ? `محفوظ ${n === 1 ? 'مفتاح واحد' : n === 2 ? 'مفتاحين' : n < 11 ? n + ' مفاتيح' : n + ' مفتاح'} على سيرفرك، ومتشفّرين.` : 'الصندوق فاضي. الصق أول مفتاح.')
+
+/** Changes one thing in what is on the server now, which another device may have changed meanwhile. */
+async function change(account, key) {
+  const now = await read(code)
+  keys = { ...now, [account]: { key, at: Date.now() } }
+  await write(code, keys)
+}
+async function save(id) {
+  const { input, button, wrong } = cards[id]
+  const found = readKey(input.value)
+  wrong.textContent = ''
+  if (!input.value.trim()) return input.focus()
+  if (found.other) return void (wrong.textContent = `ده مفتاح ${found.other}، ودي خدمة بفلوس، فنطّة مش بتستخدمها.`)
+  if (!found.key) return void (wrong.textContent = `ده مش شكل مفتاح. ${SERVICES[id].starts}.`)
+  const target = found.provider && SERVICES[found.provider] ? found.provider : id
+  button.disabled = true
+  try {
+    keys = await read(code)
+    const mine = accounts(target)
+    if (mine.some((account) => keys[account]?.key === found.key)) wrong.textContent = 'المفتاح ده محفوظ قبل كده.'
+    else {
+      const place = mine.find((account) => !keys[account]?.key)
+      if (!place) wrong.textContent = `عندك ${MOST_KEYS} مفاتيح للخدمة دي، وده الحد. شيل واحد الأول.`
+      else {
+        await change(place, found.key)
+        input.value = ''
+        tell((target === id ? `اتحفظ مفتاح ${SERVICES[target].name}. ` : `ده مفتاح ${SERVICES[target].name}، فحطيته في مكانه. `) + counted(count()), 'good')
+      }
+    }
+  } catch (error) {
+    wrong.textContent = error.message
+  }
+  button.disabled = false
+  render()
+}
+async function remove(account) {
+  tell('لحظة واحدة…')
+  try {
+    await change(account, '')
+    tell('اتشال. ' + counted(count()), 'good')
+  } catch (error) {
+    tell(error.message, 'bad')
+  }
+  render()
+}
+for (const [id, { name, full, free, about, how, page }] of Object.entries(SERVICES)) {
+  const input = make('input', { autocomplete: 'off', spellcheck: false, maxLength: 600, placeholder: 'الصق المفتاح هنا' })
+  input.setAttribute('aria-label', 'مفتاح ' + name)
+  const button = make('button', { className: 'main', type: 'button', textContent: 'احفظ', onclick: () => save(id) })
+  const have = make('div', { className: 'have' })
+  const wrong = make('p', { className: 'wrong' })
+  input.addEventListener('keydown', (event) => event.key === 'Enter' && save(id))
+  cards[id] = { input, button, have, wrong }
+  $('list').append(make('article', { className: 'panel' }, make('header', {}, make('b', { textContent: name }), make('small', { textContent: full }), make('span', { className: 'free', textContent: free })), make('p', { textContent: `${about} ${how}` }), make('div', {}, make('a', { className: 'get', href: page, target: '_blank', rel: 'noopener noreferrer', textContent: 'هات المفتاح ↗' })), make('div', { className: 'row' }, input, button), have, wrong))
+}
+function render() {
+  for (const [id, { have }] of Object.entries(cards)) have.replaceChildren(...accounts(id).filter((account) => keys[account]?.key).map((account) => make('span', {}, make('i', { textContent: '•••• ' + keys[account].key.slice(-4) }), make('button', { type: 'button', textContent: 'شيل', onclick: () => remove(account) }))))
+}
+async function open(text) {
+  const typed = readCode(text)
+  const tellDoor = (words, tone = '') => Object.assign($('doorsay'), { textContent: words }).setAttribute('data-tone', tone)
+  if (!typed) return tellDoor('الكود 25 حرف ورقم. راجعه تاني.', 'bad')
+  tellDoor('بفتح…')
+  try {
+    keys = await read(typed)
+    code = typed
+    sessionStorage.setItem('code', typed)
+    $('code').value = ''
+    tellDoor('')
+    $('door').hidden = true
+    $('box').hidden = false
+    tell(counted(count()), count() ? 'good' : '')
+    render()
+  } catch (error) {
+    tellDoor(error.message, 'bad')
+  }
+}
+$('door').addEventListener('submit', (event) => (event.preventDefault(), open($('code').value)))
+$('shut').addEventListener('click', () => {
+  code = ''
+  keys = {}
+  sessionStorage.removeItem('code')
+  $('box').hidden = true
+  $('door').hidden = false
+  render()
+})
+// A page that is loaded again in the same tab stays open. Closing the tab forgets the code.
+const before = sessionStorage.getItem('code')
+if (before) open(before)
+</script>
+</html>

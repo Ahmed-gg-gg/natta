@@ -6,9 +6,11 @@ const FILE = 'natta.json'
 export const DEFAULTS = Object.freeze({
   mic: true, // the microphone stays open from the first start
   device: '', // microphone id, or the best one
-  needName: true, // only sentences with "يا نطة" count
+  needName: true, // only sentences with "نطة" count
   cloud: true, // a connected model listens again to sentences meant for her
   policy: 'turbo', // turbo: asks only before risky steps; smart: asks more; always: asks every time
+  open: true, // the services that answer without a key may be asked
+  watchAgreed: false, // knows that other assistants do not want to be operated by a program
   openPages: true, // after a comparison the pages of the best choices open in the browser
   atLogin: true,
   hideInFullscreen: true,

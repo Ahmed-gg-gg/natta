@@ -1,5 +1,5 @@
 // Which face the island shows. Pure rules, so they can be tested without a window.
-import { askText, doingText, doneText, engineText, NOTE, NOTE_TITLE, workText } from './copy.mjs'
+import { askText, doingText, doneText, engineText, NOTE, NOTE_TITLE, workText, writingText } from './copy.mjs'
 
 // One line fits in the bar. Longer sentences get a card.
 export const LINE = 40
@@ -38,9 +38,14 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   if (task.phase === 'paused') return { kind: 'paused', size: 'card', title: 'وقفت', text: engineText(task.text), key: 'paused' }
   if (open) return { kind: 'open', size: 'card', title: 'أمرك', text: '', key: 'open' }
   if (voice === 'awake') return { kind: 'awake', size: 'wide', title: 'سامعاك…', key: 'awake' }
+  if (view.writing && voice !== 'understanding') return { kind: 'writing', size: 'wide', title: writingText(view.writing), key: 'writing' }
   if (voice === 'understanding') return { kind: 'understanding', size: 'wide', title: 'بفهم كلامك…', key: 'understanding' }
   // Something small that she did on the side.
-  if (note?.text) {
+  if (note?.code === 'watch-asks') {
+    const key = 'note' + note.id
+    const until = note.at + stays(note.text, 9000)
+    if (!seen(key) && now < until) return { kind: 'ringing', quietly: true, size: 'card', title: 'محتاجاك في حاجة', text: note.text, key, until }
+  } else if (note?.text) {
     const failed = note.code === 'failed'
     const face = told(failed, failed ? engineText(note.text) : doneText(note), 'note' + note.id, note.at)
     if (!seen(face.key) && now < face.until) return face
@@ -60,6 +65,8 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
     if (!seen(face.key) && now < face.until) return face
   }
   const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'
-  return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title: 'نطّة', quiet, key: 'idle' }
+  // What goes on by itself while she waits.
+  const title = view.watching?.why ? `${view.watching.chat} محتاجك` : view.watching ? `بتابع ${view.watching.chat}` : view.radio ? `♪ ${view.radio}` : 'نطّة'
+  return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title, quiet, busy: Boolean(view.watching || view.radio), key: 'idle' }
 }
 

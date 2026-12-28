@@ -30,7 +30,7 @@ export const HEARING_PROMPT = [
   'The speaker is usually Egyptian. Write the exact words in Egyptian Arabic, in Arabic letters. Do not translate, correct, answer or add anything.',
   'Write the names of apps, sites and people the way they are normally written (يوتيوب, جوجل, واتساب, كروم, فيسبوك). Write numbers as digits.',
   'The name can sound like نقطة, نطا or نتة. When it is used to call the assistant write it as نطة.',
-  'Typical requests: "يا نطة افتحي يوتيوب", "وطي الصوت شوية", "دوري على سعر الدهب", "اقفلي الجهاز بعد ساعة". Other requests are just as likely.',
+  'Typical requests: "نطة افتحي يوتيوب", "يا نطة اكتبي ورايا", "وطي الصوت شوية", "دوري على سعر الدهب", "اقفلي الجهاز بعد ساعة". Other requests are just as likely.',
   'Return only JSON: {"text":"the words","called":true}. "called" is true only when the speaker calls the assistant by name. If nobody speaks clearly return {"text":"","called":false}.',
 ].join('\n')
 
@@ -38,7 +38,7 @@ export const HEARING_PROMPT = [
 const TOGETHER = 'After writing the words down, also decide what to do for them, exactly as described below, and add it to the same JSON: {"text":"the words","called":true,"steps":[...]}. Leave steps out when nobody speaks clearly.\n\n'
 // Words a service that only writes down speech should expect. It reads this as the text before, so it
 // is left out while it is not certain that anybody called her: it would hear the name everywhere.
-const HINT = 'يا نطة افتحي يوتيوب. يا نطة شغلي سورة البقرة. يا نطة دوري على سماعة بلوتوث. وطي الصوت شوية. ابعتي لأحمد على الواتساب. اقفلي الجهاز.'
+const HINT = 'نطة افتحي يوتيوب. نطة شغلي سورة البقرة. نطة اكتبي ورايا. نطة دوري على سماعة بلوتوث. وطي الصوت شوية. ابعتي لأحمد على الواتساب. اقفلي الجهاز.'
 const HELP_MS = 900
 
 export function createHearing(brain, { mind = null, context = () => ({}) } = {}) {

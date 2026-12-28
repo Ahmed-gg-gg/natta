@@ -1,4 +1,5 @@
-// Small answers that public services give without an account: the weather and exchange rates.
+// Small answers that public services give without an account: the weather, money, prayer times, football,
+// holidays, free games, verses and radio stations. All of them were tried before they came in here.
 import { normalizeArabic, hasArabic } from '../src/arabic.mjs'
 
 // The places people ask about most, so that no second service has to know them.
@@ -111,7 +112,117 @@ export function createFacts({ getJson, region }) {
       sources: [{ site: 'exchangerate-api.com', url: 'https://www.exchangerate-api.com' }],
     }
   }
-  return { weather, money, gold, prayer }
+
+  // ---- football: TheSportsDB, whose public key is 123 ------------------------------------------------
+  const SPORTS = 'https://www.thesportsdb.com/api/v1/json/123/'
+  const SPORTS_SOURCE = [{ site: 'thesportsdb.com', url: 'https://www.thesportsdb.com' }]
+  const LEAGUES = { 'egyptian premier league': [4829, 'الدوري المصري'], 'english premier league': [4328, 'الدوري الإنجليزي'], 'spanish la liga': [4335, 'الدوري الإسباني'], 'italian serie a': [4332, 'الدوري الإيطالي'], 'german bundesliga': [4331, 'الدوري الألماني'], 'french ligue 1': [4334, 'الدوري الفرنسي'], 'uefa champions league': [4480, 'دوري أبطال أوروبا'], 'saudi pro league': [4668, 'الدوري السعودي'] }
+  const leagueOf = (name) => Object.entries(LEAGUES).find(([key]) => key === name.toLowerCase() || key.includes(name.toLowerCase().replace(/^the /, '')) || name.toLowerCase().includes(key))?.[1] ?? null
+  const arabic = (team) => TEAMS[team] ?? team
+  const kickoff = (event) => new Date(/Z|[+-]\d\d:/.test(event.strTimestamp ?? '') ? event.strTimestamp : `${event.strTimestamp ?? event.dateEvent + 'T' + (event.strTime || '00:00:00')}Z`)
+  const scored = (event) => event.intHomeScore !== null && event.intHomeScore !== undefined && event.intHomeScore !== ''
+  const dayOf = (at, now) => {
+    const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000)
+    return { '-1': 'امبارح', 0: 'النهارده', 1: 'بكرة', 2: 'بعد بكرة' }[days] ?? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(at)
+  }
+  const hour = (at) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(at)
+  const score = (event) => `${arabic(event.strHomeTeam)} ${event.intHomeScore} - ${event.intAwayScore} ${arabic(event.strAwayTeam)}`
+  async function football({ what = 'match', team = '', league = '' }, { signal, now = new Date() } = {}) {
+    const get = (path) => getJson(SPORTS + path, { signal })
+    if (what !== 'match' || !team) {
+      const [id, name] = leagueOf(league || 'egyptian premier league') ?? []
+      if (!id) return { ok: false, text: 'مش عارفة الدوري ده.' }
+      if (what === 'table') {
+        const season = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1
+        const { table } = await get(`lookuptable.php?l=${id}&s=${season}-${season + 1}`)
+        if (!table?.length) return { ok: false, text: `مش لاقية ترتيب ${name} دلوقتي.` }
+        return { ok: true, text: `${arabic(table[0].strTeam)} أول ${name} بـ ${table[0].intPoints} نقطة.`, points: table.slice(0, 8).map((row) => `${row.intRank}. ${arabic(row.strTeam)} · ${row.intPoints} نقطة من ${row.intPlayed} ماتش`), sources: SPORTS_SOURCE }
+      }
+      const { events } = await get(`eventsday.php?d=${now.toISOString().slice(0, 10)}&l=${id}`)
+      if (!events?.length) return { ok: true, text: `مفيش ماتشات النهارده في ${name}.`, sources: SPORTS_SOURCE }
+      return { ok: true, text: `ماتشات ${name} النهارده:`, points: events.slice(0, 10).map((event) => (scored(event) ? score(event) : `${arabic(event.strHomeTeam)} × ${arabic(event.strAwayTeam)} الساعة ${hour(kickoff(event))}`)), sources: SPORTS_SOURCE }
+    }
+    const { teams } = await get(`searchteams.php?t=${encodeURIComponent(team)}`)
+    const clubs = (teams ?? []).filter(({ strSport }) => strSport === 'Soccer')
+    // Clubs share names. The one of this country is meant, and not the women or the second team.
+    const club = clubs.find(({ strCountry, strTeam }) => strCountry === region.country && !/women|ladies|u\d\d|\bII\b/i.test(strTeam)) ?? clubs[0]
+    if (!club) return { ok: false, text: `مش لاقية فريق اسمه ${team}.` }
+    const [last, next] = await Promise.all([get(`eventslast.php?id=${club.idTeam}`).then(({ results }) => results), get(`eventsnext.php?id=${club.idTeam}`).then(({ events }) => events)].map((one) => one.then((list) => list ?? [], () => (signal?.throwIfAborted(), []))))
+    const events = [...new Map([...last, ...next].map((event) => [event.idEvent, event])).values()].map((event) => ({ ...event, at: kickoff(event) })).sort((a, b) => a.at - b.at)
+    const done = events.filter((event) => event.at <= now && scored(event)).at(-1)
+    const coming = events.find((event) => event.at > now)
+    if (!done && !coming) return { ok: false, text: `مش لاقية ماتشات لـ ${arabic(club.strTeam)} دلوقتي.` }
+    // A match with a score that began less than two hours ago may still be going on.
+    const live = done && now - done.at < 125 * 60_000 && !/finished|^ft$|aet|pen/i.test(done.strStatus ?? '')
+    const nextText = coming ? `الماتش الجاي: ${arabic(coming.strHomeTeam)} × ${arabic(coming.strAwayTeam)}، ${dayOf(coming.at, now)} الساعة ${hour(coming.at)}.` : ''
+    return {
+      ok: true, text: done ? `${live ? 'الماتش شغال دلوقتي' : `آخر ماتش ${dayOf(done.at, now)}`}: ${score(done)}.` : nextText,
+      points: [done && arabicCup(done.strLeague), done && nextText].filter(Boolean), sources: SPORTS_SOURCE,
+    }
+  }
+  const arabicCup = (name) => Object.entries(LEAGUES).find(([key]) => key === name?.toLowerCase())?.[1][1] ?? CUPS[name] ?? name ?? ''
+
+  const COINS = { bitcoin: 'البيتكوين', ethereum: 'الإيثريوم', tether: 'التيثر', solana: 'السولانا', ripple: 'الريبل', dogecoin: 'الدوج كوين', binancecoin: 'بي إن بي', cardano: 'الكاردانو', tron: 'الترون', 'the-open-network': 'التون' }
+  async function crypto({ coin = 'bitcoin' }, { signal } = {}) {
+    const id = coin.toLowerCase().trim().replace(/\s+/g, '-')
+    const data = await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd,egp&include_24hr_change=true`, { signal })
+    const price = data[id]
+    if (!(price?.usd > 0)) return { ok: false, text: 'مش لاقية العملة دي.' }
+    const change = price.usd_24h_change ?? 0
+    return { ok: true, text: `${COINS[id] ?? coin} دلوقتي بـ ${show(price.usd)} دولار${price.egp ? `، يعني ${show(price.egp)} جنيه` : ''}. ${Math.abs(change) < 0.1 ? 'ثابت' : `${change > 0 ? 'طالع' : 'نازل'} ${Math.abs(change).toFixed(1)}%`} في آخر يوم.`, sources: [{ site: 'coingecko.com', url: `https://www.coingecko.com/en/coins/${id}` }] }
+  }
+
+  async function holidays(_step, { signal, now = new Date() } = {}) {
+    const list = await getJson(`https://date.nager.at/api/v3/NextPublicHolidays/${region.code}`, { signal })
+    const days = list.filter(({ date }) => new Date(date + 'T23:59') >= now).map(({ date, localName, name }) => ({ name: HOLIDAYS[name] ?? (hasArabic(localName) ? localName : HOLIDAYS[localName] ?? localName), at: new Date(date + 'T12:00') }))
+    if (!days.length) return { ok: false, text: 'مش لاقية الإجازات الجاية.' }
+    const [first, ...rest] = days
+    return { ok: true, text: `الإجازة الجاية ${first.name}، ${dayOf(first.at, now)}.`, points: [...rest.slice(0, 5).map(({ name, at }) => `${name} · ${dayOf(at, now)}`), 'المواعيد دي ممكن تتنقل بقرار من الحكومة.'], sources: [{ site: 'date.nager.at', url: 'https://date.nager.at' }] }
+  }
+
+  /** Games that cost money on other days and are given away now. */
+  async function games(_step, { signal } = {}) {
+    const list = await getJson('https://www.gamerpower.com/api/giveaways?platform=pc&type=game&sort-by=popularity', { signal })
+    const found = (Array.isArray(list) ? list : []).filter(({ status, title }) => status !== 'Expired' && title).slice(0, 5).map(({ title, worth, open_giveaway_url: url, platforms, end_date: end }) => {
+      const store = /\(([^)]+)\)/.exec(title)?.[1] ?? String(platforms).split(',').map((one) => one.trim()).find((one) => one && one !== 'PC') ?? 'PC'
+      return { name: title.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/(?:\s*(?:Giveaway|Key))+\s*$/i, '').trim().slice(0, 70), price: /^\$\d/.test(worth) ? `ببلاش بدل ${worth}` : 'ببلاش', why: /^\d/.test(end) ? `لحد ${end.slice(0, 10)}` : '', url, site: store }
+    }).filter(({ url }) => /^https:\/\/www\.gamerpower\.com\//.test(url))
+    if (!found.length) return { ok: false, text: 'مش لاقية ألعاب ببلاش دلوقتي.' }
+    return { ok: true, text: 'الألعاب دي ببلاش دلوقتي. دوس على أي واحدة وخدها:', others: found, items: found, sources: [{ site: 'gamerpower.com', url: 'https://www.gamerpower.com' }] }
+  }
+
+  /** The exact words of a verse. Never out of a model's memory. */
+  async function quran({ ayah }, { signal } = {}) {
+    const { data } = await getJson(`https://api.alquran.cloud/v1/ayah/${ayah}/editions/quran-uthmani,ar.muyassar`, { signal })
+    const [verse, meaning] = data ?? []
+    if (!verse?.text) return { ok: false, text: 'مش لاقية الآية دي.' }
+    return { ok: true, text: `﴿${verse.text.replace(/^\ufeff/, '').trim()}﴾`, points: [`${verse.surah.name} · آية ${verse.numberInSurah}`, ...(meaning?.text ? [`التفسير الميسر: ${meaning.text}`] : [])], sources: [{ site: 'alquran.cloud', url: 'https://alquran.cloud' }] }
+  }
+
+  /** Radio stations by name, the most liked first. */
+  async function stations({ name = '', english = '' }, { signal } = {}) {
+    const find = (words, country) => getJson(`https://de1.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(words)}${country ? '&countrycode=' + country : ''}&hidebroken=true&order=votes&reverse=true&limit=12`, { signal }).catch(() => (signal?.throwIfAborted(), []))
+    const words = [...new Set([name, english].map((one) => one.trim()).filter((one) => one.length > 1))]
+    const near = (await Promise.all(words.map((one) => find(one, region.code)))).flat()
+    const found = near.length ? near : (await Promise.all(words.map((one) => find(one)))).flat()
+    // The address behind the redirects often carries a pass that is only good for a minute.
+    return found.filter(({ url, hls }) => !hls && /^https?:/.test(url ?? '')).map(({ name: title, url, url_resolved: other }) => ({ name: title.replace(/\s+/g, ' ').trim().slice(0, 60), url: /\.(?:pls|m3u8?|asx)(?:$|\?)/i.test(url) && other ? other : url }))
+  }
+  return { weather, money, gold, prayer, football, crypto, holidays, games, quran, stations }
+}
+
+// The names a person here knows them by.
+const TEAMS = {
+  'Al Ahly': 'الأهلي', Zamalek: 'الزمالك', Pyramids: 'بيراميدز', 'Al Ittihad Alexandria': 'الاتحاد السكندري', 'Al Masry': 'المصري', Ismaily: 'الإسماعيلي', 'Ceramica Cleopatra': 'سيراميكا كليوباترا', Smouha: 'سموحة', ENPPI: 'إنبي', 'El Gouna': 'الجونة', 'Ghazl El Mahalla': 'غزل المحلة',
+  'Modern Sport': 'مودرن سبورت', 'National Bank of Egypt': 'البنك الأهلي', Petrojet: 'بتروجت', 'Talaea El Gaish': 'طلائع الجيش', 'Haras El Hodoud': 'حرس الحدود', 'Al Mokawloon': 'المقاولون العرب', 'Al-Mokawloon al-Arab': 'المقاولون العرب', 'Abou Qir Fertilizers': 'أبو قير للأسمدة', 'El Qanah': 'القناة', ZED: 'زد', Pharco: 'فاركو', 'Wadi Degla': 'وادي دجلة', 'Kahraba Ismailia': 'كهرباء الإسماعيلية', Egypt: 'مصر',
+  Liverpool: 'ليفربول', 'Manchester City': 'مانشستر سيتي', 'Manchester United': 'مانشستر يونايتد', Arsenal: 'أرسنال', Chelsea: 'تشيلسي', Tottenham: 'توتنهام', 'Tottenham Hotspur': 'توتنهام', Newcastle: 'نيوكاسل', 'Aston Villa': 'أستون فيلا', Everton: 'إيفرتون', 'West Ham United': 'وست هام',
+  'Real Madrid': 'ريال مدريد', Barcelona: 'برشلونة', 'Atlético Madrid': 'أتلتيكو مدريد', 'Atletico Madrid': 'أتلتيكو مدريد', Sevilla: 'إشبيلية', Valencia: 'فالنسيا', 'Bayern Munich': 'بايرن ميونخ', 'Borussia Dortmund': 'دورتموند', 'Paris SG': 'باريس سان جيرمان', 'Paris Saint-Germain': 'باريس سان جيرمان',
+  Juventus: 'يوفنتوس', 'AC Milan': 'ميلان', 'Inter Milan': 'إنتر ميلان', Inter: 'إنتر ميلان', Napoli: 'نابولي', Roma: 'روما', 'Al-Hilal': 'الهلال', 'Al Hilal': 'الهلال', 'Al-Nassr': 'النصر', 'Al Nassr': 'النصر', 'Al-Ittihad': 'اتحاد جدة', 'Al Ahli': 'أهلي جدة', 'Raja Casablanca': 'الرجاء المغربي', 'Wydad Casablanca': 'الوداد المغربي', 'Espérance de Tunis': 'الترجي التونسي', 'Mamelodi Sundowns': 'صن داونز',
+}
+const CUPS = { 'CAF Champions League': 'دوري أبطال أفريقيا', 'CAF Confederation Cup': 'كأس الكونفدرالية', 'Egypt Cup': 'كأس مصر', 'Egyptian Cup': 'كأس مصر', 'FA Cup': 'كأس الاتحاد الإنجليزي', 'EFL Cup': 'كأس الرابطة', 'Copa del Rey': 'كأس ملك إسبانيا', 'Club Friendlies': 'ماتش ودي' }
+const HOLIDAYS = {
+  'Sham El-Nessim': 'شم النسيم', 'Easter Monday': 'شم النسيم', 'Islamic New Year': 'رأس السنة الهجرية', 'Eid al-Fitr': 'عيد الفطر', 'Eid al-Adha': 'عيد الأضحى', 'Arafat Day': 'وقفة عرفات', "Prophet's Birthday": 'المولد النبوي', 'Prophet Muhammad\'s Birthday': 'المولد النبوي', Mawlid: 'المولد النبوي',
+  'Revolution Day': 'عيد ثورة 23 يوليو', 'June 30 Revolution': 'ثورة 30 يونيو', 'June 30 Uprising': 'ثورة 30 يونيو', 'Armed Forces Day': 'عيد القوات المسلحة', 'Labour Day': 'عيد العمال', 'Sinai Liberation Day': 'عيد تحرير سيناء', 'Christmas Day (Orthodox)': 'عيد الميلاد المجيد',
 }
 
 /** What a results page of YouTube lists first: the address and the name of the video. */

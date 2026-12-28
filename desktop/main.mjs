@@ -2873,7 +2873,51 @@ const engine = {
     await takeHands()
     return image(signal, false)
   },
+  /** The text that is selected in the program in front. What was copied before is put back afterwards. */
+  async selection(signal) {
+    const { clipboard } = electron
+    const [text, picture] = [clipboard.readText(), clipboard.readImage()]
+    clipboard.clear()
+    await takeHands()
+    await systemControl.perform({ op: 'press', press: 'copy' }, signal)
+    let chosen = ''
+    for (let i = 0; i < 16 && !chosen; i++) {
+      await delay(50, signal)
+      chosen = clipboard.readText()
+    }
+    if (picture.isEmpty()) clipboard.writeText(text)
+    else clipboard.writeImage(picture)
+    restSoon()
+    return chosen
+  },
+  /** Words written here could run as a command. */
+  isTerminal: () => systemControl.windows.frontNames().some(isTerminalApp),
   front: () => systemControl.windows.frontNames().at(-1) ?? '',
+  frontProgram: () => systemControl.windows.frontNames(),
+  windows: () => systemControl.windows.all(),
+  toFront: (id) => systemControl.windows.focus(id),
+  /** Straight to the keyboard and the mouse, for writing after somebody's voice and for looking after a chat. */
+  async write(text, signal = new AbortController().signal) {
+    await takeHands()
+    await control.driver.type(text, signal)
+    restSoon()
+  },
+  async strike(codes, held = []) {
+    await takeHands()
+    if (control.driver.systemKeys) control.driver.systemKeys(codes, held)
+    else for (const code of codes) control.driver.key((held.length ? 'primary+' : '') + ({ 8: 'backspace', 13: 'enter', 27: 'escape', 40: 'down' }[code] ?? String.fromCharCode(code).toLowerCase()))
+    restSoon()
+  },
+  async clickAt(x, y, signal) {
+    await takeHands()
+    const { bounds } = control.display
+    control.driver.move({ x: Math.round(bounds.x + (x / 1000) * bounds.width), y: Math.round(bounds.y + (y / 1000) * bounds.height) })
+    await delay(60, signal)
+    control.driver.button('left', true)
+    await delay(35, signal)
+    control.driver.button('left', false)
+    restSoon()
+  },
   /** One job on the screen, in the words of the mind. It is not taken apart again. */
   run: (goal) => void Promise.resolve(session.submit(goal, { voice: false })).catch((error) => send('error', error.message)),
   /** From here on everything the engine says is about this request. */
@@ -5960,7 +6004,7 @@ async function startNatta(directory) {
   natta = createNatta({
     electron, app, loginItems: loginItemApp(app), root, directory, engine, updater: () => updater,
     // Keys saved by versions before 2.0.
-    legacyKeys: () => ({ google: config.geminiKey, deepseek: config.deepseekKey, openrouter: config.chatUrl?.hostname === 'openrouter.ai' ? config.chatKey : '' }),
+    legacyKeys: () => ({ google: config.geminiKey, openrouter: config.chatUrl?.hostname === 'openrouter.ai' ? config.chatKey : '' }),
   })
   syncDeciders({ ...setup.config, brain: natta.brain })
   win = natta.island.panel

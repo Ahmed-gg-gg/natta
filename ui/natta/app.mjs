@@ -2,6 +2,7 @@
 // models, no technical words, and nothing here ever needs a scroll bar.
 import { ago, doneText, engineText, keyState, MIC, PROVIDER, TRY } from './copy.mjs'
 import { ICONS } from './icons.mjs'
+import { ABILITIES } from '../../src/abilities.mjs'
 import { mountOrb } from './orb.mjs'
 import { readKey } from '../../src/keys.mjs'
 
@@ -29,7 +30,7 @@ let asked = false
 const behind = make('div', 'behind')
 const pages = {}
 const tabs = {}
-const PAGES = { home: ['البداية', 'home'], keys: ['المفاتيح', 'key'], mic: ['المايك', 'mic'], settings: ['الإعدادات', 'gear'] }
+const PAGES = { home: ['البداية', 'home'], can: ['بعرف أعمل إيه', 'star'], keys: ['المفاتيح', 'key'], mic: ['المايك', 'mic'], settings: ['الإعدادات', 'gear'] }
 for (const [name, [text, picture]] of Object.entries(PAGES)) {
   tabs[name] = make('button', 'tab', { type: 'button', role: 'tab', onclick: () => go(name) }, icon(picture), make('span', '', { textContent: text }))
   pages[name] = make('section', 'page', { role: 'tabpanel', data: { page: name } })
@@ -61,7 +62,7 @@ const orbBox = make('div', 'orb', {}, canvas)
 const orb = mountOrb(canvas)
 orbBox.classList.toggle('plain', !orb.works)
 canvas.hidden = !orb.works
-const headline = make('h1', '', { textContent: 'قول «يا نطة»' })
+const headline = make('h1', '', { textContent: 'قول «نطة»' })
 const state = make('p', 'state', {}, make('i'), make('span'))
 const askInput = make('input', '', { type: 'text', maxLength: 2500, autocomplete: 'off', spellcheck: false, placeholder: 'أو اكتب طلبك هنا', dir: 'rtl', oninput: () => (askSend.disabled = !askInput.value.trim()) })
 askInput.setAttribute('aria-label', 'اكتب طلبك')
@@ -86,7 +87,7 @@ function renderHome() {
   const { mic, ears, voice, task } = view
   const heard = mic.on && mic.state === 'on' && ears === 'ready'
   const working = ['thinking', 'running'].includes(task.phase)
-  setText(headline, voice === 'awake' ? 'سامعاك…' : voice === 'understanding' ? 'بفهم كلامك…' : working ? 'بشتغل عليها…' : 'قول «يا نطة»')
+  setText(headline, voice === 'awake' ? 'سامعاك…' : voice === 'understanding' ? 'بفهم كلامك…' : working ? 'بشتغل عليها…' : 'قول «نطة»')
   orb.wake(voice !== 'idle' || working)
   state.dataset.tone = heard ? 'good' : mic.on && ['starting', 'on'].includes(mic.state) ? 'warn' : 'bad'
   setText(state.lastChild, ears === 'missing' ? 'ملفات السمع ناقصة. ثبّت نطّة تاني.' : heard ? 'المايك مفتوح، وبسمعك في أي وقت' : mic.on && mic.state === 'on' ? 'بصحّي السمع…' : MIC[mic.on ? mic.state : 'off'])
@@ -102,93 +103,143 @@ function renderHome() {
   }))
 }
 
-// ---- keys ----------------------------------------------------------------------------------------
-const cards = {}
-const keysBox = make('div', 'keys')
-const keysNote = make('p', 'fine')
-pages.keys.append(make('h1', '', { textContent: 'المفاتيح' }), make('p', 'lead', { textContent: 'جوجل لوحده كفاية. وكل ما تربط أكتر تبقى أسرع وأقوى: لو واحد خلص رصيده، التاني بيرد مكانه في ثانيتها. النموذج بيتحدد لوحده.' }), keysBox, keysNote)
-for (const provider of Object.keys(PROVIDER)) {
-  const { name, full, page: address, starts } = PROVIDER[provider]
-  const tag = make('span', 'tag')
-  const text = make('p')
-  const problem = make('p', 'problem', { hidden: true })
-  const input = make('input', '', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: `الصق مفتاح ${name} هنا`, maxLength: 600 })
-  input.setAttribute('aria-label', `مفتاح ${name}`)
-  const box = make('div', 'secret', {}, input)
-  const hint = make('span', 'hintkey')
-  const get = button('هات المفتاح', 'out', '', () => bridge.call('key-page', provider))
-  get.title = address
-  const save = button('احفظ', 'done', 'main', () => submit())
-  const again = button('جرّبه تاني', 'again', '', () => bridge.call('check-key', provider))
-  const change = button('غيّره', null, 'quiet', () => {
-    card.editing = true
-    renderKeys()
-    input.focus()
-  })
-  const remove = button('شيله', 'trash', 'quiet', () => bridge.call('remove-key', provider))
-  const row = make('div', 'keyrow', {}, box, hint, get, save, again, change, remove)
-  const node = make('article', 'panel keycard', { data: { key: provider } }, make('span', 'glyph', { textContent: full[0], data: { of: provider } }), make('h2', '', {}, name, make('small', '', { textContent: full })), tag, text, problem, row)
-  keysBox.append(node)
-  const card = (cards[provider] = { tag, text, problem, input, box, hint, get, save, again, change, remove, editing: false })
-
-  async function submit() {
-    const pasted = input.value
-    const read = readKey(pasted)
-    if (!pasted.trim()) return input.focus()
-    if (read.other) return fail(`ده مفتاح ${read.other}. الخدمات اللي بشتغل بيها هي اللي قدامك هنا.`)
-    if (!read.key) return fail(`ده مش شكل مفتاح. ${starts}.`)
-    save.disabled = true
-    const placed = await bridge.call('set-key', { provider, key: pasted })
-    save.disabled = false
-    if (placed?.error) return fail(placed.error === 'other' ? `ده مفتاح ${placed.other}.` : `ده مش شكل مفتاح. ${starts}.`)
-    input.value = ''
-    card.editing = false
-    problem.hidden = true
-    // Pasted under the wrong name: it went where it belongs, so say so.
-    if (placed && placed.provider !== provider) fail(`ده مفتاح ${PROVIDER[placed.provider].name}، فحطيته في مكانه.`, true)
-    renderKeys()
-  }
-  function fail(message, soft = false) {
-    problem.textContent = message
-    problem.style.setProperty('color', soft ? 'var(--blue)' : 'var(--coral)', 'important')
-    problem.hidden = false
-    renderKeys()
-  }
-  // Pasting is enough. Nobody has to look for a button.
-  input.addEventListener('paste', () => setTimeout(() => readKey(input.value).key && void submit()))
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') return void submit()
-    if (event.key !== 'Escape' || !card.editing) return
-    // Changed their mind: the old key stays.
-    input.value = ''
-    card.editing = false
-    problem.hidden = true
-    renderKeys()
-  })
-  input.addEventListener('input', () => {
-    problem.hidden = true
-    renderKeys()
-  })
+// ---- "بتعرفي تعملي إيه؟" ---------------------------------------------------------------------------
+// Everything on one page, in words that can be said just like that. A click does the same.
+const run = (text) => {
+  void bridge.call('submit', text)
 }
-function renderKeys() {
-  const { list, canPersist, unreadable } = view.keys
-  for (const [provider, card] of Object.entries(cards)) {
-    const key = list[provider]
-    const { tone, badge, text } = keyState(key, provider)
-    const typing = !key.connected || card.editing
-    card.tag.dataset.tone = tone
-    setText(card.tag, badge)
-    setText(card.text, text)
-    // What went wrong takes the place of the ordinary sentence, so nothing moves.
-    card.text.hidden = !card.problem.hidden
-    card.box.hidden = !typing
-    card.save.hidden = !typing || !card.input.value.trim()
-    card.get.hidden = !typing || !card.save.hidden
-    card.hint.hidden = card.change.hidden = card.remove.hidden = typing
-    card.again.hidden = typing || key.checking || tone === 'good'
-    setText(card.hint, key.hint ?? '')
+pages.can.append(make('h1', '', { textContent: 'بعرف أعمل إيه؟' }), make('p', 'lead', { textContent: 'قول «نطة» وبعدها أي جملة من دول، أو دوس عليها. وأي طلب تاني قوله بطريقتك.' }),
+  make('div', 'can', {}, ...ABILITIES.map(({ title, says }) => make('article', 'panel', {}, make('b', '', { textContent: title }), ...says.map(([text, note]) => make('button', '', { type: 'button', title: note, textContent: text, disabled: text.includes(' · '), onclick: () => run(text) }))))))
+
+// ---- keys ----------------------------------------------------------------------------------------
+// Small cards for every service, and one panel for the chosen one: how to get its key without
+// paying, a place to paste it, and up to three keys that take turns.
+const cards = {}
+const keysBox = make('div', 'keys', { role: 'tablist' })
+const keysNote = make('p', 'fine')
+let chosen = 'google'
+let problem = null
+const detail = make('article', 'panel keydetail')
+const input = make('input', '', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 600 })
+const what = make('div', 'what')
+const have = make('div', 'have')
+const get = button('هات المفتاح مجانًا', 'out', 'main', () => bridge.call('key-page', chosen))
+const save = button('احفظ', 'done', 'main', () => void submit())
+const secret = make('div', 'secret', {}, input)
+const open = button('', null, '', () => bridge.call('settings', { open: !view.settings.open }))
+const say = make('p', 'problem')
+detail.append(what, make('div', 'keyrow', {}, get, secret, save, open), have, say)
+for (const provider of Object.keys(PROVIDER)) {
+  const { name, full } = PROVIDER[provider]
+  const tag = make('i', 'dot')
+  const note = make('small')
+  const node = make('button', 'panel keycard', { type: 'button', role: 'tab', data: { key: provider }, onclick: () => choose(provider) }, make('span', 'glyph', { textContent: full[0], data: { of: provider } }), make('span', 'names', {}, make('b', '', { textContent: name }), note), tag)
+  cards[provider] = { node, tag, note }
+  keysBox.append(node)
+}
+function choose(provider) {
+  chosen = provider
+  problem = null
+  input.value = ''
+  renderKeys()
+  if (provider !== 'kilo') input.focus({ preventScroll: true })
+}
+function complain(text, soft = false) {
+  problem = { text, soft }
+  renderKeys()
+}
+async function submit() {
+  const pasted = input.value
+  const read = readKey(pasted)
+  if (!pasted.trim()) return input.focus()
+  const { starts } = PROVIDER[chosen]
+  if (read.other) return complain(`ده مفتاح ${read.other}، ودي خدمة بفلوس. الخدمات اللي بشتغل بيها هي اللي قدامك هنا.`)
+  if (!read.key) return complain(`ده مش شكل مفتاح. ${starts}.`)
+  save.disabled = true
+  const placed = await bridge.call('set-key', { provider: chosen, key: pasted })
+  save.disabled = false
+  if (placed?.error) return complain(placed.error === 'other' ? `ده مفتاح ${placed.other}.` : placed.error === 'full' ? 'عندك 3 مفاتيح للخدمة دي، وده الحد. شيل واحد الأول.' : `ده مش شكل مفتاح. ${starts}.`)
+  input.value = ''
+  // Pasted under the wrong name: it went where it belongs, so say so.
+  if (placed && placed.provider !== chosen) {
+    chosen = placed.provider
+    return complain(`ده مفتاح ${PROVIDER[placed.provider].name}، فحطيته في مكانه.`, true)
   }
-  setText(keysNote, unreadable ? 'مقدرتش أقرا المفاتيح المحفوظة. حطها تاني لو سمحت.' : canPersist ? 'المفاتيح متشفرة على جهازك ده بس، ومحدش بيشوفها غير الموقع صاحب المفتاح.' : 'الجهاز ده مش بيسمح بحفظ المفاتيح متشفرة، فهتفضل شغالة لحد ما تقفل نطّة.')
+  problem = null
+  renderKeys()
+}
+// Pasting is enough. Nobody has to look for a button.
+input.addEventListener('paste', () => setTimeout(() => readKey(input.value).key && void submit()))
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') void submit()
+  if (event.key === 'Escape') choose(chosen)
+})
+input.addEventListener('input', () => {
+  problem = null
+  renderKeys()
+})
+
+// "هل لديك كود؟": every key of one person at once, from their own server.
+const codeInput = make('input', '', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 60, placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX', dir: 'ltr' })
+codeInput.setAttribute('aria-label', 'الكود')
+const codeText = make('div', '', {}, make('b', '', { textContent: 'هل لديك كود؟' }), make('small'))
+const enter = button('ادخل', null, 'main', () => void useCode())
+const refresh = button('حدّث', null, '', () => bridge.call('sync-keys'))
+const leave = button('افصل', null, 'quiet', () => bridge.call('leave-code'))
+const codeBox = make('div', 'panel codebox', {}, codeText, codeInput, enter, refresh, leave)
+let codeProblem = ''
+async function useCode() {
+  const text = codeInput.value
+  if (!text.trim()) return codeInput.focus()
+  codeProblem = ''
+  const { error, state } = (await bridge.call('enter-code', text)) ?? {}
+  if (error === 'shape') codeProblem = 'الكود 25 حرف ورقم. راجعه تاني.'
+  if (state === 'ok') codeInput.value = ''
+  renderKeys()
+}
+codeInput.addEventListener('keydown', (event) => event.key === 'Enter' && void useCode())
+
+pages.keys.append(make('h1', '', { textContent: 'المفاتيح' }), make('p', 'lead', { textContent: 'نطّة شغالة من غير أي مفتاح. وكل مفتاح تضيفه بيخليها أسرع وأقوى، وكلهم مجانيين.' }), keysBox, detail, codeBox, keysNote)
+
+function renderKeys() {
+  const { list, canPersist, unreadable, most, code } = view.keys
+  for (const [provider, card] of Object.entries(cards)) {
+    const { tone, badge } = keyState(list[provider], provider)
+    card.node.setAttribute('aria-selected', String(provider === chosen))
+    card.tag.dataset.tone = tone
+    setText(card.note, tone === 'none' ? PROVIDER[provider].free.split(' · ')[0] : badge + (list[provider].keys.length > 1 ? ` · ${list[provider].keys.length}` : ''))
+  }
+  const { name, about, free, how, starts } = PROVIDER[chosen]
+  const mine = list[chosen].keys
+  const without = chosen === 'kilo'
+  what.replaceChildren(make('b', '', { textContent: name }), make('span', 'free', { textContent: free, }), make('p', '', { textContent: `${about} ${how}` }))
+  input.placeholder = mine.length ? `ضيف مفتاح تاني لـ${name} (لحد ${most})` : `الصق مفتاح ${name} هنا`
+  input.setAttribute('aria-label', `مفتاح ${name}`)
+  secret.hidden = without || mine.length >= most
+  get.hidden = without || mine.length >= most
+  save.hidden = secret.hidden || !input.value.trim()
+  open.hidden = !without
+  setText(open.lastChild, view.settings.open ? 'اقفله' : 'شغّله')
+  have.hidden = without || !mine.length
+  have.replaceChildren(...mine.map((key) => {
+    const { tone, badge, text } = keyState({ connected: true, ...key }, chosen)
+    return make('span', 'mykey', { title: text, data: { tone } }, make('i'), make('span', '', { textContent: key.hint, dir: 'ltr' }), make('small', '', { textContent: tone === 'good' ? badge : text }),
+      make('button', '', { type: 'button', title: 'جرّبه تاني', innerHTML: ICONS.again ?? ICONS.done, hidden: tone === 'good' || key.checking, onclick: () => bridge.call('check-key', key.account) }), make('button', '', { type: 'button', title: 'شيله', innerHTML: ICONS.close, onclick: () => bridge.call('remove-key', key.account) }))
+  }))
+  setText(say, problem?.text ?? '')
+  say.hidden = !problem
+  say.dataset.soft = String(problem?.soft === true)
+
+  const on = !['none', 'wrong'].includes(code.state) && code.state !== 'busy'
+  setText(codeText.lastChild, codeProblem || {
+    none: 'اكتبه وكل مفاتيحك تيجي لوحدها على الجهاز ده.', busy: 'لحظة واحدة…', wrong: 'الكود ده مش صحيح.', offline: 'مش قادرة أوصل للسيرفر دلوقتي. هجرّب تاني لوحدي.', saved: 'متوصل بسيرفرك.',
+    ok: code.count ? `متوصل بسيرفرك. ${code.count === 1 ? 'مفتاح واحد محفوظ' : code.count === 2 ? 'مفتاحين محفوظين' : `${code.count} مفاتيح محفوظة`} ومتشفّرة عليه.` : 'متوصل بسيرفرك. أي مفتاح تضيفه هنا هيتحفظ عليه لوحده.',
+  }[code.state])
+  codeBox.dataset.tone = codeProblem || code.state === 'wrong' ? 'bad' : code.state === 'ok' ? 'good' : 'none'
+  codeInput.hidden = enter.hidden = on
+  refresh.hidden = leave.hidden = !on
+  enter.disabled = code.state === 'busy'
+  setText(keysNote, unreadable ? 'مقدرتش أقرا المفاتيح المحفوظة. حطها تاني لو سمحت.' : canPersist ? 'المفاتيح متشفرة على جهازك، ومحدش بيشوفها غيرك.' : 'الجهاز ده مش بيسمح بحفظ المفاتيح متشفرة، فهتفضل شغالة لحد ما تقفل نطّة.')
 }
 
 // ---- microphone and settings ---------------------------------------------------------------------
@@ -217,7 +268,7 @@ const micText = make('p')
 const bars = Array.from({ length: 32 }, () => make('i'))
 const meter = make('div', 'panel meter', {}, micButton, make('div', '', {}, micTitle, micText, make('div', 'levels', {}, ...bars)))
 const allow = make('div', 'keyrow', {}, button('افتح إذن المايك في ويندوز', 'out', 'main', () => bridge.call('mic-privacy')))
-const needName = choice('ردّي بس لما أقول «يا نطة»', 'لو قفلتها هترد على أي أمر واضح تسمعه، حتى لو مش ليها.', 'needName')
+const needName = choice('ردّي بس لما أقول «نطة»', 'لو قفلتها هترد على أي أمر واضح تسمعه، حتى لو مش ليها.', 'needName')
 const cloud = choice('اسمعي الجملة تاني بنموذج أدق', 'بعد ما تناديني، ببعت تسجيل الجملة دي بس لجوجل أو أوبن راوتر عشان أفهمها صح. أي كلام تاني في الأوضة مش بيخرج من جهازك.', 'cloud')
 const device = pick('أنهي مايك؟', () => [{ value: '', text: 'أحسن واحد لوحدي', note: view.mic.label }, ...view.mic.devices.slice(0, 6).map(({ id, label }) => ({ value: id, text: label || 'مايك', note: 'هستخدمه طول ما هو متوصل.' }))], 'device')
 pages.mic.append(make('h1', '', { textContent: 'المايك' }), make('p', 'lead', { textContent: 'مفتوح على طول، من أول ما الجهاز يفتح. اللي بيتقال في الأوضة بيتسمع على جهازك ده بس، ومش بيتسجل.' }), meter, allow, make('div', 'panel group', {}, needName, cloud, device))
@@ -330,7 +381,7 @@ bridge.on((op, value) => {
     frost(value.glass, value.bounds)
     go(value.page)
     document.body.dataset.ready = 'yes'
-    if (value.page === 'keys' && view && !view.keys.list.google.connected) cards.google.input.focus({ preventScroll: true })
+    if (value.page === 'keys' && view && !view.keys.list.google.connected) input.focus({ preventScroll: true })
   }
 })
 document.addEventListener('visibilitychange', () => orb.run(page === 'home' && !document.hidden))

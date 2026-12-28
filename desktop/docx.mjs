@@ -4,7 +4,7 @@ import { crc32, deflateRawSync } from 'node:zlib'
 import { hasArabic } from '../src/arabic.mjs'
 
 /** @param {[string, string][]} files */
-function zip(files) {
+export function zip(files) {
   const parts = []
   const list = []
   let at = 0
@@ -41,11 +41,12 @@ function zip(files) {
   return Buffer.concat([...parts, ...list, end])
 }
 
-const escape = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace(/[\u0000-\u0008\u000b-\u001f]/g, '')
-export function wordDocument(text) {
+export const escape = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace(/[\u0000-\u0008\u000b-\u001f]/g, '')
+/** @param {{right?: boolean}} options `right` makes an empty page ready for Arabic */
+export function wordDocument(text, { right: toRight = false } = {}) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n')
   const paragraph = (line) => {
-    const right = hasArabic(line) || (!line.trim() && hasArabic(text))
+    const right = toRight || hasArabic(line) || (!line.trim() && hasArabic(text))
     return `<w:p><w:pPr>${right ? '<w:bidi/>' : ''}<w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr>${line.trim() ? `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Arial"/><w:sz w:val="26"/><w:szCs w:val="28"/>${right ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${escape(line)}</w:t></w:r>` : ''}</w:p>`
   }
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
