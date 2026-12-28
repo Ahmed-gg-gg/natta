@@ -18,7 +18,7 @@ export function findEars({ root, resources = process.resourcesPath, env = proces
   return null
 }
 
-export function createEarsHost({ files, Worker = NodeWorker, onSpeech = () => {}, onHeard = () => {}, onState = () => {}, timers = { set: setTimeout, clear: clearTimeout }, threads = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))) } = {}) {
+export function createEarsHost({ files, Worker = NodeWorker, onSpeech = () => {}, onHeard = () => {}, onState = () => {}, onProblem = () => {}, timers = { set: setTimeout, clear: clearTimeout }, threads = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))) } = {}) {
   let worker = null
   let state = files ? 'off' : 'missing'
   let wanted = false
@@ -48,9 +48,10 @@ export function createEarsHost({ files, Worker = NodeWorker, onSpeech = () => {}
       } else if (message.type === 'speech') onSpeech(message.on)
       else if (message.type === 'heard') onHeard(message)
     })
-    const lost = () => {
+    const lost = (why) => {
       if (worker !== mine) return
       worker = null
+      if (wanted) onProblem('stopped: ' + (why?.message ?? 'exit ' + why))
       onSpeech(false)
       if (!wanted) return tell('off')
       // Do not give up, and do not spin: 1, 2, 4 ... 30 seconds.

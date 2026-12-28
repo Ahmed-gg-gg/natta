@@ -199,3 +199,18 @@ test('without the recognizer files she says so instead of pretending to listen',
   host.push(new Float32Array(10))
   assert.equal(host.state, 'missing')
 })
+
+test('the report for a helper says what went wrong, never a key and never the words of the person', async () => {
+  const { createReport } = await import('../desktop/natta-report.mjs')
+  const report = createReport({ now: () => new Date('2026-12-28T11:01:02Z'), secrets: () => ['secret-key-of-some-new-shape'] })
+  report.add('engine', '找到多个同名应用「كروم بتاعي」，请先明确')
+  report.add('model', 'openrouter/auto key 401: Incorrect API key sk-or-v1-0123456789abcdef or secret-key-of-some-new-shape')
+  report.add('ears', 'stopped: exit 1')
+  report.add('ears', 'stopped: exit 1')
+  const text = report.text(['Natta 2.0.1'])
+  assert.match(text, /^Natta 2\.0\.1\n\n11:01:02 engine: 找到多个同名应用「…」/)
+  assert.match(text, /exit 1 \(2x\)$/)
+  assert.doesNotMatch(text, /كروم|0123456789|some-new-shape/)
+  for (let i = 0; i < 200; i++) report.add('engine', 'line ' + i)
+  assert.ok(report.text().split('\n').length < 70)
+})

@@ -234,7 +234,12 @@ const updateCheck = button('دوّر على جديد', 'again', '', () => bridge
 const quitButton = button('اقفل نطّة خالص', null, 'quiet', () => bridge.call('quit'))
 const updateRow = make('div', 'choice', {}, make('div', '', {}, make('b', '', { textContent: 'التحديثات' }), updateText), updateCheck)
 const quitRow = make('div', 'choice', {}, make('div', '', {}, make('b', '', { textContent: 'قفل البرنامج' }), make('small', '', { textContent: 'لو قفلت النافذة دي بس، أنا بفضل فوق وبسمعك.' })), quitButton)
-const legal = make('p', 'legal', {}, 'نطّة برنامج مفتوح المصدر برخصة Apache 2.0، مبني على open-skydive.', make('br'), make('span', '', { textContent: 'Powered by Moonshine AI', dir: 'ltr' }))
+const reportButton = make('button', 'link', { type: 'button', textContent: 'انسخ تقرير المشكلة', title: 'مفيهوش مفاتيحك ولا طلباتك', onclick: async () => {
+  await bridge.call('copy-report')
+  reportButton.textContent = 'اتنسخ. الصقه للي بيساعدك'
+  setTimeout(() => (reportButton.textContent = 'انسخ تقرير المشكلة'), 4000)
+} })
+const legal = make('p', 'legal', {}, 'نطّة برنامج مفتوح المصدر برخصة Apache 2.0، مبني على open-skydive.', make('br'), make('span', '', { textContent: 'Powered by Moonshine AI', dir: 'ltr' }), ' · ', reportButton)
 pages.settings.append(make('h1', '', { textContent: 'الإعدادات' }), make('div', 'panel group', {}, atLogin, hide, policy, updateRow, quitRow), legal)
 
 function renderMic() {

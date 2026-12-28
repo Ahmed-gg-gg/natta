@@ -1,6 +1,7 @@
 // Everything around the task engine: the island, the app window, the keys, the open microphone,
 // the tray. The engine only ever hears "do this"; it does not know how the request arrived.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { arabicAddress } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
@@ -13,6 +14,7 @@ import { createEarsHost, findEars } from './ears-host.mjs'
 import { createFullscreenCheck } from './fullscreen.mjs'
 import { createHearing } from './hearing.mjs'
 import { createKeyStore } from './key-store.mjs'
+import { createReport } from './natta-report.mjs'
 import { createSettings } from './natta-settings.mjs'
 import { createNattaTray } from './natta-tray.mjs'
 import { createAppWindow, createIslandWindow } from './natta-windows.mjs'
@@ -43,6 +45,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   electron.session.defaultSession.setSpellCheckerEnabled(false)
   const settings = createSettings(directory)
   const keys = createKeyStore({ safeStorage: electron.safeStorage, directory, platform, legacy: legacyKeys })
+  const report = createReport({ secrets: () => PROVIDERS.map(keys.get) })
   const memory = join(directory, 'brain.json')
   const brain = createBrain({
     getKey: keys.get,
@@ -64,6 +67,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       } catch {}
     },
     onStatus: () => changed(),
+    onProblem: ({ route, code, status, message, ms }) => report.add('model', `${route} ${code}${status ? ' ' + status : ''} after ${ms} ms: ${message}`),
   })
 
   let quitting = false
@@ -178,6 +182,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
         changed()
       }
     } catch (error) {
+      report.add('request', error.message)
       end('failed', error.message)
       running = goesOn
       task = { phase: 'error', text: error.message, at: Date.now() }
@@ -223,7 +228,11 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   // ---- the open microphone --------------------------------------------------------------------
   const ears = createEarsHost({
     files: findEars({ root, env }),
-    onState: () => changed(),
+    onState: (state) => {
+      if (state === 'missing') report.add('ears', 'the recognizer files are missing')
+      changed()
+    },
+    onProblem: (message) => report.add('ears', message),
     onSpeech(on) {
       if (speaking === on) return
       speaking = on
@@ -303,7 +312,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
         uncertain: value.uncertain === true, fromModel: value.fromModel === true,
       }
       if (phase === 'done') end('done', text)
-      if (phase === 'error') end('failed', text)
+      if (phase === 'error') {
+        report.add('engine', text)
+        end('failed', text)
+      }
       island.setOpen(['review', 'paused'].includes(phase))
       if (['review', 'paused', 'done', 'error'].includes(phase)) {
         reveal()
@@ -316,6 +328,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       queue = value?.items?.length ? value : null
       changed()
     } else if (op === 'error') {
+      report.add('engine', String(value))
       if (working()) return
       end('failed', String(value))
       task = { phase: 'error', text: String(value), at: Date.now() }
@@ -409,6 +422,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       const before = mic.state
       mic = { ...mic, ...state }
       if (before === 'on' && state.state !== 'on') ears.reset()
+      if (!['on', 'off', 'starting'].includes(state.state) && state.state !== before) report.add('microphone', state.state)
       changed()
     },
   }
@@ -437,6 +451,16 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     'check-update': () => updater()?.check?.({}),
     'apply-update': () => engine.applyUpdate(),
     quit: () => tray.quit(),
+    // For somebody who can help. Says what went wrong, never what was asked for and never a key.
+    'copy-report'() {
+      const now = view()
+      const states = Object.entries(now.keys.list).map(([provider, key]) => `${provider} ${key.connected ? key.state : 'none'}`).join(', ')
+      electron.clipboard.writeText(report.text([
+        `Natta ${now.version}, ${platform} ${release()}, screen ${electron.screen.getPrimaryDisplay().size.width}x${electron.screen.getPrimaryDisplay().size.height} at ${electron.screen.getPrimaryDisplay().scaleFactor}`,
+        `Keys: ${states}`, `Microphone: ${now.mic.on ? now.mic.state : 'closed'}, ears ${now.ears}`, `Programs known: ${installed()?.apps?.length ?? 0}`, `Asks: ${now.settings.policy}, name needed: ${now.settings.needName}, second listening: ${now.settings.cloud}`,
+      ]))
+      return true
+    },
   }
   const forBoth = {
     submit: (text) => void request(text),

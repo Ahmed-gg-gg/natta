@@ -14,7 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { belongsTo, windowsApi } from '../desktop/window-control.mjs'
@@ -26,7 +26,8 @@ const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`)
 const only = option('part')?.split(',')
 const tag = option('tag') ?? 'natta'
 const scale = option('scale')
-const root = fileURLToPath(new URL('../', import.meta.url))
+// Without the last separator: Windows reads \" at the end of an argument as an escaped quote.
+const root = resolve(fileURLToPath(new URL('../', import.meta.url)))
 const shots = process.env.SKYDIVE_SCREENSHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 let profile = ''
@@ -497,8 +498,8 @@ const parts = {
         return JSON.stringify(queue?.items.map(({ status }) => status)) === JSON.stringify(want)
       }, 25_000)
 
-      const programs = readdirSync('/usr/share/applications').filter((name) => name.endsWith('.desktop'))
-        .map((name) => ({ file: '/usr/share/applications/' + name, text: readFileSync('/usr/share/applications/' + name, 'utf8') })).filter(({ text }) => /^Type=Application$/m.test(text) && !/^(?:NoDisplay|Hidden)=true$/m.test(text))
+      const programs = readdirSync('/usr/share/applications', { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.desktop'))
+        .map(({ name }) => ({ file: '/usr/share/applications/' + name, text: readFileSync('/usr/share/applications/' + name, 'utf8') })).filter(({ text }) => /^Type=Application$/m.test(text) && !/^(?:NoDisplay|Hidden)=true$/m.test(text))
       if (programs.length) {
         const name = /^Name=(.+)$/m.exec(programs[0].text)[1]
         await ask(island, 'افتحي ' + name)

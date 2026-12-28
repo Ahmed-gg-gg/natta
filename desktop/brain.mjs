@@ -186,7 +186,7 @@ export function parseAnswer(text) {
 }
 
 export function createBrain({
-  getKey, send = fetch, now = Date.now, load = () => null, save = () => {}, onStatus = () => {}, origins = ORIGINS,
+  getKey, send = fetch, now = Date.now, load = () => null, save = () => {}, onStatus = () => {}, onProblem = () => {}, origins = ORIGINS,
   // Patience before a second model is asked, for the first request and for the following ones.
   patience = { see: [4000, 2500], hear: [2600, 1800], text: [3500, 2500] },
   attemptMs = 45_000,
@@ -361,6 +361,7 @@ export function createBrain({
       note(route.provider, 'ok', { ms, model: route.model })
       return
     }
+    onProblem({ route: route.id, code: error.code, status: error.refused?.status ?? 0, message: String(error.message ?? '').slice(0, 160), ms })
     const { refused } = error
     if (refused?.scope === 'provider') state.until = refused.until
     else if (refused?.until) state.paused.set(route.id, refused.until)

@@ -163,6 +163,7 @@ const sources = {
     'hearing.mjs',
     'key-store.mjs',
     'natta-preload.cjs',
+    'natta-report.mjs',
     'natta-settings.mjs',
     'natta-shell.mjs',
     'natta-tray.mjs',
