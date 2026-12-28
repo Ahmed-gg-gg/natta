@@ -142,6 +142,9 @@ export function parseAppCommand(text) {
   return { op, query }
 }
 
+// "Adobe Photoshop 2025", "Blender 4.2", "Notepad++ (64-bit)": people leave the version out.
+const withoutVersion = (name) => name.replace(/(?:\s+(?:\([^)]*\)|v?\d+(?:\.\d+)*|x64|x86|64-bit|32-bit))+$/i, '')
+
 export function matchKnownAppEntry(knownApps, query) {
   const list = Array.isArray(knownApps) ? knownApps : Array.isArray(knownApps?.apps) ? knownApps.apps : null
   const normalized = normalizeAppName(query)
@@ -159,6 +162,7 @@ export function matchKnownAppEntry(knownApps, query) {
   }
 
   const matched = []
+  const matchedNames = new Map()
   const seenPaths = new Set()
   for (const app of list) {
     if (!app || typeof app.name !== 'string' || typeof app.path !== 'string') continue
@@ -175,7 +179,17 @@ export function matchKnownAppEntry(knownApps, query) {
     if (names.some((n) => candidates.has(n))) {
       seenPaths.add(app.path)
       matched.push(app)
+      matchedNames.set(app, names)
     }
+  }
+  if (matched.length > 1) {
+    // "اوتلوك" is Outlook before it is Outlook (classic). Two programs with one name stay a question.
+    const usual = [...candidates].map((name) => matched.filter((app) => matchedNames.get(app).includes(name))).find((group) => group.length)
+    if (usual?.length === 1) return { status: 'unique', query, app: usual[0] }
+  }
+  if (!matched.length) {
+    const versions = list.filter((app) => typeof app?.name === 'string' && typeof app.path === 'string' && candidates.has(withoutVersion(normalizeAppName(app.name))))
+    if (versions.length) return { status: 'unique', query, app: versions.toSorted((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }))[0] }
   }
 
   if (matched.length === 0) return { status: 'not_found', query }

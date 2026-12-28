@@ -168,6 +168,7 @@ const sources = {
     'natta-tray.mjs',
     'natta-windows.mjs',
     'window-control.mjs',
+    'start-apps.mjs',
   ],
   src: [
     'actions.mjs',
@@ -216,6 +217,7 @@ const sources = {
     'app.mjs',
     'base.css',
     'copy.mjs',
+    'engine-ar.mjs',
     'face.mjs',
     'icons.mjs',
     'island.css',

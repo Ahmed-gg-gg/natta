@@ -55,6 +55,7 @@ export function windowsApi() {
   const post = user.func('int PostMessageW(uintptr_t, uint32_t, uintptr_t, intptr_t)')
   const showWindow = user.func('int ShowWindowAsync(uintptr_t, int)')
   const front = user.func('int SetForegroundWindow(uintptr_t)')
+  const allow = user.func('int AllowSetForegroundWindow(uint32_t)')
   const text = (read, id, size) => {
     const buffer = Buffer.alloc(size * 2)
     return buffer.toString('utf16le', 0, read(id, buffer, size) * 2)
@@ -117,6 +118,8 @@ export function windowsApi() {
     restore: (id) => showWindow(id, 9),
     focus: (id) => front(id),
     focused: () => root(foreground(), 2),
+    // Whatever is opened next may take the front itself.
+    allowFront: () => Boolean(allow(0xffffffff)),
   }
 }
 
@@ -256,6 +259,60 @@ export function createWindowControl({ platform = process.platform, pid = process
       native().restore(target.id)
       lastSmall = 0
       return { message: 'The window is back.' }
+    },
+    /** What is open now, to be passed to `bring` after something was started. Never fails. */
+    look() {
+      try {
+        const list = native().list()
+        return { titles: new Map(list.map(({ id, title }) => [id, title])), front: native().focused() }
+      } catch {
+        return null
+      }
+    },
+    allowFront() {
+      try {
+        return native().allowFront?.() ?? false
+      } catch {
+        return false
+      }
+    },
+    /**
+     * Something was just asked to open. Windows likes to leave the window of a program that a
+     * background program started behind the others, so wait for it and hand it the front. People
+     * who switched to another window in the meantime are left alone.
+     * @param {string|string[]} names what the program is called
+     * @param {{changed?: boolean}} options `changed`: a window that was already open only counts when
+     * its title is another one now, as with a new page in a browser.
+     */
+    async bring(names, before, { signal, nudge = () => {}, limit = 5000, changed = false } = {}) {
+      if (!before || !load) return false
+      const step = 120
+      for (let waited = 0; waited <= limit; waited += step) {
+        await wait(step, signal)
+        let list
+        let focused
+        try {
+          list = others()
+          focused = native().focused()
+        } catch {
+          return false
+        }
+        const its = (item) => [names].flat().some((name) => belongsTo(name, item))
+        const open = list.filter((item) => !item.small)
+        const fresh = open.filter((item) => !before.titles.has(item.id))
+        const old = (item) => its(item) && (!changed || before.titles.get(item.id) !== item.title)
+        // Its new window, then a window of it that was already open, then any new window at all.
+        const mine = fresh.find(its) ?? (waited > 900 ? open.find(old) ?? list.find(old) : null) ?? (waited > 2500 ? fresh[0] : null)
+        if (!mine) continue
+        if (focused === mine.id) return true
+        if (focused !== before.front && focused && open.some((item) => item.id === focused)) return false
+        nudge()
+        if (mine.small) native().restore(mine.id)
+        native().focus(mine.id)
+        await wait(80, signal)
+        if (native().focused() === mine.id) return true
+      }
+      return false
     },
     /** Keys go to whatever is in front. Make sure that is not Natta herself. */
     async focusFront(signal) {

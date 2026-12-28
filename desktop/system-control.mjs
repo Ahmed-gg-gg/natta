@@ -339,5 +339,5 @@ export function createSystemControl({
     }
   }
 
-  return { perform, cancelScheduled, scheduled: () => (scheduled ? { op: scheduled.op, at: scheduled.at.getTime() } : null), close: cancelScheduled }
+  return { perform, windows: windowControl, cancelScheduled, scheduled: () => (scheduled ? { op: scheduled.op, at: scheduled.at.getTime() } : null), close: cancelScheduled }
 }

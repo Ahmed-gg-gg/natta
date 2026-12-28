@@ -155,13 +155,20 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     const goesOn = command && !isPowerOp(command.op) ? running : null
     if (running && !goesOn) end('stopped')
     begin(text, spoken)
-    if (!brain.connected().length && !engine.isLocal(text) && !arabicAddress(text)) {
-      end('failed', 'natta:no-key')
-      return say('need-key')
-    }
+    const mine = running
     // Show at once that she got it. The first look at the screen takes a moment.
+    const before = task
     task = { phase: 'thinking', text: '' }
     changed()
+    await engine.findApps(text).catch(() => {})
+    // Something else was asked for meanwhile, or "وقفي".
+    if (running !== mine) return
+    if (!brain.connected().length && !engine.isLocal(text) && !arabicAddress(text)) {
+      end('failed', 'natta:no-key')
+      running = goesOn
+      task = goesOn ? before : { phase: 'idle', text: '' }
+      return say('need-key')
+    }
     try {
       const quick = await engine.submit(text, { voice: spoken })
       if (quick?.message) {
@@ -490,7 +497,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       setTimeout(() => {
         installed()
         void brain.warm()
-      }, 2500).unref?.()
+        void engine.refreshApps()
+      }, 1500).unref?.()
     },
     async dispose() {
       quitting = true

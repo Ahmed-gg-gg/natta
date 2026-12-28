@@ -1,5 +1,6 @@
 // Every sentence of the new interface, in plain Egyptian Arabic. Natta speaks as a woman.
 import { t } from '../language.mjs'
+import { engineArabic, errorCode } from './engine-ar.mjs'
 
 export const PROVIDER = {
   google: { name: 'جوجل', full: 'Google AI Studio', about: 'ليه رصيد مجاني كل يوم. ابدأ بيه.', page: 'aistudio.google.com', starts: 'المفتاح بيبدأ بـ AIza' },
@@ -46,8 +47,10 @@ export function engineText(text, { fromModel = false } = {}) {
   const code = /^natta:([\w-]+)$/.exec(raw)?.[1]
   if (code) return code === 'no-key' ? REASON['no-key']() : code === 'offline' ? REASON.offline() : ['key', 'credit', 'region'].includes(code) ? `${reason(code).replace('المزود', 'النموذج')} شوف صفحة المفاتيح.` : 'النماذج كلها زحمة دلوقتي. استنى شوية وقولي تاني.'
   if (fromModel && !HAN.test(raw)) return raw
+  const mine = engineArabic(raw)
+  if (mine) return mine
   const done = t(raw)
-  return HAN.test(done) ? 'حصلت حاجة مش متوقعة. قولي الطلب تاني.' : done
+  return HAN.test(done) ? `حصلت حاجة مش متوقعة. قولي الطلب تاني. (رمز ${errorCode(raw)})` : done
 }
 
 const KEY = { enter: 'إنتر', escape: 'خروج', tab: 'تاب', space: 'المسافة', backspace: 'المسح', delete: 'المسح', 'primary+a': 'تحديد الكل', 'primary+c': 'نسخ', 'primary+v': 'لصق', 'primary+s': 'حفظ', 'primary+f': 'البحث', 'primary+w': 'قفل التاب', 'primary+t': 'تاب جديد' }

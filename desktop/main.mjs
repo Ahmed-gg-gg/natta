@@ -68,6 +68,7 @@ import { DEFAULT_COMPANION_CONFIG, companionTrayItems, computeCompanionPlacement
 import { createOneShotGuide, createSelectionSuggester } from './one-shot-guide.mjs'
 import { createStableFinalGate, createVoiceReadiness } from './voice-readiness.mjs'
 import { createKnownAppIndex, executeKnownAppAction } from './known-apps.mjs'
+import { createStartApps, launchEntry } from './start-apps.mjs'
 import { createModelConnectionPool, createWakeWarmup, resolveSelectedModelEndpoint } from './instant-warmup.mjs'
 import { buildGroundingCandidates, createGroundingReviewSession, evaluateClickAlignment } from './grounding-candidates.mjs'
 import { createDocumentToolsService } from './document-tools.mjs'
@@ -100,7 +101,7 @@ import { viewport } from '../src/viewport.mjs'
 import { createVoiceTest } from '../src/voice-test.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults, goalCorrection, newTaskGoal, openPractice } from '../src/session.mjs'
-import { matchKnownAppEntry } from '../src/fast.mjs'
+import { matchKnownAppEntry, parseAppCommand } from '../src/fast.mjs'
 import { actionLabel } from '../src/task-progress.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { snapshot, snapshotWithMeta, visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, revalidateAction, targetPadding } from './capture.mjs'
@@ -170,7 +171,7 @@ import { createNatta } from './natta-shell.mjs'
 import { createContinuation, loginItemApp } from './autostart.mjs'
 import { arabicControl, normalizeArabic } from '../src/arabic.mjs'
 import { clearsQueue, createTaskQueue, laterTasks, splitTasks } from '../src/task-queue.mjs'
-import { isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
+import { closingApp, isPowerOp, parseSystemCommand } from '../src/system-commands.mjs'
 import { browserAddress, quickPlan } from '../src/fast.mjs'
 import { createMacKeyStateReader, macScreenLocked } from './macos.mjs'
 import { acceleratorToPhysicalKeys } from '../src/shortcuts.mjs'
@@ -238,6 +239,23 @@ let sessionReady = false
 const nattaMode = process.env.SKYDIVE_SHELL !== 'panel'
 let natta = null
 const knownAppIndex = createKnownAppIndex()
+// Store apps have no shortcut in the folders above. Windows itself knows all of them.
+const startAppsFile = () => join(app.getPath('userData'), 'start-apps.json')
+const startApps = createStartApps({
+  load() {
+    try {
+      return JSON.parse(readFileSync(startAppsFile(), 'utf8'))
+    } catch {
+      return null
+    }
+  },
+  save(list) {
+    try {
+      writeFileSync(startAppsFile(), JSON.stringify(list), { mode: 0o600 })
+    } catch {}
+  },
+})
+const installedApps = () => startApps.merge(knownAppIndex.snapshot())
 const modelPool = createModelConnectionPool()
 const groundingReview = createGroundingReviewSession({
   inspectVisualTarget: inspectTarget,
@@ -1490,7 +1508,7 @@ const host = {
       : undefined,
   // routeFinalUtterance already classifies desktop turns before Session.submit.
   hasVisibleProgress,
-  knownApps: () => knownAppIndex.snapshot(),
+  knownApps: () => installedApps(),
   async runDirect(a, { signal }) {
     if (trayController?.captureBlocked()) throw Error('桌面控制已暂停')
     control?.assertDisplay()
@@ -1503,19 +1521,21 @@ const host = {
   },
   runKnownApp: (cmd, { guide, dryRun, approve, signal }) =>
     executeKnownAppAction(cmd, {
-      catalog: () => knownAppIndex.snapshot(),
+      catalog: () => installedApps(),
       guide,
       dryRun,
       signal,
       rules: () => appPolicyStore?.snapshot?.() ?? null,
-      matchAppPolicy,
+      // Without a rule there is nothing to enforce, however little is known about the program.
+      matchAppPolicy: (rules, identity) => (rules && !rules.corrupted && !rules.rules?.length ? 'allow' : matchAppPolicy(rules, identity)),
       getPolicyRevision: () => appPolicyStore?.snapshot?.()?.revision ?? 0,
       assertAuthorized: () => {
         if (trayController?.captureBlocked()) throw Error('桌面控制已暂停')
         control?.assertDisplay()
       },
-      approve,
-      openPath: (appPath) => shell.openPath(appPath),
+      // "افتحي كروم" is the approval. Only people who want to be asked every time are asked.
+      approve: nattaMode && session.config.askPolicy !== 'always' ? async () => true : approve,
+      openPath: (appPath) => openInFront(cmd.app.name, () => (startApps.isStartPath(appPath) ? startApps.open(appPath) : appPath.endsWith('.desktop') ? launchEntry(appPath) : shell.openPath(appPath)), { signal }),
       switchApp: async (appInfo) => {
         if (!control) throw Error('请先开启桌面控制')
         layouts ??= windowLayout(control.driver)
@@ -1617,7 +1637,7 @@ const host = {
     signal.throwIfAborted()
     try {
       if (!edge || process.platform === 'win32') {
-        await shell.openExternal(edge ? 'microsoft-edge:' + url : url)
+        await openInFront(edge ? 'microsoft edge' : BROWSERS, () => shell.openExternal(edge ? 'microsoft-edge:' + url : url), { signal, changed: true, limit: 3500 })
       } else if (process.platform === 'darwin') {
         await promisify(execFile)('/usr/bin/open', ['-b', 'com.microsoft.edgemac', url], { signal, timeout: 10000 })
       } else {
@@ -2574,9 +2594,28 @@ const bridgePrivacy = createBridgeObserveGuard({
   sessionType: axSessionType(),
 })
 
+const BROWSERS = ['google chrome', 'microsoft edge', 'firefox', 'brave', 'opera', 'vivaldi', 'zen browser', 'arc']
+// Windows leaves what a background program opens behind the other windows. Someone who only
+// spoke would see nothing happen, so let it take the front and make sure that it did.
+async function openInFront(names, run, options = {}) {
+  if (!nattaMode || process.platform !== 'win32') return run()
+  const { windows } = systemControl
+  const nudge = () => {
+    try {
+      control?.driver?.nudge?.()
+    } catch {}
+    windows.allowFront()
+  }
+  const before = windows.look()
+  nudge()
+  const failed = await run()
+  if (!failed) await windows.bring(names, before, { ...options, nudge })
+  return failed
+}
+
 // A planner names an installed app. Matching stays inside the scanned system folders.
 async function openAppByName(query, signal) {
-  const snapshot = knownAppIndex.snapshot()
+  const snapshot = installedApps()
   let found = matchKnownAppEntry(snapshot, query)
   if (found.status === 'not_found') {
     const word = query.toLowerCase()
@@ -2764,14 +2803,21 @@ function restSoon() {
 }
 const localPlan = (text) => {
   try {
-    return quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, performance.now(), knownAppIndex.snapshot())
+    return quickPlan(text, { desktop: true, mode: 'vision', quick: true }, undefined, performance.now(), installedApps())
   } catch {
     // Two installed programs with the same name: she knows the command, not which one.
     return null
   }
 }
 const engine = {
-  knownApps: () => knownAppIndex.snapshot(),
+  knownApps: () => installedApps(),
+  refreshApps: () => startApps.refresh(),
+  /** A program that was installed a minute ago is not on the list yet. Look again before giving up on it. */
+  async findApps(text) {
+    const parts = splitTasks(text).map((part) => part.goal)
+    const unknown = (parts.length ? parts : [text]).some((part) => (parseAppCommand(part) || closingApp(part)) && !parseSystemCommand(part) && !browserAddress(part) && !localPlan(part))
+    if (unknown) await Promise.race([startApps.refresh({ force: true }), new Promise((late) => setTimeout(late, 4500))])
+  },
   // Everything in the sentence can be done without a model.
   isLocal: (text) => {
     const parts = splitTasks(text)

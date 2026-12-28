@@ -5,7 +5,7 @@
 // Works on Windows and on a private X11 display with a window manager and a compositor:
 //   DISPLAY=:77 NATTA_PRIVATE_DISPLAY=:77 node tools/check-natta.mjs
 // SKYDIVE_TEST_EXECUTABLE=Natta.exe tests an installed copy. SKYDIVE_SCREENSHOTS=folder keeps
-// pictures. --part=look|voice|keys|use|tasks runs one part; each starts its own Natta. --scale=1.5 and
+// pictures. --part=look|voice|keys|use|tasks|apps|spoken runs one part; each starts its own Natta. --scale=1.5 and
 // --tag=name are for pictures on other kinds of screens.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
+import { belongsTo, windowsApi } from '../desktop/window-control.mjs'
 
 const windows = process.platform === 'win32'
 if (!windows && (!process.env.DISPLAY || process.env.DISPLAY !== process.env.NATTA_PRIVATE_DISPLAY))
@@ -31,6 +32,7 @@ if (shots) mkdirSync(shots, { recursive: true })
 let profile = ''
 const executable = process.env.SKYDIVE_TEST_EXECUTABLE
 const room = join(root, 'tests/fixtures/natta/room.wav')
+const programs = join(root, 'tests/fixtures/natta/programs.wav')
 let microphone = ''
 const passed = (text) => console.log('PASS  ' + text)
 const pause = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -495,6 +497,16 @@ const parts = {
         return JSON.stringify(queue?.items.map(({ status }) => status)) === JSON.stringify(want)
       }, 25_000)
 
+      const programs = readdirSync('/usr/share/applications').filter((name) => name.endsWith('.desktop'))
+        .map((name) => ({ file: '/usr/share/applications/' + name, text: readFileSync('/usr/share/applications/' + name, 'utf8') })).filter(({ text }) => /^Type=Application$/m.test(text) && !/^(?:NoDisplay|Hidden)=true$/m.test(text))
+      if (programs.length) {
+        const name = /^Name=(.+)$/m.exec(programs[0].text)[1]
+        await ask(island, 'افتحي ' + name)
+        await shows(island, /فتحت/)
+        assert.deepEqual(called(), ['gio launch ' + programs[0].file])
+        writeFileSync(calls, '')
+        passed(`"افتحي ${name}" launched it without a question`)
+      }
       await ask(island, 'علّي الصوت')
       await shows(island, /تمام/)
       await ask(island, 'خلي الصوت على تلاتين')
@@ -592,6 +604,123 @@ const parts = {
     }
   },
 }
+
+// ---- Programs on a real Windows desktop -------------------------------------------------------------------
+const desk = windows ? windowsApi() : null
+const inFront = () => {
+  const id = desk.focused()
+  return desk.list().find((item) => item.id === id) ?? null
+}
+const openWindows = (name) => desk.list().filter((item) => belongsTo(name, item))
+/** Where a window is, in the 0..1000 of the models. */
+async function middleOf(id) {
+  const { scaleFactor, screen } = await state()
+  const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
+  const box = Buffer.alloc(16)
+  lib.func('int GetWindowRect(uintptr_t, void *)')(id, box)
+  const [left, top, right, bottom] = [0, 4, 8, 12].map((at) => box.readInt32LE(at) / scaleFactor)
+  return { x: Math.round((((left + right) / 2) * 1000) / screen.width), y: Math.round((((top + bottom) / 2) * 1000) / screen.height) }
+}
+/** The text inside an editor of another program. */
+function textIn(id) {
+  const lib = (user32 ??= createRequire(import.meta.url)('koffi').load('user32.dll'))
+  const next = lib.func('uintptr_t FindWindowExW(uintptr_t, uintptr_t, void *, void *)')
+  const kind = lib.func('int GetClassNameW(uintptr_t, void *, int)')
+  const send = lib.func('intptr_t SendMessageW(uintptr_t, uint32_t, uintptr_t, void *)')
+  const found = []
+  const walk = (parent, depth) => {
+    for (let child = next(parent, 0, null, null), n = 0; child && n < 80; child = next(parent, child, null, null), n++) {
+      const name = Buffer.alloc(256)
+      if (/edit/i.test(name.toString('utf16le', 0, kind(child, name, 127) * 2))) {
+        const text = Buffer.alloc(8192)
+        found.push(text.toString('utf16le', 0, Number(send(child, 0x000d, 4000, text)) * 2))
+      }
+      if (depth < 5) walk(child, depth + 1)
+    }
+  }
+  walk(id, 0)
+  return found.join('\n')
+}
+
+Object.assign(parts, {
+  async apps() {
+    await start()
+    const { island, page } = await opened()
+    await page.evaluate((key) => window.natta.call('set-key', { provider: 'google', key }), KEY.google)
+    await shut(page)
+    const opens = async (text, name) => {
+      const at = performance.now()
+      await ask(island, text)
+      const said = await shows(island, /فتحت/, 40_000)
+      const seconds = ((performance.now() - at) / 1000).toFixed(1)
+      const it = await until(`${name} is in front`, () => inFront() && belongsTo(name, inFront()) && inFront(), 12_000)
+      passed(`"${text}" opened "${it.title || it.process}" in front after ${seconds} s: ${said.trim()}`)
+    }
+    // The first two requests of the first person who used version 2, word for word.
+    await opens('افتح جوجل كروم', 'google chrome')
+    await opens('افتحي مايكروسوفت ايدج', 'microsoft edge')
+    await opens('افتحي الحاسبة', 'calculator')
+    await opens('افتحي النوت باد', 'notepad')
+    await picture('apps')
+
+    // A model that looks at the screen, clicks into another program and types there.
+    const words = 'مرحبا من نطة 123'
+    const [note] = openWindows('notepad')
+    const spot = await middleOf(note.id)
+    plan = ({ completedActions = [] }) =>
+      completedActions.some((a) => a.name === 'type') ? [{ name: 'done', text: 'كتبتها.', outcome: 'success' }] : completedActions.length ? [{ name: 'type', text: words }] : [{ name: 'click', ...spot }]
+    await ask(island, 'اكتبي مرحبا في النوت باد')
+    await shows(island, /كتبتها/, 40_000)
+    await until('the words are in Notepad', () => textIn(note.id).includes(words), 5000).catch((error) => {
+      throw Error('Notepad holds: ' + JSON.stringify(textIn(note.id)), { cause: error })
+    })
+    passed(`A model clicked into Notepad and typed "${words}"`)
+    await picture('typed')
+    await ask(island, 'اقفلي النوت باد')
+    await shows(island, /لسه مفتوحة/, 15_000)
+    assert.ok(openWindows('notepad').length, 'unsaved words are never thrown away')
+    execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
+    passed('Closing Notepad with unsaved words leaves its question on the screen')
+
+    // A model names a program itself. Then two requests in one sentence.
+    plan = ({ completedActions = [] }) => (completedActions.length ? [{ name: 'done', text: 'فتحتها.', outcome: 'success' }] : [{ name: 'openApp', app: 'Calculator' }])
+    for (const item of openWindows('calculator')) desk.close(item.id)
+    await until('the calculator is closed', () => !openWindows('calculator').length)
+    await ask(island, 'عايز أحسب حاجة')
+    await until('the model opened the calculator', () => openWindows('calculator').length, 30_000)
+    await ask(island, 'اقفلي الحاسبة وبعدين افتحي النوت باد')
+    await until('the calculator is closed and Notepad is open', () => !openWindows('calculator').length && openWindows('notepad').length, 30_000)
+    passed('A model opened a program by its name, and "… وبعدين …" closed one and opened another')
+
+    for (const [text, name] of [['اقفلي كروم', 'google chrome'], ['اقفلي ايدج', 'microsoft edge']]) {
+      await ask(island, text)
+      await until(name + ' is closed', () => !openWindows(name).length, 15_000)
+    }
+    passed('"اقفلي كروم" and "اقفلي ايدج" closed them')
+    await ask(island, 'افتحي يوتيوب')
+    const said = await shows(island, /فتحت يوتيوب/, 40_000)
+    const browser = await until('a browser is in front', () => ['google chrome', 'microsoft edge', 'firefox'].some((name) => inFront() && belongsTo(name, inFront())) && inFront(), 20_000)
+    passed(`"افتحي يوتيوب": ${said.trim()} In front: "${browser.title}"`)
+    execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
+    for (const name of ['google chrome', 'microsoft edge', 'firefox']) for (const item of openWindows(name)) desk.close(item.id)
+  },
+
+  // ---- Only the voice, while another program is in front ------------------------------------------------------
+  async spoken() {
+    execFile('notepad.exe')
+    await until('Notepad is in front', () => inFront() && belongsTo('notepad', inFront()))
+    await start('--at-login')
+    const island = await pageOf('island.html')
+    await until('the island is on the screen', async () => (await state()).island?.visible)
+    assert.ok(belongsTo('notepad', inFront()), 'starting with the computer takes nothing away from the person')
+    const chrome = await until('Chrome is in front', () => inFront() && belongsTo('google chrome', inFront()) && inFront(), 60_000)
+    await picture('spoken')
+    const { history } = await island.evaluate(() => window.natta.call('ready'))
+    passed(`Said into the microphone, "${history[0]?.text}" brought "${chrome.title}" in front of Notepad`)
+    execFileSync('taskkill.exe', ['/F', '/IM', 'notepad.exe'])
+    for (const item of openWindows('google chrome')) desk.close(item.id)
+  },
+})
 const screenSize = async () => {
   const [width, height] = execFileSync('xdotool', ['getdisplaygeometry']).toString().trim().split(' ').map(Number)
   return { width, height }
@@ -612,12 +741,13 @@ function quietRoom(file) {
 }
 
 if (windows) delete parts.tasks
+else for (const name of ['apps', 'spoken']) delete parts[name]
 let failures = 0
 for (const [name, run] of Object.entries(parts)) {
   if (only && !only.includes(name)) continue
   profile = await mkdtemp(join(tmpdir(), 'natta-check-'))
   services = { google: {}, deepseek: {}, openrouter: {} }
-  microphone = name === 'voice' ? room : quietRoom(join(profile, 'quiet.wav'))
+  microphone = name === 'voice' ? room : name === 'spoken' ? programs : quietRoom(join(profile, 'quiet.wav'))
   log = ''
   seen.length = 0
   const began = performance.now()

@@ -537,6 +537,11 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
       guardFocus(foreground(), api.focus())
       send([...press, ...release], 'shortcut')
     },
+    // An empty mouse event. The program with the latest input may bring another one to the front.
+    nudge() {
+      available()
+      send([mouse(0)], 'mouse')
+    },
     // Volume, playback and Win+D act on the whole system, so they need no target window.
     systemKeys(codes, held = []) {
       available()

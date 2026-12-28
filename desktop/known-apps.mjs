@@ -299,8 +299,11 @@ export function evaluateAppPolicy(app, { rules, matchAppPolicy, pid = null, wind
     appId: app.appId,
     path: app.path,
     name: app.name,
-    pid,
-    windowId,
+    ...(app.aumid && { aumid: app.aumid }),
+    ...(app.executablePath && { executablePath: app.executablePath }),
+    // A program that is not running yet has neither. Passing "none" would read as a broken identity.
+    ...(pid != null && { pid }),
+    ...(windowId != null && { windowId }),
   })
   if (!matchAppPolicy && rules == null) {
     return { allowed: true, policy: 'allow', identity }
