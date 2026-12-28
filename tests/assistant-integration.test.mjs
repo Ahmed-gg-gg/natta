@@ -1484,7 +1484,7 @@ test('Scenario 9 (28-31): 27-capability entry matrix & staged app works without 
     'isolatedWorkflowBox',
     'mountQuickActionsPanel',
     'mountPreferences',
-    'mountCapsule',
+    'mountIsland',
     'mountProgressBubble',
     'mountCompanion',
     'mountOneShotGuide',

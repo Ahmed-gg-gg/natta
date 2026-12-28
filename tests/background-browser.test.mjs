@@ -991,7 +991,7 @@ test('Natta desktop UI exposes default-off experimental toggle, pre-approval car
     if (await page.locator('#tabExtensions').isVisible()) await page.locator('#tabExtensions').click()
     assert.equal(await page.locator('#backgroundBrowserBox').isVisible(), true)
     assert.equal(await page.locator('#backgroundBrowser').isChecked(), false)
-    assert.match(await page.locator('#backgroundBrowserBox').innerText(), /实验功能|Experimental/)
+    assert.match(await page.locator('#backgroundBrowserBox').innerText(), /实验功能|Experimental|تجريبي/)
     await page.locator('#closeSettings').click()
 
     // 2. Submitting while disabled fails closed with 0 HTTP requests.
