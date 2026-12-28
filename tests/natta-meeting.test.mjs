@@ -9,8 +9,8 @@ import { BrainError } from '../desktop/brain.mjs'
 import { choose, createBrowserHistory, pagesOf } from '../desktop/browser-history.mjs'
 import { createDoer, openedText } from '../desktop/doer.mjs'
 import { createHands, readPlace } from '../desktop/hands.mjs'
-import { createMeetings } from '../desktop/meeting.mjs'
-import { createMessenger, forWhom } from '../desktop/messenger.mjs'
+import { createMeetings, readBar } from '../desktop/meeting.mjs'
+import { createMessenger, forWhom, sameName } from '../desktop/messenger.mjs'
 import { readSteps } from '../desktop/mind.mjs'
 import { createListener } from '../src/listener.mjs'
 import { meetingSteps, readDevices } from '../src/meeting-words.mjs'
@@ -54,7 +54,7 @@ test('several things in one sentence open together, a page out of the history am
 })
 
 /** A computer with Zoom and WhatsApp on it. `names`: whether the computer can tell the names of buttons. */
-function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', 'WhatsApp'], chats = ['ماما', 'بابا'], signedIn = true, title = '' } = {}) {
+function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', 'WhatsApp'], chats = ['ماما', 'بابا'], signedIn = true, title = '', enterSends = true } = {}) {
   let time = 0
   const did = []
   const looked = []
@@ -71,7 +71,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
           [on.mic ? 'Mute, currently unmuted, Alt+A' : 'Unmute, currently muted, Alt+A', 'button', 200, 950, () => (on.mic = !on.mic)], [on.camera ? 'Stop Video' : 'Start Video', 'button', 260, 950, () => (on.camera = !on.camera)],
           ['Participants, 1', 'button', 400, 950, () => (zoom.people = true)], ...(zoom.people ? [['Invite', 'button', 900, 900, () => (zoom.invite = true)]] : []), ...(zoom.invite ? [['Copy Invite Link', 'button', 420, 700, () => (copied = LINK)]] : []),
         ]
-    : [['Search or start a new chat', 'textbox', 120, 120, () => {}], ['Type a message', 'textbox', 700, 950, () => {}], ...chats.filter((name) => chat.typed && name.includes(chat.typed)).map((name, i) => [name, 'listitem', 120, 200 + i * 60, () => (chat.who = name)])])
+    : [['Search or start a new chat', 'textbox', 120, 120, () => {}], ['Type a message', 'textbox', 700, 950, () => {}], ['Send', 'button', 970, 950, () => chat.field && (chat.sent.push([chat.who, chat.field]), (chat.field = ''))], ...chats.filter((name) => chat.typed && name.includes(chat.typed)).map((name, i) => [name, 'listitem', 120, 200 + i * 60, () => (chat.who = name)])])
   const engine = {
     windows,
     toFront: (id) => (front = id === 2 ? 'whatsapp' : 'zoom'),
@@ -84,7 +84,8 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
     },
     openUrl: async (url) => (did.push('open ' + url), (chat.open = true), (front = 'whatsapp')),
     controls: async () => (names ? things().map(([name, role, x, y]) => ({ name, role, x, y })) : []),
-    picture: async () => 'picture', hover: async () => {},
+    // A part of the picture is its place, so that whoever looks at it can say where things are in it.
+    picture: async () => 'picture', hover: async () => {}, frame: async () => ({ left: 0, top: 0, right: 1000, bottom: 1000 }), crop: (_, box) => box,
     async clickAt(x, y) {
       const hit = things().find(([, , a, b]) => Math.abs(a - x) < 15 && Math.abs(b - y) < 15)
       did.push('press ' + (hit?.[0] ?? `${x},${y}`))
@@ -99,7 +100,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
         if (letter === 'I') zoom.invite = true
       }
       if (front === 'whatsapp' && code === 13) {
-        if (chat.field) chat.sent.push([chat.who, chat.field]), (chat.field = '')
+        if (chat.field) enterSends && (chat.sent.push([chat.who, chat.field]), (chat.field = ''))
         else chat.who = chats.find((name) => name.includes(chat.typed)) ?? chat.who
       }
     },
@@ -109,15 +110,19 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
   const brain = { ask: async (question) => {
     const asked = JSON.parse(question.text)
     looked.push(asked.question ?? asked.find ?? 'the meeting')
-    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('Which chat') ? { open: chat.who, right: chat.who === asked.to, x: 700, y: 950, draft: false }
+    if (asked.question?.startsWith('What is')) assert.ok(!('to' in asked), 'nobody whispers the name to whoever reads it')
+    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? (chat.who ? { open: chat.who, x: 700, y: 950, draft: false } : { open: '' })
       : asked.question?.startsWith('Which row') ? (chats.some((name) => name.includes(chat.typed)) ? { x: 120, y: 200, name: chats.find((name) => name.includes(chat.typed)) } : { nobody: true, try: ['Mama'] })
-      : asked.question?.startsWith('Was') ? { sent: chat.sent.length > 0 } : asked.question ? { x: 120, y: 120 }
+      : asked.question?.startsWith('What do') ? { mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: 'Video', crossed: !on.camera } }
+      : asked.question?.startsWith('Read the last') ? { field: chat.field || 'Type a message', last: chat.sent.at(-1)?.[1] ?? '' } : asked.question ? { x: 120, y: 120 }
       : asked.find ? (() => {
           const word = /"([^"]+)"/.exec(asked.find)[1].toLowerCase()
           const hit = things().find(([name]) => name.toLowerCase().startsWith(word))
           return hit ? { x: hit[2], y: hit[3] } : { missing: 'سجّل دخول في زوم الأول.' }
-        })() : { meeting: true, join: null, mic: on.mic ? 'on' : 'off', camera: on.camera ? 'on' : 'off' })
-    return { value: question.accept(JSON.stringify(answer)) }
+        })() : assert.fail('nobody asks this'))
+    const { left = 0, right = 1000 } = typeof question.image === 'object' ? question.image : {}
+    const placed = Number.isFinite(answer.x) ? { ...answer, x: ((answer.x - left) / (right - left)) * 1000 } : answer
+    return { value: question.accept(JSON.stringify(placed)) }
   } }
   const pause = async (ms, signal) => {
     signal?.throwIfAborted()
@@ -141,6 +146,7 @@ test('Zoom by the names of its buttons: starts, turns off only what was asked fo
   // Said in advance, so there is nothing to ask. What is off already stays off.
   const again = await world.meeting({ app: 'zoom', mic: 'off', camera: 'off' }, { ...options(), ask: () => assert.fail('nothing to ask') })
   assert.deepEqual([again.ok, world.on, world.did.filter((it) => it === 'alt+V').length], [true, { mic: false, camera: false }, 1])
+  assert.equal(again.text, 'عملت الميتنج على زوم، وقفلت المايك، والكاميرا كانت مقفولة أصلًا')
 })
 
 test('Zoom with the eyes only, and with a key that does nothing', async () => {
@@ -156,6 +162,22 @@ test('a meeting under a title nobody here has seen before', async () => {
   assert.equal(world.did.filter((it) => it === 'press New meeting').length, 1)
 })
 
+test('she only calls a camera off when it was seen to be off', async () => {
+  // Nobody can tell what the buttons say: nothing is pressed, because that could turn them on.
+  const blind = desk({ names: false, eyes: { answer: (asked) => (asked.question?.startsWith('What do') ? { mic: null, camera: { label: '' } } : null) } })
+  const said = await blind.meeting({ app: 'zoom' }, options({ mic: 'off', camera: 'off' }))
+  assert.equal(said.text, 'عملت الميتنج على زوم، بس مش متأكدة إن المايك والكاميرا اتقفلوا، بص عليهم')
+  assert.deepEqual(blind.on, { mic: true, camera: true })
+  // A camera that stays on whatever is pressed.
+  const stuck = desk({ names: false, altWorks: false, eyes: { answer: (asked) => (asked.question?.startsWith('What do') ? { mic: { label: 'Mute' }, camera: { label: 'Video', crossed: false } } : null) } })
+  assert.match((await stuck.meeting({ app: 'zoom', camera: 'off' }, options())).text, /مش متأكدة إن الكاميرا اتقفلت، بص عليهم$/)
+  const read = (mic, camera) => readBar({ mic, camera })
+  assert.deepEqual(read({ label: 'Unmute' }, { label: 'Start Video' }), { mic: 'off', camera: 'off' })
+  assert.deepEqual(read({ label: 'Mute' }, { label: 'Stop Video', crossed: true }), { mic: 'on', camera: 'on' })
+  assert.deepEqual(read({ label: 'Audio', crossed: true }, { label: 'Video', crossed: false }), { mic: 'off', camera: 'on' })
+  assert.deepEqual(read(null, { label: '' }), { mic: 'none', camera: 'none' })
+})
+
 test('no Zoom, or nobody signed in: she says what is missing and starts nothing', async () => {
   assert.match((await desk({ installed: [] }).meeting({ app: 'zoom' }, options())).text, /مش متثبّت/)
   const world = desk({ signedIn: false })
@@ -167,22 +189,51 @@ test('WhatsApp: the right chat, the exact words, once', async () => {
   assert.deepEqual(await world.message({ app: 'whatsapp', to: 'ماما', text: LINK }, options()), { ok: true, text: 'بعتّها لماما على الواتساب' })
   assert.deepEqual(world.chat.sent, [['ماما', LINK]])
   assert.equal(world.copied(), 'something the person copied')
+  // Enter makes a new line for this person. The button sends.
+  const lines = desk({ enterSends: false })
+  assert.equal((await lines.message({ app: 'whatsapp', to: 'ماما', text: LINK }, options())).ok, true)
+  assert.deepEqual([lines.chat.sent, lines.did.filter((it) => it === 'press Send').length], [[['ماما', LINK]], 1])
   assert.deepEqual([forWhom('ماما'), forWhom('المدير'), forWhom('Ahmed')], ['لماما', 'للمدير', 'لـ Ahmed'])
 })
 
 test('WhatsApp: nothing is sent to somebody else', async () => {
+  const send = (world, to, text = 'سر') => world.message({ app: 'whatsapp', to, text }, options())
   // Enter opens "ماما أحمد", and there is nobody who fits better.
   const wrong = desk({ chats: ['ماما أحمد'] })
-  const said = await wrong.message({ app: 'whatsapp', to: 'ماما', text: 'سر' }, options())
+  const said = await send(wrong, 'ماما')
   assert.deepEqual([said.ok, wrong.chat.sent], [false, []])
   assert.match(said.text, /«ماما أحمد».*فمبعتش/)
-  // Another spelling is tried before she gives up.
-  const mama = desk({ chats: ['Mama ❤️'], eyes: { answer: (asked) => (asked.question.startsWith('Which chat') ? { open: mama.chat.who, right: mama.chat.who.startsWith('Mama'), x: 700, y: 950, draft: false } : null) } })
+  // Nobody was found, and the chat from before is still open.
+  const before = desk({ chats: ['بابا'] })
+  before.chat.who = 'بابا'
+  assert.equal((await send(before, 'ماما')).ok, false)
+  assert.deepEqual(before.chat.sent, [])
+  // Whoever reads the name of an open chat out of thin air has no field to write in.
+  const dreaming = desk({ chats: ['بابا'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'ماما' } : null) } })
+  assert.equal((await send(dreaming, 'ماما')).ok, false)
+  assert.deepEqual(dreaming.chat.sent, [])
+  // The row that was pressed and the name above the conversation do not agree.
+  const slow = desk({ chats: ['أحمد سمير'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'محمد الشغل', x: 700, y: 950 } : null) } })
+  assert.equal((await send(slow, 'أحمد')).ok, false)
+  assert.deepEqual(slow.chat.sent, [])
+})
+
+test('WhatsApp: a person under another spelling, or with a longer name', async () => {
+  const mama = desk({ chats: ['بابا', 'Mama ❤️'] })
+  mama.chat.who = 'بابا'
   assert.equal((await mama.message({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
   assert.deepEqual(mama.chat.sent, [['Mama ❤️', 'أنا وصلت']])
-  const twice = desk({ chats: ['منى', 'منى الشغل'], eyes: { answer: (asked) => (asked.question.startsWith('Which chat') ? { open: '', right: false } : asked.question.startsWith('Which row') ? { several: ['منى علي', 'منى الشغل'] } : null) } })
+  // The model points at the name instead of the field. The field is at the bottom all the same.
+  const blurred = desk({ names: false, chats: ['ماما'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && blurred.chat.who ? { open: 'ماما', x: 945, y: 31 } : null) } })
+  assert.equal((await blurred.message({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
+  assert.ok(blurred.did.includes('press 620,968'), blurred.did.join())
+  const ahmed = desk({ chats: ['منى', 'أحمد سمير'] })
+  assert.equal((await ahmed.message({ app: 'whatsapp', to: 'أحمد', text: 'في الطريق' }, options())).ok, true)
+  assert.deepEqual(ahmed.chat.sent, [['أحمد سمير', 'في الطريق']])
+  const twice = desk({ chats: ['منى علي', 'منى الشغل'], eyes: { answer: (asked) => (asked.question.startsWith('Which row') ? { several: ['منى علي', 'منى الشغل'] } : null) } })
   assert.match((await twice.message({ app: 'whatsapp', to: 'منى', text: 'أهلًا' }, options())).text, /فيه كذا واحد: منى علي، منى الشغل/)
   assert.deepEqual(twice.chat.sent, [])
+  for (const [written, wanted, yes] of [['ماما ❤️', 'ماما', true], ['أمي', 'ماما', true], ['Mom', 'أمي', true], ['ماما أحمد', 'ماما', false], ['Dad', 'ماما', false], ['', 'ماما', false], ['أحمد', 'احمد', true], ['محمود', 'محمد', false]]) assert.equal(sameName(written, wanted), yes, `${written} / ${wanted}`)
 })
 
 test('a place on the screen is a place on the screen', () => {

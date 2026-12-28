@@ -62,7 +62,7 @@ const SCRIPTS = [
 ]
 // Whoever looks at the windows that stand in for Zoom and WhatsApp.
 let eyes = () => ({ missing: 'مش شايفة حاجة' })
-SCRIPTS.push([/You find one thing in the picture|running video meeting|with a chat program/, (question) => eyes(question)])
+SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program/, (question) => eyes(question)])
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -1000,7 +1000,12 @@ app.whenReady().then(() => new BrowserWindow({ width: 900, height: 620, title: $
     const { x, y, width, height } = await other.evaluate(({ BrowserWindow, screen }) => ({ ...BrowserWindow.getAllWindows()[0].getContentBounds(), ...(({ width, height }) => ({ width, height }))(screen.getPrimaryDisplay().bounds) }))
     return { x: ((x + box.x + box.width / 2) / width) * 1000, y: ((y + box.y + box.height / 2) / height) * 1000 }
   }
-  return { page, front, spot, close: () => other.close() }
+  /** The whole window, from 0 to 1000 as well. */
+  const frame = async () => {
+    const { x, y, width, height, all } = await other.evaluate(({ BrowserWindow, screen }) => ({ ...BrowserWindow.getAllWindows()[0].getBounds(), all: screen.getPrimaryDisplay().size }))
+    return { left: (x / all.width) * 1000, top: (y / all.height) * 1000, right: ((x + width) / all.width) * 1000, bottom: ((y + height) / all.height) * 1000 }
+  }
+  return { page, front, spot, frame, close: () => other.close() }
 }
 
 /** She has a key, her app is closed, and opening a file is only written down. */
@@ -1193,12 +1198,21 @@ Object.assign(parts, {
       eyes = async (question) => {
         looks++
         const { chosen, link } = { chosen: await chat.page.evaluate(() => window.who), link: await chat.page.evaluate(() => window.sent.length) }
-        if (question.question?.startsWith('Where')) return chat.spot('#s')
-        if (question.question?.startsWith('Which chat')) return { open: chosen, right: chosen === question.to, draft: false, ...(chosen && await chat.spot('#t')) }
-        if (question.question?.startsWith('Which row')) return (await chat.page.locator('.c').count()) ? { ...(await chat.spot('.c')), name: 'ماما' } : { nobody: true }
-        if (question.question?.startsWith('Was')) return { sent: link > 0 }
+        // She only sends the part of the window a question is about. Places are counted from its corner.
+        const window = await chat.frame()
+        const field = await chat.spot('#s')
+        const edge = 2 * field.x - window.left
+        const within = async (selector, { left, right }) => {
+          const { x, y } = await chat.spot(selector)
+          return { x: ((x - left) / (right - left)) * 1000, y: ((y - window.top) / (window.bottom - window.top)) * 1000 }
+        }
+        if (question.question?.startsWith('Where')) return within('#s', window)
+        if (question.question?.startsWith('What do')) return zoom.page.evaluate(() => ({ mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: on.camera ? 'Stop Video' : 'Start Video', crossed: !on.camera } }))
+        if (question.question?.startsWith('What is')) return { open: chosen, draft: false, ...(chosen && await within('#t', { left: edge, right: window.right })) }
+        if (question.question?.startsWith('Which row')) return (await chat.page.locator('.c').count()) ? { ...(await within('.c', { left: window.left, right: edge })), name: 'ماما' } : { nobody: true }
+        if (question.question?.startsWith('Read the last')) return { field: await chat.page.locator('#t').inputValue(), last: link ? 'https://us05web.zoom.us/j/81234567890' : '' }
         const word = /"([^"]+)"/.exec(question.find ?? '')?.[1]
-        if (!word) return { meeting: true, join: null, ...(await zoom.page.evaluate(() => ({ mic: on.mic ? 'on' : 'off', camera: on.camera ? 'on' : 'off' }))) }
+        if (!word) return { missing: '-' }
         const button = zoom.page.locator('button', { hasText: new RegExp('^' + word + '$', 'i') })
         return (await button.isVisible()) ? { ...(await zoom.spot(`#${await button.getAttribute('id')}`)) } : { missing: 'الزرار مش ظاهر' }
       }

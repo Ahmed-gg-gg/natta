@@ -40,9 +40,10 @@ export function unboxed(accept) {
       return accept(answer)
     } catch (error) {
       for (const inner of Object.values(answer ?? {})) {
-        if (!inner || typeof inner !== 'object' || Array.isArray(inner)) continue
+        if (!inner || typeof inner !== 'object') continue
         try {
-          return accept(inner)
+          // {"search": [155, 88]}
+          return accept(Array.isArray(inner) ? { x: inner[0], y: inner[1] } : inner)
         } catch {}
       }
       throw error
@@ -61,13 +62,15 @@ export function createHands({ brain, engine, pause = pauseFor, now = Date.now })
     }
     return null
   }
-  /** One question about what is on the screen now. */
-  async function look(system, question, accept, { signal } = {}) {
-    const image = await engine.picture(signal)
+  /** One question about what is on the screen now, or about a part of it: `within`, from 0 to 1000. */
+  async function look(system, question, accept, { signal, within = null } = {}) {
+    const whole = await engine.picture(signal)
+    const image = within ? engine.crop(whole, within) : whole
     const { value } = await brain.ask({
       system, text: JSON.stringify(question), image, quick: true, maxTokens: 1024, accept: (text) => unboxed(accept)(parseAnswer(text)),
     }, { kind: 'see', signal, budgetMs: 25_000 })
-    return value
+    if (!within || !Number.isFinite(value?.x) || !Number.isFinite(value?.y)) return value
+    return { ...value, x: within.left + (value.x / 1000) * (within.right - within.left), y: within.top + (value.y / 1000) * (within.bottom - within.top) }
   }
   /** Asks again and again until there is an answer, or the time is over. */
   async function until(check, ms, signal, every = 200) {

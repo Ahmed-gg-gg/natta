@@ -2918,6 +2918,23 @@ const engine = {
     const at = (value, from, size, start, whole) => Math.round(((from + (value / 1000) * size - start) / whole) * 1000)
     return observation.candidates.map(({ name = '', role, x, y }) => ({ name, role, x: at(x, area.x, area.width, bounds.x, bounds.width), y: at(y, area.y, area.height, bounds.y, bounds.height) }))
   },
+  /** Where the window in front is, from 0 to 1000 over the whole screen. null when that cannot be told. */
+  async frame() {
+    await takeHands()
+    const box = control.targetWindowBounds(control.focusToken())
+    if (!box) return null
+    const { bounds } = control.display
+    const at = (value, start, size) => Math.min(1000, Math.max(0, ((value - start) / size) * 1000))
+    const frame = { left: at(box.x, bounds.x, bounds.width), top: at(box.y, bounds.y, bounds.height), right: at(box.x + box.width, bounds.x, bounds.width), bottom: at(box.y + box.height, bounds.y, bounds.height) }
+    return frame.right - frame.left > 100 && frame.bottom - frame.top > 100 ? { ...frame, pixel: 1000 / bounds.height } : null
+  },
+  /** A part of a picture of the screen. */
+  crop(picture, { left, top, right, bottom }) {
+    const whole = electron.nativeImage.createFromDataURL(picture)
+    const { width, height } = whole.getSize()
+    const part = { x: Math.round((left / 1000) * width), y: Math.round((top / 1000) * height), width: Math.round(((right - left) / 1000) * width), height: Math.round(((bottom - top) / 1000) * height) }
+    return part.width > 40 && part.height > 40 ? 'data:image/jpeg;base64,' + whole.crop(part).toJPEG(84).toString('base64') : picture
+  },
   async hover(x, y, signal) {
     await takeHands()
     signal?.throwIfAborted()
