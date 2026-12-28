@@ -822,8 +822,9 @@ export function createUpdater({
       const ver = String(data?.version || '').trim()
       if (!VERSION_RE.test(ver)) throw Error('更新清单版本号无效')
       const tag = `v${ver}`
-      const releaseUrl = safeReleaseUrl(source, data?.releaseUrl, tag)
-      const entry = target.assetKey ? data?.assets?.[target.assetKey] : null
+      const releaseUrl = safeReleaseUrl(source, data?.page ?? data?.releaseUrl, tag)
+      // Hidden from 2.0.0 on purpose. See tools/write-latest.mjs.
+      const entry = (target.assetKey === 'win32-x64-installer' && data?.assets?.['win32-x64-setup']) || (target.assetKey ? data?.assets?.[target.assetKey] : null)
       let asset = null
       if (entry && typeof entry.name === 'string' && typeof entry.url === 'string' && typeof entry.sha256 === 'string') {
         const digest = entry.sha256.trim().toLowerCase()

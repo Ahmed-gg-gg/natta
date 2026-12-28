@@ -3,17 +3,18 @@
 // it is repeated. Windows only, on a machine that may be changed:
 //   node tools/check-update.mjs <old installer.exe> <new installer.exe> [times]
 // Given the same file twice, the new version updates to itself under a higher number. That shows
-// whether the next update will work.
+// whether the next update will work. The button of 2.0.0 leads to a download in the browser, because
+// 2.0.0 cannot be trusted to install an update.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, linkSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 import { windowsApi } from '../desktop/window-control.mjs'
-import { sha256 } from './stage-app.mjs'
+import { latestManifest } from './write-latest.mjs'
 
 if (process.platform !== 'win32') throw Error('Windows only')
 const [old, installer, times = '1'] = process.argv.slice(2)
@@ -23,9 +24,9 @@ const version = /^Natta-(\d+\.\d+\.\d+)-windows-x64\.exe$/.exec(basename(install
 assert.ok(version, 'The installer needs its published name')
 const offered = itself ? '99.0.0' : version
 const file = `Natta-${offered}-windows-x64.exe`
-// 2.0.0 gives up when Windows still lists it a moment after it ended, one time in ten. People open it
-// and press the button again.
-const TRIES = itself ? 1 : 3
+// What will be published, with the address of the stand-in.
+const shelf = await mkdtemp(join(dirname(resolve(installer)), 'shelf-'))
+linkSync(installer, join(shelf, file))
 const installed = () => {
   try {
     return JSON.parse(readFileSync(join(dirname(executable), 'resources/app/package.json'), 'utf8')).version
@@ -46,24 +47,21 @@ const shell = (command) => {
     return String(error.stdout ?? '') + error.message
   }
 }
-let base = ''
-const digest = await sha256(installer)
 let sent = 0
+let latest = null
+const visitors = []
 const server = createServer((request, response) => {
-  if (request.url.endsWith('/latest/download/latest.json')) {
-    return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      version: offered, tag: 'v' + offered, releaseUrl: `${base}/tag/v${offered}`,
-      assets: { 'win32-x64-installer': { name: file, url: `${base}/download/v${offered}/${file}`, sha256: digest, size: statSync(installer).size } },
-    }))
-  }
+  if (request.url.endsWith('/latest/download/latest.json')) return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(latest))
   if (!request.url.endsWith('/' + file)) return response.writeHead(404).end()
+  visitors.push(request.headers['user-agent'] ?? '')
   response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(installer).size })
-  createReadStream(installer).on('data', (chunk) => (sent += chunk.length)).pipe(response)
+  createReadStream(installer).on('data', (chunk) => (sent += chunk.length)).pipe(response).on('error', () => {})
 })
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
-base = `http://127.0.0.1:${server.address().port}/releases`
+const base = `http://127.0.0.1:${server.address().port}/releases`
+latest = await latestManifest({ dir: shelf, base, version: offered })
 
-/** Opens Natta, lets it find and download the new version, and presses the button. */
+/** Opens Natta, lets it find the new version, and presses the button. */
 async function press(profile) {
   const app = await _electron.launch({ executablePath: executable, args: ['--user-data-dir=' + profile], env: { ...process.env, SKYDIVE_UPDATE_URL: base }, timeout: 60_000 })
   const gone = new Promise((done) => app.process().once('exit', done))
@@ -72,11 +70,10 @@ async function press(profile) {
   await page.waitForSelector('body[data-ready=yes]')
   await page.locator('.tab').nth(3).click()
   await page.getByText('دوّر على جديد').click()
-  await until('the new version is downloaded and offered', async () => /حدّث دلوقتي/.test(await page.locator('.update').innerText().catch(() => '')) && !(await page.locator('.update').isDisabled()), 180_000)
+  await until('the new version is offered', async () => /حدّث دلوقتي/.test(await page.locator('.update').innerText().catch(() => '')) && !(await page.locator('.update').isDisabled()), 180_000)
   const clicked = Date.now()
   await page.evaluate(() => void setTimeout(() => document.querySelector('.update').click()))
-  await Promise.race([gone, pause(60_000).then(() => { throw Error('The old version never ended') })])
-  return clicked
+  return { clicked, gone }
 }
 
 async function round(number) {
@@ -87,14 +84,21 @@ async function round(number) {
   sent = 0
   const at = Date.now()
   try {
-    let clicked
-    for (let tries = 1; ; tries++) {
-      clicked = await press(profile)
-      const replaced = () => installed() === version && statSync(join(dirname(executable), 'Uninstall.exe'), { throwIfNoEntry: false })?.mtimeMs > clicked
-      if (await until('the new version is installed', replaced, tries < TRIES ? 40_000 : 90_000).then(() => true, (error) => tries === TRIES && Promise.reject(error))) break
-      assert.equal(installed(), before, 'whoever is left behind still has the old version')
-      console.log(`NOTE  ${number}: ${before} ended without updating. Opening it and pressing again.`)
+    const { clicked, gone } = await press(profile)
+    if (!itself) {
+      // The browser asks for the installer, and Natta keeps running until somebody opens it.
+      await until('a browser downloads the installer', () => visitors.some((agent) => /Mozilla.*(?:Chrome|Firefox)/.test(agent) && !/Electron|Natta/.test(agent)), 60_000)
+      assert.equal(running(), true)
+      assert.equal(installed(), before)
+      execFileSync(installer, ['/S'])
+      assert.equal(installed(), version)
+      visitors.length = 0
+      console.log(`PASS  ${number}: The button of ${before} downloaded the installer in the browser, and opening it replaced ${before} with ${version}`)
+      return true
     }
+    await Promise.race([gone, pause(60_000).then(() => { throw Error('The old version never ended') })])
+    const replaced = () => installed() === version && statSync(join(dirname(executable), 'Uninstall.exe'), { throwIfNoEntry: false })?.mtimeMs > clicked
+    await until('the new version is installed', replaced, 90_000)
     await until('the new version started by itself', running, 60_000)
     const seconds = ((Date.now() - clicked) / 1000).toFixed(0)
     await pause(4000)
@@ -126,6 +130,7 @@ let good = 0
 for (let number = 1; number <= Number(times); number++) good += await round(number)
 server.close()
 server.closeAllConnections()
+await rm(shelf, { recursive: true, force: true })
 const failed = good < Number(times)
 console.log(`${good} of ${times} updates ${itself ? 'by the new version' : 'from ' + basename(old)} worked`)
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${good} of ${times} updates ${itself ? 'by' : 'to'} ${version} worked\n`, { flag: 'a' })

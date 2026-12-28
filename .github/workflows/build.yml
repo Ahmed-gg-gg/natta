@@ -224,8 +224,8 @@ jobs:
           path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
 
-  # People already have 2.0.0. Its button for updates has to lead to this version, and the button of
-  # this version to the next one.
+  # The button for updates of 2.0.0 has to lead to this version, and the button of this version to
+  # the next one.
   update:
     name: Update ${{ matrix.from }} by its own button
     needs: installers
