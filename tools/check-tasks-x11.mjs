@@ -226,7 +226,9 @@ try {
   assert.equal(calls().at(-1), 'systemctl reboot')
   const saved = JSON.parse(readFileSync(join(profile, 'continue-after-restart.json'), 'utf8'))
   assert.deepEqual(saved.tasks.map((task) => task.goal), ['اكتبي رجعت في خانة المدينة'])
-  assert.ok(existsSync(join(home, '.config/autostart/natta-continue.desktop')))
+  // An installed Natta already opens with the computer. From source it opens just this once.
+  const entry = process.env.SKYDIVE_TEST_EXECUTABLE ? 'natta.desktop' : 'natta-continue.desktop'
+  assert.ok(existsSync(join(home, '.config/autostart', entry)))
   console.log('PASS  Restart ran, and the remaining task was saved for afterwards')
   await app.close()
 
