@@ -7,6 +7,7 @@ const ENTER = 0x0d
 const BACKSPACE = 0x08
 const CONTROL = 0x11
 const MOST_BACK = 900
+const SLIDES = /power ?point|powerpnt|impress/i
 
 /**
  * @param {object} tools
@@ -50,13 +51,16 @@ export function createScribe({ hear, type, strike, front = () => '', blocked = (
       return publish({ text: '', did: 'undo' })
     }
     if (action.slide) {
-      // In PowerPoint this is a new slide, in a document a new page.
-      await strike(/power ?point|impress|بوربوينت/i.test(front()) ? [0x4d] : [ENTER], [CONTROL])
+      // In PowerPoint this is a new slide and into its title, in a document a new page.
+      const slides = SLIDES.test(front())
+      await strike(slides ? [0x4d] : [ENTER], [CONTROL])
+      if (slides) await strike([ENTER], [CONTROL])
       Object.assign(current, { pieces: [], before: '' })
       return publish({ text: '', did: 'slide' })
     }
     if (action.next) {
-      await strike(/power ?point|impress/i.test(front()) ? [ENTER] : [0x28], /power ?point|impress/i.test(front()) ? [CONTROL] : [])
+      const slides = SLIDES.test(front())
+      await strike(slides ? [ENTER] : [0x28], slides ? [CONTROL] : [])
       Object.assign(current, { pieces: [], before: '' })
       return publish({ text: '', did: 'next' })
     }
@@ -71,11 +75,18 @@ export function createScribe({ hear, type, strike, front = () => '', blocked = (
     publish({ text: action.text.trim(), did: '' })
   }
 
-  function start({ app = '' } = {}) {
+  /** @param {{app?: string, after?: Promise<void>|null}} options nothing is written before `after`: the page still opens */
+  function start({ app = '', after = null } = {}) {
     stop()
-    on = { pieces: [], before: '', view: { text: '', did: '', app, count: 0, since: now(), hearing: false } }
-    wait(on)
+    const mine = (on = { pieces: [], before: '', view: { text: '', did: '', app, count: 0, since: now(), hearing: false, opening: Boolean(after) } })
+    wait(mine)
     publish()
+    if (after) line = line.then(() => after).then(async () => {
+      if (on !== mine) return
+      // The first empty place of a slide is its title.
+      if (SLIDES.test(front())) await strike([ENTER], [CONTROL])
+      publish({ opening: false })
+    }).catch(() => on === mine && stop('page'))
   }
   function stop(reason = '') {
     if (!on) return false

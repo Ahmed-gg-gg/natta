@@ -205,10 +205,11 @@ export function createDoer({
       if (replace && await paste(signal)) return done('عملتها، وحطيتها مكان الكلام المتحدد')
       return done('اتفضل، ومنسوخة كمان:', { answer: true, message: value })
     },
-    async watch({ chat, brief }, { signal, ask, tell }) {
+    async watch({ chat, brief }, { request, signal, ask, tell }) {
       if (!(await ask({ what: 'watch', name: chat }))) return { ok: true, cancelled: true, text: '' }
       tell('watch', { name: chat })
-      const name = await watch.start({ chat, brief }, { signal })
+      // The words of the person belong to it as well: a model may have left something out.
+      const name = await watch.start({ chat, brief: brief.length > request.length + 40 ? brief : `${brief}\n(${request})` }, { signal })
       return name ? done(`بتابع ${name}. هكلّمه وأرد عليه لحد ما المشروع يخلص. قول «وقفي المراقبة» في أي وقت`) : failed('مش قادرة أفتح الشات. افتحه انت وقول لي تاني.')
     },
     'watch-add': ({ text }) => (watch.add(text) ? done('تمام، هزوّدها في أول فرصة') : failed('مش بتابع حد دلوقتي.')),

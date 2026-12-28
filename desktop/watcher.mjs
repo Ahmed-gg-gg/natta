@@ -29,7 +29,7 @@ export const WATCH_PROMPT = [
   '{"kind":"press","x":..,"y":..,"label":"the words on the button"} presses a button that keeps the work going: Continue, Retry, Allow once, Accept, Run, scroll to the end.',
   '{"kind":"ask","why":"one short sentence in Egyptian Arabic"} when only the person can decide: paying or upgrading, a password or signing in, deleting or publishing something, giving access to accounts, or a real question that the brief does not answer.',
   '{"kind":"finish","say":"what is finished, one or two sentences in Egyptian Arabic"} only when everything in the brief and in "added" is there and the other assistant has tested it.',
-  'Before you finish, let it check the result against the brief point by point and repair what is missing. If the box for messages is not visible, press the button that leads to it or scroll down.',
+  'Before you finish, let it check the result against the brief point by point and repair what is missing. If the box for messages is not visible, press the button that leads to it. If the picture shows something else than this chat, wait.',
 ].join('\n')
 
 const line = (value, most) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, most) : '')
@@ -62,8 +62,7 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
   const publish = () => onState(watch && { chat: watch.chat.name, state: watch.state, progress: watch.progress, sent: watch.sent.length, since: watch.since, until: watch.until, why: watch.why })
   const window = (chat) => tools.windows().find((item) => chat.is(item) && !TERMINAL.test(item.process ?? ''))
 
-  async function decide(current, signal) {
-    const image = await tools.screen(signal)
+  async function decide(current, image, signal) {
     const { value } = await brain.ask({
       system: WATCH_PROMPT, image, quick: true, maxTokens: 4096,
       text: JSON.stringify({ chat: current.chat.name, brief: current.brief, added: current.added, sent: current.sent.slice(-12).map((text) => text.slice(0, 300)), messages_sent: current.sent.length, minutes_since_start: Math.round((now() - current.since) / 60_000), note: current.note }),
@@ -84,7 +83,9 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
       await pause(LOOK_MS, signal)
       if (current.until > now()) continue
       if (current.asked) continue
-      const mine = window(current.chat)
+      // A chat gives its window the name of the conversation. It is still the same window.
+      const mine = tools.windows().find(({ id }) => id === current.id) ?? window(current.chat)
+      current.id = mine?.id
       if (!mine) {
         current.missing = (current.missing ?? 0) + 1
         if (current.missing > 8) return { say: `نافذة ${current.chat.name} اتقفلت، فوقفت المراقبة.`, done: false }
@@ -103,10 +104,22 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
       current.waiting = undefined
       current.hurry = false
       const before = tools.windows()[0]
-      try {
+      let here = false
+      const giveBack = () => {
+        if (here && before && before.id !== mine.id && !signal.aborted) tools.toFront(before.id)
+        here = false
+      }
+      const come = async (ms) => {
+        here = true
         tools.toFront(mine.id)
-        await pause(700, signal)
-        const { state, progress, do: act } = await decide(current, signal)
+        await pause(ms, signal)
+      }
+      try {
+        // One look at the chat, and the person has their window back while a model thinks about it.
+        await come(700)
+        const image = await tools.screen(signal)
+        giveBack()
+        const { state, progress, do: act } = await decide(current, image, signal)
         failures = 0
         Object.assign(current, { state, note: '', ...(progress && { progress }) })
         publish()
@@ -123,10 +136,14 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
             current.why = `عايز يدوس «${act.label}».`
             publish()
             onAsk({ why: current.why, chat: current.chat.name })
-          } else await tools.clickAt(act.x, act.y, signal)
+          } else {
+            await come(400)
+            await tools.clickAt(act.x, act.y, signal)
+          }
         } else if (act.kind === 'send') {
           if (current.sent.at(-1) === act.text) current.note = 'You just sent exactly this. Look again at what happened to it.'
           else {
+            await come(400)
             await tools.clickAt(act.x, act.y, signal)
             await pause(250, signal)
             await tools.write(act.text, signal)
@@ -152,7 +169,7 @@ export function createWatcher({ brain, tools, onState = () => {}, onAsk = () => 
         if (++failures > 6) return { say: 'النماذج مش بترد عليا بقالها شوية، فوقفت المراقبة.', done: false }
         current.until = now() + failures * 30_000
       } finally {
-        if (before && before.id !== mine.id && !signal.aborted) tools.toFront(before.id)
+        giveBack()
       }
     }
   }

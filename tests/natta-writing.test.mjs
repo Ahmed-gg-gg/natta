@@ -79,7 +79,24 @@ test('taking back, saving, and a new slide', async () => {
   scribe.start({ app: 'powerpoint' })
   await say(scribe, 'العنوان الكبير', 'كلام غلط', 'امسحي', 'احفظي', 'تحت العنوان', 'أول نقطة عندنا', 'شريحة جديدة', 'عنوان تاني')
   assert.equal(text(), 'العنوان الكبيرأول نقطة عندناعنوان تاني')
-  assert.deepEqual(pressed, [[0x11, 0x53], [0x11, 0x0d], [0x11, 0x4d]])
+  assert.deepEqual(pressed, [[0x11, 0x53], [0x11, 0x0d], [0x11, 0x4d], [0x11, 0x0d]])
+})
+
+test('what is said while Word still opens is written as soon as it is there', async () => {
+  let open
+  const { scribe, text, states, pressed, ended } = paper({ front: () => 'POWERPNT' })
+  scribe.start({ app: 'powerpoint', after: new Promise((done) => (open = done)) })
+  const later = say(scribe, 'أول جملة', 'تاني جملة')
+  await new Promise((done) => setTimeout(done, 20))
+  assert.deepEqual([text(), states[0].opening], ['', true])
+  open()
+  await later
+  assert.equal(text(), 'أول جملة تاني جملة')
+  assert.deepEqual(pressed, [[0x11, 0x0d]], 'into the title of the slide')
+  assert.equal(states.at(-1).opening, false)
+  scribe.start({ app: 'word', after: Promise.reject(Error('no Word')) })
+  await say(scribe, 'x')
+  assert.equal(ended.at(-1).reason, 'page')
 })
 
 test('nothing is ever written where it could run as a command', async () => {

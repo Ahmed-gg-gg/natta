@@ -133,7 +133,7 @@ export function askText(task) {
   return { title: 'متأكد؟', text: engineText(raw), why: reasonText || SURE, yes: 'متأكد' }
 }
 /** The last thing she wrote down, or what to do. */
-export const writingText = ({ hearing, text, did, count }) => (did === 'undo' ? 'مسحتها' : did === 'slide' ? 'شريحة جديدة' : did === 'next' ? 'الخانة اللي بعدها' : did && !['done', 'failed'].includes(did) ? did : text ? `«${[...text].length > 30 ? '…' + [...text].slice(-29).join('') : text}»` : hearing ? 'بكتب…' : count ? 'سامعاك…' : 'قول وأنا أكتب وراك')
+export const writingText = ({ opening, hearing, text, did, count }) => (opening ? 'بفتح الصفحة. قول وأنا أكتب' : did === 'undo' ? 'مسحتها' : did === 'slide' ? 'شريحة جديدة' : did === 'next' ? 'الخانة اللي بعدها' : did && !['done', 'failed'].includes(did) ? did : text ? `«${[...text].length > 30 ? '…' + [...text].slice(-29).join('') : text}»` : hearing ? 'بكتب…' : count ? 'سامعاك…' : 'قول وأنا أكتب وراك')
 export const secondsText = (n) => (n <= 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : n < 11 ? `${n} ثواني` : `${n} ثانية`)
 
 /** What she says at the end. Short, always. */

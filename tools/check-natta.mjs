@@ -425,6 +425,8 @@ const parts = {
     await pause(300)
     await plainWords(page, 'keys')
     await noScrollBars(page, 'keys')
+    // Writing into a field near the edge must not push the whole page out of its frame.
+    assert.deepEqual(await page.evaluate(() => ['app', null].map((id) => (id ? document.getElementById(id) : document.scrollingElement)).concat([...document.querySelectorAll('.pages, .page[data-open=yes]')]).map((node) => [node.scrollLeft, node.scrollTop]).flat().filter(Boolean)), [], 'the page stays in its place')
     await picture('keys')
     await card('google').click()
     await page.locator('.mykey button[title=شيله]').nth(1).click()

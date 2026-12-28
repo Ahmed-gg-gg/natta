@@ -239,7 +239,8 @@ function renderKeys() {
   codeInput.hidden = enter.hidden = on
   refresh.hidden = leave.hidden = !on
   enter.disabled = code.state === 'busy'
-  setText(keysNote, unreadable ? 'مقدرتش أقرا المفاتيح المحفوظة. حطها تاني لو سمحت.' : canPersist ? 'المفاتيح متشفرة على جهازك، ومحدش بيشوفها غيرك.' : 'الجهاز ده مش بيسمح بحفظ المفاتيح متشفرة، فهتفضل شغالة لحد ما تقفل نطّة.')
+  const own = Object.values(list).some(({ keys }) => keys.some(({ account }) => account !== 'kilo')) || code.state !== 'none'
+  setText(keysNote, !own && view.settings.open ? 'من غير مفتاح بتستخدم خدمة Kilo المجانية، وكلامك وصورة الشاشة ممكن يتحفظوا عندهم.' : unreadable ? 'مقدرتش أقرا المفاتيح المحفوظة. حطها تاني لو سمحت.' : canPersist ? 'المفاتيح متشفرة على جهازك، ومحدش بيشوفها غيرك.' : 'الجهاز ده مش بيسمح بحفظ المفاتيح متشفرة، فهتفضل شغالة لحد ما تقفل نطّة.')
 }
 
 // ---- microphone and settings ---------------------------------------------------------------------

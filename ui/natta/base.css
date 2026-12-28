@@ -24,7 +24,7 @@
 html, body {
   margin: 0;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   background: transparent !important;
   color: var(--ink);
   font: 500 14px/1.6 'Plex Arabic', 'Segoe UI', Tahoma, sans-serif;

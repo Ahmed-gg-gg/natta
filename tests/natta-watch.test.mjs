@@ -93,6 +93,15 @@ test('it ends when the chat is closed, when nobody answers any more, and at once
   assert.equal(stopped.watcher.stop(), false)
 })
 
+test('a chat that takes the name of its conversation is still the same chat, and the person gets their window back while a model thinks', async () => {
+  const world = desk([send('ابدأ'), () => (world.did.push('thinking'), { do: { kind: 'finish', say: 'x' } })], { windows: [{ id: 1, title: 'Notes', process: 'notepad' }, { id: 7, title: 'ChatGPT - Google Chrome', process: 'chrome' }] })
+  const pending = world.watcher.start({ chat: 'chatgpt', brief: 'x' })
+  for (let i = 0; i < 400 && !world.did.includes('enter'); i++) await null
+  world.list[1].title = 'Racing game - Google Chrome'
+  assert.equal((await pending).done, true)
+  assert.deepEqual(world.did.slice(world.did.indexOf('thinking') - 2, world.did.indexOf('thinking')), ['front 7', 'front 1'])
+})
+
 test('a terminal is never taken for a chat, and nonsense is never carried out', () => {
   const world = desk([], { windows: [{ id: 3, title: 'claude', process: 'WindowsTerminal' }, { id: 4, title: 'claude', process: 'pwsh' }] })
   assert.equal(world.watcher.find('claude'), undefined)

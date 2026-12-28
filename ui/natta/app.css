@@ -7,7 +7,7 @@
   grid-template-columns: 218px 1fr;
   border-radius: var(--round);
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   /* All of the shadow has to end inside the clear margin, or it is cut off in a straight line. */
   box-shadow: 0 0 0 0.8px rgba(255, 255, 255, 0.13), 0 7px 18px -4px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.35);
   opacity: 0;

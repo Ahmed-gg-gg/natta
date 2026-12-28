@@ -450,7 +450,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       writing = state
       changed()
     },
-    onEnd: ({ reason, count }) => (reason === 'terminal' ? say('no-terminal') : reason && reason !== 'other' ? say('written', { count }) : changed()),
+    onEnd: ({ reason, count }) => (reason === 'terminal' ? say('no-terminal') : reason === 'page' ? say('failed', { text: 'مقدرتش أفتح صفحة جديدة. افتح البرنامج انت وقول لي «اكتبي ورايا».' }) : reason && reason !== 'other' ? say('written', { count }) : changed()),
   })
   /** Opens the page to write on when it was named, or when there is none, and listens. */
   async function dictate({ app }) {
@@ -461,18 +461,19 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     note = null
     if (appWindow.isOpen()) appWindow.minimize()
     const where = app || (engine.frontProgram().length ? '' : 'word')
-    if (where) {
-      task = { phase: 'running', text: '', at: Date.now(), doing: { stage: 'open-page', name: where } }
-      changed()
-      const page = where === 'notepad' ? null : await saveFile(where === 'word' ? 'إملاء نطّة' : 'عرض نطّة', where === 'word' ? 'docx' : 'pptx', '', { right: true })
-      // Without Office the notepad is still a place to write.
-      if (!page || (await engine.openPath(page.path))) await engine.openApp('notepad')
-      await new Promise((next) => setTimeout(next, 900))
-      task = { phase: 'idle', text: '' }
-    }
     listener.sleep()
-    scribe.start({ app: where })
+    // Nobody has to wait for Word. What is said while it opens is written as soon as it is there.
+    scribe.start({ app: where, after: where ? openPage(where) : null })
     reveal()
+  }
+  async function openPage(where) {
+    const page = where === 'notepad' ? null : saveFile(where === 'word' ? 'إملاء نطّة' : 'عرض نطّة', where === 'word' ? 'docx' : 'pptx', '', { right: true })
+    // Without Office the notepad is still a place to write.
+    const missing = !page || Boolean(await engine.openPath(page.path))
+    if (missing) await engine.openApp('notepad')
+    const there = missing ? /notepad|المفكرة|mousepad|gedit/i : new RegExp(`${page.name}|winword|powerpnt|soffice`, 'i')
+    for (const end = Date.now() + 25_000; Date.now() < end && scribe.active() && !there.test(engine.frontProgram().join(' ')); ) await new Promise((next) => setTimeout(next, 200))
+    await new Promise((next) => setTimeout(next, 900))
   }
 
   // ---- "راقبي كلود" --------------------------------------------------------------------------------

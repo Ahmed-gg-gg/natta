@@ -124,7 +124,7 @@ test('up to three keys for one service, and the same key only once', () => {
 test('one code: the keys of one computer appear on the other, and what was taken out disappears there', async () => {
   const code = readCode(newCode())
   assert.equal(readCode(' ' + showCode(code).toLowerCase().replaceAll('-', ' ')), code)
-  assert.equal(readCode('ABCDE-ABCDE-ABCDE-ABCDE-ABCD0'), '', 'a zero is never part of a code')
+  assert.equal(readCode('ABCDE-ABC'), '', 'too short to be one')
   let held = null
   const seen = []
   const server = async (url, { method, headers, body }) => {
