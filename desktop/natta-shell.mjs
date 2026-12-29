@@ -183,7 +183,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     copy: (text) => electron.clipboard.writeText(text), paste: engine.paste, picture: engine.picture, front: engine.front,
     saveDocument: (name, bytes) => saveFile(name, 'docx', bytes),
     saveFile, filesAgent, board, radio, paint, selection: engine.selection,
-    make: createMaker({ brain, region, tryPage: createPageTest({ electron }) }),
+    maker: createMaker({ brain, region, tryPage: createPageTest({ electron }) }),
     watch: { start: startWatch, add: (text) => watcher.add(text), stop: () => watcher.stop(), status: () => watcher.status() },
     screen: (goal, options) => useScreen(goal, options),
   })

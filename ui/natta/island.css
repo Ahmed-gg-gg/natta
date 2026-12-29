@@ -231,7 +231,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .card > .big.yes { width: 100%; margin-top: 13px; }
 
 /* A timer runs out around the island. */
-.ring { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; padding: 2px; background: conic-gradient(var(--blue) calc(var(--part, 0) * 360deg), transparent 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0.95; transition: opacity 0.3s; }
+.ring { position: absolute; inset: 0; pointer-events: none; border-radius: 20px; padding: 2px; background: conic-gradient(var(--blue) calc(var(--part, 0) * 360deg), transparent 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0.95; transition: opacity 0.3s; }
 .ring[hidden] { display: block; opacity: 0; }
 #island[data-live='film'] .mark { color: #ff6b61; animation: beat 0.9s ease-in-out infinite alternate; }
 #island[data-live] .title { font-variant-numeric: tabular-nums; }

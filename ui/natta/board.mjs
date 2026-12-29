@@ -95,7 +95,12 @@ window.natta.on((op, value) => {
     return
   }
   if (value?.numbers) {
-    numbers.replaceChildren(...value.numbers.map(({ x, y }, i) => {
+    numbers.replaceChildren(...value.numbers.flatMap(({ box }) => {
+      if (!box) return []
+      const part = document.createElement('b')
+      Object.assign(part.style, { left: box.left / 10 + '%', top: box.top / 10 + '%', width: (box.right - box.left) / 10 + '%', height: (box.bottom - box.top) / 10 + '%' })
+      return [part]
+    }), ...value.numbers.map(({ x, y }, i) => {
       const badge = Object.assign(document.createElement('i'), { textContent: String(i + 1) })
       badge.style.left = x * 100 + '%'
       badge.style.top = y * 100 + '%'

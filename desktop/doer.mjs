@@ -85,7 +85,7 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
-  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, memory, jobs = () => [],
+  maker, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, memory, jobs = () => [],
   send = async () => {}, listening, capture, care, numbers, arrange, colour = () => {}, pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   const done = (text, more = {}) => ({ ok: true, text, ...more })
@@ -95,7 +95,8 @@ export function createDoer({
   let meetingLink = null
   let lastMade = null
   let oldWallpaper = ''
-  const made = (path) => (lastMade = { path, name: path.split(/[\\/]/).at(-1) })
+  /** `source` is what a file was made of: with it the file can be changed. */
+  const made = (path, source = null) => (lastMade = { path, name: path.split(/[\\/]/).at(-1), ...(source && { source, before: lastMade?.path === path ? null : lastMade }) })
 
   /** From the service that knows it. When that one is away, from whoever writes about it. */
   async function fact(what, stage, step, options) {
@@ -313,12 +314,39 @@ export function createDoer({
     },
     /** One new file, written in one go: a presentation, a report, a table, a page, a game. */
     async make(step, { request, signal, tell, calm }) {
-      const { text, name } = await make(step, { request, signal, tell })
+      const { text, name } = await maker.make(step, { request, signal, tell })
       const { path } = await saveFile(name, step.kind, text)
-      made(path)
+      made(path, { kind: step.kind, text, goal: request })
       await calm()
       await openPath(path)
       return done(step.kind === 'html' ? `خلصت «${name}» وفتحتها لك` : `${MADE[step.kind]} «${name}» جاهز، وفتحته لك`, { items: [{ name, path }] })
+    },
+    /** A game or a site that she improves by herself, round after round, until nothing important is missing. */
+    async project(step, { request, signal, tell, calm }) {
+      const { text, name, changes } = await maker.project(step, { request, signal, tell })
+      const { path } = await saveFile(name, 'html', text)
+      made(path, { kind: 'html', text, goal: request })
+      await calm()
+      await openPath(path)
+      return done(`خلصت «${name}» وفتحتها لك${changes.length ? `. جرّبتها بنفسي وحسّنت فيها ${changes.length === 1 ? 'حاجة' : changes.length === 2 ? 'حاجتين' : `${changes.length} حاجات`}` : ''}`, { items: [{ name, path }], ...(changes.length && { answer: true, points: ['لو عايز تعديل قول مثلًا: زودي مستوى تاني.'] }) })
+    },
+    /** "زودي أصوات": a change to the last file that was made. The one before stays where it is. */
+    async change({ goal, back }, { signal, tell, calm }) {
+      if (back) {
+        if (!lastMade?.before || !existsSync(lastMade.before.path)) return failed('مفيش نسخة قبل دي أرجع لها.')
+        lastMade = lastMade.before
+        await openPath(lastMade.path)
+        return done(`رجعت لـ «${lastMade.name}»`)
+      }
+      const old = lastMade
+      if (!old?.source) return failed('مفيش ملف عملته أعدّل عليه. قول لي اسمه أو اعمليلي واحد جديد.')
+      const { text } = await maker.change(old.source, { wish: goal, signal, tell })
+      const { path, name } = await saveFile(old.name.replace(/(?: \(\d+\))?\.[a-z]+$/i, ''), old.source.kind, text)
+      made(path, { ...old.source, text })
+      lastMade.before = old
+      await calm()
+      await openPath(path)
+      return done(`عدّلت «${name}» وفتحته لك. النسخة القديمة لسه موجودة`, { items: [{ name, path }] })
     },
     /** A whole job on the person's own files, step by step. */
     async files({ goal }, { request, signal, tell, only, calm }) {

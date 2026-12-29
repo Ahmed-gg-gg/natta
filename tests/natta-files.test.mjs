@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { BrainError } from '../desktop/brain.mjs'
+import { createDoer } from '../desktop/doer.mjs'
 import { wordDocument } from '../desktop/docx.mjs'
 import { createFilesAgent, readable, unzip } from '../desktop/files-agent.mjs'
 import { createMaker } from '../desktop/maker.mjs'
@@ -121,7 +122,7 @@ test('a page is tried before anybody sees it, and repaired', async () => {
   const page = (body) => `هنا الصفحة:\n\`\`\`html\n<!doctype html><title>سنيك</title>${body}</html>\n\`\`\``
   const brain = scripted([page('bad'), ({ text }) => (assert.match(text, /line 3: x is not defined/), page('good'))])
   const tried = []
-  const make = createMaker({ brain, region, tryPage: async (html) => (tried.push(html), html.includes('bad') ? ['line 3: x is not defined'] : []) })
+  const { make } = createMaker({ brain, region, tryPage: async (html) => (tried.push(html), html.includes('bad') ? ['line 3: x is not defined'] : []) })
   const steps = []
   const { text, name } = await make({ kind: 'html', goal: 'لعبة سنيك' }, { tell: (stage) => steps.push(stage) })
   assert.deepEqual([name, text], ['سنيك', '<!doctype html><title>سنيك</title>good</html>'])
@@ -131,8 +132,51 @@ test('a page is tried before anybody sees it, and repaired', async () => {
 })
 
 test('a page that stops in the middle is no page, and a presentation needs slides', async () => {
-  await assert.rejects(createMaker({ brain: scripted(['<!doctype html><title>x</title><script>let a =']), region })({ kind: 'html', goal: 'x' }), (error) => error instanceof BrainError && error.code === 'length')
-  await assert.rejects(createMaker({ brain: scripted(['Sure! Here is your presentation.']), region })({ kind: 'pptx', goal: 'x' }), { code: 'invalid' })
-  const { name } = await createMaker({ brain: scripted(['# عرض: الشمس؟\n- نقطة']), region })({ kind: 'pptx', goal: 'x' })
+  await assert.rejects(createMaker({ brain: scripted(['<!doctype html><title>x</title><script>let a =']), region }).make({ kind: 'html', goal: 'x' }), (error) => error instanceof BrainError && error.code === 'length')
+  await assert.rejects(createMaker({ brain: scripted(['Sure! Here is your presentation.']), region }).make({ kind: 'pptx', goal: 'x' }), { code: 'invalid' })
+  const { name } = await createMaker({ brain: scripted(['# عرض: الشمس؟\n- نقطة']), region }).make({ kind: 'pptx', goal: 'x' })
   assert.equal(name, 'عرض الشمس')
+})
+
+test('a project gets better in rounds, and a round that breaks it does not count', async () => {
+  const page = (inside) => `<!doctype html><html><title>لعبة</title>${inside}${' '.repeat(200)}</html>`
+  const asked = []
+  const answers = [page('one'), { score: 5, wishes: ['أصوات', 'مستويات'] }, page('bad'), { score: 6, wishes: ['ألوان'] }, page('two'), { score: 9.5, wishes: [] }]
+  const brain = { ask: async (question, { kind }) => {
+    asked.push(kind)
+    const next = answers.shift()
+    return { value: question.accept(typeof next === 'string' ? next : JSON.stringify(next)) }
+  } }
+  const told = []
+  const { project } = createMaker({ brain, region, tryPage: async (html, { pictures }) => (pictures?.push('data:image/jpeg;base64,x'), html.includes('bad') ? ['x is not defined'] : []) })
+  const it = await project({ goal: 'لعبة', rounds: 4 }, { tell: (stage, { name } = {}) => told.push(name ?? stage) })
+  assert.match(it.text, /two/)
+  assert.deepEqual([it.name, it.changes, it.score], ['لعبة', ['ألوان'], 9.5])
+  assert.deepEqual(asked, ['make', 'see', 'make', 'see', 'make', 'see'])
+  assert.ok(told.includes('بحسّنها… (3/4)'))
+})
+
+test('the last file is changed as the person wants, and the one before can come back', async () => {
+  const files = []
+  const opened = []
+  const asked = []
+  const doer = createDoer({
+    maker: createMaker({ region, brain: { ask: async (question) => (asked.push(question.text), { value: question.accept(asked.length === 1 ? '# عرض الفضاء\n- نقطة' : '# عرض الفضاء\n- نقطة\n# الأسعار\n- نقطة') }) } }),
+    saveFile: (name, kind, text) => {
+      const path = join(tmpdir(), `natta-change-${process.pid}-${files.length}.${kind}`)
+      writeFileSync(path, text)
+      files.push(path)
+      return { path, name }
+    },
+    openPath: async (path) => void opened.push(path),
+  })
+  const run = (step) => doer([step], { request: 'اعمليلي عرض عن الفضاء' })
+  assert.match((await run({ do: 'change', goal: 'زودي حاجة' })).text, /مفيش ملف/)
+  await run({ do: 'make', kind: 'pptx', goal: 'الفضاء', title: '' })
+  assert.equal((await run({ do: 'change', goal: 'زودي شريحة عن الأسعار' })).ok, true)
+  assert.match(asked[1], /Wanted now: زودي شريحة عن الأسعار[^]*# عرض الفضاء/)
+  assert.equal((await run({ do: 'change', back: true, goal: '' })).ok, true)
+  assert.deepEqual(opened, [files[0], files[1], files[0]])
+  assert.match((await run({ do: 'change', back: true, goal: '' })).text, /مفيش نسخة قبل دي/)
+  for (const file of files) rmSync(file, { force: true })
 })

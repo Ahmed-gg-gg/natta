@@ -94,7 +94,7 @@ export function createBoard({ electron, root, brain, picture, platform = process
   /** Small numbers on everything that can be pressed. They stay until one is chosen. */
   async function numbers(list, { ms = 25_000 } = {}) {
     await show([], { ms })
-    win.webContents.send('natta:event', 'board', { numbers: list.map(({ x, y }) => ({ x: x / 1000, y: y / 1000 })), ms })
+    win.webContents.send('natta:event', 'board', { numbers: list.map(({ x, y, box }) => ({ x: x / 1000, y: y / 1000, ...(box && { box }) })), ms })
   }
   const ask = async (prompt, question, { signal, image, most }) => (await brain.ask({
     system: prompt, text: JSON.stringify(question), image, quick: true, maxTokens: 8192, accept: (text) => readDrawing(parseAnswer(text), { most }),
