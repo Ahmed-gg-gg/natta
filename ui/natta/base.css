@@ -39,12 +39,3 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outl
 svg { display: block; width: 100%; height: 100%; }
 ::-webkit-scrollbar { width: 0; height: 0; display: none; }
 [hidden] { display: none !important; }
-
-/* The colours to choose from. Everything that shines is made out of these three. */
-:root[data-colour='purple'] { --blue: #c39cff; --blue-deep: #8a55ff; --violet: #ff97d9; --own: 195, 156, 255; }
-:root[data-colour='green'] { --blue: #6fe9a8; --blue-deep: #18b56a; --violet: #6fd6ff; --own: 111, 233, 168; }
-:root[data-colour='red'] { --blue: #ff8d8d; --blue-deep: #f0384a; --violet: #ffb36b; --own: 255, 141, 141; }
-:root[data-colour='gold'] { --blue: #ffd36e; --blue-deep: #f0a01c; --violet: #ff9e7a; --own: 255, 211, 110; }
-:root[data-colour='pink'] { --blue: #ff9fd0; --blue-deep: #f0499c; --violet: #b79cff; --own: 255, 159, 208; }
-:root[data-colour='orange'] { --blue: #ffb074; --blue-deep: #f97316; --violet: #ff7f9c; --own: 255, 176, 116; }
-:root[data-colour='silver'] { --blue: #dfe6f3; --blue-deep: #93a1ba; --violet: #b9c8ff; --own: 223, 230, 243; }

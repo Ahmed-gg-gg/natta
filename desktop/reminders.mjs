@@ -42,9 +42,9 @@ export function createReminders({ directory, onDue, now = Date.now, timers = { s
 
   return {
     /** @returns {{id: number, at: number, text: string}|null} */
-    add({ at, text = '', alarm = false, timer: counting = false }) {
+    add({ at, text = '', alarm = false }) {
       if (!Number.isFinite(at) || at - now() > LONGEST || at < now() - 60_000 || list.length >= MOST) return null
-      const item = { id: (last = Math.max(last + 1, now())), at, text: String(text).slice(0, 200), ...(alarm && { alarm: true }), ...(counting && { timer: true, from: now() }) }
+      const item = { id: (last = Math.max(last + 1, now())), at, text: String(text).slice(0, 200), ...(alarm && { alarm: true }) }
       list = [...list, item].sort((a, b) => a.at - b.at)
       save()
       check()

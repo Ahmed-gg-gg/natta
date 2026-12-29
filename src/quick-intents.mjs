@@ -2,9 +2,7 @@
 // you. The whole sentence has to fit one of these forms. Anything else is for the mind to decide.
 import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
 import { browserAddress, parseAppCommand } from './fast.mjs'
-import { liveSteps } from './live-words.mjs'
-import { chatSteps, meetingSteps } from './meeting-words.mjs'
-import { JOBS, ownSteps } from './own-words.mjs'
+import { meetingSteps } from './meeting-words.mjs'
 import { arabicDuration, parseSystemCommand } from './system-commands.mjs'
 
 const DAY = '(?<day>النهارده|انهارده|اليوم|دلوقتي|الليله|بكره|بكرا|بكرة|بعد بكره|بعد بكرا)'
@@ -91,21 +89,12 @@ function reminder(command, now) {
   if (after) {
     const { length } = after.groups
     const ms = ({ 'ساعه الا ربع': 45, 'ساعتين ونص': 150 }[length] ?? 0) * 60_000 || arabicDuration(length)
-    // A timer is watched while it runs, an alarm only rings.
-    return ms >= 1000 ? [{ do: 'remind', minutes: ms / 60_000, text, ...(/تايمر|تيمر|موقت|عداد/.test(lead[0]) && { timer: true }) }] : null
+    return ms >= 1000 ? [{ do: 'remind', minutes: ms / 60_000, text }] : null
   }
   const time = clock(at.groups, days[on?.groups.day] ?? 0, now)
   return time ? [{ do: 'remind', at: local(time), text }] : null
 }
 const two = (n) => String(n).padStart(2, '0')
-/** "الساعة ٩ الصبح" anywhere in simplified words, as "09:00", and where it stands. */
-function timeIn(said, now) {
-  const found = AT.map((pattern) => pattern.exec(said)).find(Boolean)
-  if (!found) return null
-  // Without a part of the day a time for every day is meant as people live: nine is the morning, five the afternoon.
-  const at = clock(found.groups, 1, now)
-  return at ? { time: `${two(at.getHours())}:${two(at.getMinutes())}`, from: found.index, to: found.index + found[0].length } : null
-}
 const local = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
 
 // ---- a word between people ---------------------------------------------------------------------
@@ -194,9 +183,8 @@ function everyday(text, { now = Date.now(), items = [] }) {
     if (item?.url) return [{ do: 'open', url: item.url }]
     if (item?.path) return [{ do: 'open-file', path: item.path, name: item.name ?? '' }]
   }
-  if (JOBS.test(said) || JOBS.test(whole)) return [{ do: 'jobs' }]
   if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
-  const meeting = meetingSteps(text) ?? chatSteps(text, readCommand) ?? liveSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
+  const meeting = meetingSteps(text) ?? reopen(said)
   if (meeting) return meeting
   for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
   if (!SECOND.test(said)) {
@@ -219,8 +207,7 @@ function everyday(text, { now = Date.now(), items = [] }) {
     if (play) return [{ do: 'play', query: command.original(...play.indices.groups.query) }]
   }
   const weather = WEATHER.exec(said) ?? RAIN.exec(said)
-  // "الجو في الغردقة والدولار بكام" are two questions.
-  if (weather && !/ و\S+ (?:بكام|كام|عامل|امتي|ايه)|دولار|يورو|دهب/.test(weather.groups.place ?? '')) {
+  if (weather) {
     const { day, later, place } = weather.groups
     const range = weather.indices.groups.place
     return [{ do: 'weather', place: place ? command.original(...range) : '', day: days[day ?? later] ?? 0 }]

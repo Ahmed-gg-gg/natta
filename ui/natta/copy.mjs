@@ -101,7 +101,7 @@ const MAKING = { pptx: 'بعمل العرض…', docx: 'بكتب الملف…',
 export function doingText({ stage, site: place, name = '', kind = '' } = {}) {
   const what = short(String(name), stage === 'files' ? 34 : 20)
   return {
-    after: `مستنية ${what} يخلص`, open: `بفتح ${what}…`, meeting: 'ببدأ الميتنج…', message: `ببعت ${/^[\u0600-\u06ff]/.test(what) ? 'ل' : 'لـ '}${what}…`, wait: 'ثانية وهكمّل…', later: 'بكمّل…', brief: 'بجمع أخبار يومك…', 'message-file': `هبعت «${short(what, 24)}»…`, call: `بتصل ${/^[\u0600-\u06ff]/.test(what) ? 'ب' : 'بـ '}${what}…`, email: 'بكتب الإيميل…', event: 'بجهّز الميعاد…', notes: 'بكتب المحضر…', clean: 'بدوّر على اللي ملوش لازمة…', updates: 'بشوف التحديثات…', project: what || 'بشتغل على المشروع…', change: 'بعدّل عليه…',
+    open: `بفتح ${what}…`, meeting: 'ببدأ الميتنج…', message: `ببعت ${/^[\u0600-\u06ff]/.test(what) ? 'ل' : 'لـ '}${what}…`, wait: 'ثانية وهكمّل…', later: 'بكمّل…',
     search: 'بدوّر…', read: `بشوف ${short(String(place ?? 'موقع'), 20)}…`, compare: 'بقارن بينهم…', weather: 'بشوف الجو…', money: 'بشوف السعر…', prayer: 'بشوف المواعيد…', play: `بشغّل ${what}…`, write: 'بكتب…', file: 'بدوّر على الملف…',
     look: 'ببص على الشاشة…', show: 'ببص على الشاشة…', draw: 'بجهّز الرسمة…', paint: 'برسم الصورة…', files: what || 'بشتغل على الملفات…', make: MAKING[kind] ?? 'بكتب الملف…', test: 'بجرّبها قبل ما أدّيهالك…', repair: 'بصلّح حاجة فيها…',
     football: 'بشوف الماتشات…', games: 'بدوّر على ألعاب ببلاش…', quran: 'بجيب الآية…', watch: 'بفتح الشات…', 'open-page': 'بفتح صفحة جديدة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
@@ -123,9 +123,6 @@ export function askText(task) {
   if (task.question) {
     const { what, name } = task.question
     if (what === 'devices') return { title: 'أقفل المايك والكاميرا؟', text: 'ولا أسيبهم زي ما هما؟', why: 'قولها بصوتك: «اقفليهم»، «سيبيهم»، أو «الكاميرا بس».', yes: 'اقفليهم', no: 'سيبيهم', spoken: true }
-    if (what === 'clean') return { title: 'أمسحهم؟', text: `فيه ${name} ملفات مؤقتة قديمة. ملفاتك مش هتتلمس.`, why: SURE, yes: 'امسحيهم' }
-    if (what === 'update') return { title: 'أحدّثهم؟', text: name, why: SURE, yes: 'حدّثيهم' }
-    if (what === 'email') return { title: 'أبعت الإيميل؟', text: `مكتوب قدامك لـ ${name}.`, why: 'قول «ابعتيه» أو «لأ».', yes: 'ابعتيه' }
     if (what === 'watch') return { title: 'على مسؤوليتك؟', text: `شروط ${CHAT[name] ?? 'الموقع ده'} مش بتسمح لبرنامج يتحكم في الموقع لوحده، وممكن يوقفوا حسابك. أكمّل؟`, why: SURE, yes: 'أكمّل' }
     return { title: 'متأكد؟', text: what === 'install' ? `هنزّل ${name} وأثبّته على الجهاز.` : MINE[what] ?? '', why: SURE, yes: 'متأكد' }
   }
@@ -143,12 +140,6 @@ export function askText(task) {
 }
 /** The last thing she wrote down, or what to do. */
 export const writingText = ({ opening, hearing, text, did, count }) => (opening ? 'بفتح الصفحة. قول وأنا أكتب' : did === 'undo' ? 'مسحتها' : did === 'slide' ? 'شريحة جديدة' : did === 'next' ? 'الخانة اللي بعدها' : did && !['done', 'failed'].includes(did) ? did : text ? `«${[...text].length > 30 ? '…' + [...text].slice(-29).join('') : text}»` : hearing ? 'بكتب…' : count ? 'سامعاك…' : 'قول وأنا أكتب وراك')
-/** "9:58", "1:02:07" */
-export const spanText = (ms) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
-  return `${hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes}:${String(seconds % 60).padStart(2, '0')}`
-}
 export const secondsText = (n) => (n <= 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : n < 11 ? `${n} ثواني` : `${n} ثانية`)
 
 /** What she says at the end. Short, always. */
@@ -167,9 +158,6 @@ export const NOTE = {
   written: 'تمام، وقفت الكتابة.',
   'no-terminal': 'مش بكتب في شاشة الأوامر. افتح ملف وقول لي تاني.',
   'watch-off': 'وقفت المتابعة.',
-  'captions-off': 'وقفت الترجمة.',
-  'back-off': 'وقفت اللي كنت شغالة عليه.',
-  'all-off': 'وقفت كل حاجة.',
 }
 
 export const NOTE_TITLE = { 'need-key': 'محتاجة مفتاح', 'mic-off': 'قفلت المايك' }

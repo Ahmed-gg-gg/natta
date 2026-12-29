@@ -30,7 +30,7 @@ let asked = false
 const behind = make('div', 'behind')
 const pages = {}
 const tabs = {}
-const PAGES = { home: ['البداية', 'home'], can: ['بعرف أعمل إيه', 'star'], mine: ['أوامري', 'bolt'], keys: ['المفاتيح', 'key'], mic: ['المايك', 'mic'], settings: ['الإعدادات', 'gear'] }
+const PAGES = { home: ['البداية', 'home'], can: ['بعرف أعمل إيه', 'star'], keys: ['المفاتيح', 'key'], mic: ['المايك', 'mic'], settings: ['الإعدادات', 'gear'] }
 for (const [name, [text, picture]] of Object.entries(PAGES)) {
   tabs[name] = make('button', 'tab', { type: 'button', role: 'tab', onclick: () => go(name) }, icon(picture), make('span', '', { textContent: text }))
   pages[name] = make('section', 'page', { role: 'tabpanel', data: { page: name } })
@@ -243,32 +243,6 @@ function renderKeys() {
   setText(keysNote, !own && view.settings.open ? 'من غير مفتاح بتستخدم خدمة Kilo المجانية، وكلامك وصورة الشاشة ممكن يتحفظوا عندهم.' : unreadable ? 'مقدرتش أقرا المفاتيح المحفوظة. حطها تاني لو سمحت.' : canPersist ? 'المفاتيح متشفرة على جهازك، ومحدش بيشوفها غيرك.' : 'الجهاز ده مش بيسمح بحفظ المفاتيح متشفرة، فهتفضل شغالة لحد ما تقفل نطّة.')
 }
 
-// ---- the person's own commands, what she remembers, lists ------------------------------------------
-const IDEAS = ['لما أقول وضع الشغل افتحي زوم وكروم ووطي الصوت', 'كل يوم الساعة 9 الصبح قولي لي الجو', 'أول ما الجهاز يفتح افتحي الواتساب', 'افتكري إني بشجع الأهلي', 'ضيفي لبن وعيش لقايمة الطلبات']
-const remove = (title, onclick) => make('button', 'gone', { type: 'button', title, innerHTML: ICONS.close, onclick })
-const routineList = make('ul', 'mine')
-const factList = make('ul', 'mine')
-const listBox = make('ul', 'mine')
-const ideas = make('div', 'ideas', {}, ...IDEAS.map((text) => make('button', '', { type: 'button', textContent: text, onclick: () => bridge.call('submit', text) })))
-const box = (title, list) => make('div', 'panel', {}, make('h2', '', { textContent: title }), list)
-const mineBoxes = make('div', 'boxes', {}, box('أوامر عملتها', routineList), make('div', 'stack', {}, box('فاكراه عنك', factList), box('قوايمك', listBox)))
-pages.mine.append(make('h1', '', { textContent: 'أوامري' }), make('p', 'lead', { textContent: 'قول «نطة لما أقول…» أو «نطة كل يوم الساعة…» أو «نطة افتكري إن…». كله محفوظ على جهازك بس، واللي قلت لي أفتكره بيروح مع طلباتك للنموذج عشان يفهمك.' }), ideas, mineBoxes)
-let mineShown = ''
-function renderMine() {
-  const { routines, facts, lists } = view.own
-  const now = JSON.stringify(view.own)
-  if (now === mineShown) return
-  mineShown = now
-  const none = (text) => [make('li', 'none', { textContent: text })]
-  ideas.hidden = routines.length > 1
-  routineList.replaceChildren(...(routines.length ? routines.map(({ id, label, request, on }) => {
-    const turn = make('button', 'turn', { type: 'button', role: 'switch', ariaChecked: String(on), title: on ? 'وقّفه' : 'شغّله', onclick: () => bridge.call('routine', { id, on: !on }) })
-    return make('li', on ? '' : 'off', {}, make('button', 'play', { type: 'button', title: 'اعمليه دلوقتي', innerHTML: ICONS.play, onclick: () => bridge.call('routine', { id, run: true }) }), make('div', '', {}, make('b', '', { textContent: label, dir: 'auto' }), make('small', '', { textContent: request, title: request, dir: 'auto' })), turn, remove('امسحيه', () => bridge.call('routine', { id, remove: true })))
-  }) : none('لسه مفيش. جرّب واحد من اللي فوق.')))
-  factList.replaceChildren(...(facts.length ? facts.toReversed().map((text) => make('li', '', {}, make('div', '', { textContent: text, title: text, dir: 'auto' }), remove('انسيها', () => bridge.call('forget', text)))) : none('قول: افتكري إن…')))
-  listBox.replaceChildren(...(lists.length ? lists.map(({ name, items }) => make('li', '', {}, make('div', '', {}, make('b', '', { textContent: name, dir: 'auto' }), make('small', '', { textContent: items.join('، ') || 'فاضية', title: items.join('، '), dir: 'auto' })), remove('امسحي القايمة', () => bridge.call('drop-list', name)))) : none('قول: ضيفي لبن لقايمة الطلبات')))
-}
-
 // ---- microphone and settings ---------------------------------------------------------------------
 function choice(title, note, name) {
   const node = make('button', 'choice', { type: 'button', role: 'switch', data: { setting: name }, onclick: () => bridge.call('settings', { [name]: node.getAttribute('aria-checked') !== 'true' }) },
@@ -303,14 +277,6 @@ pages.mic.append(make('h1', '', { textContent: 'المايك' }), make('p', 'lea
 const atLogin = choice('افتحي مع الجهاز', 'الشريط بس اللي بيظهر. النافذة دي مش بتفتح لوحدها أبدًا.', 'atLogin')
 const hide = choice('اختفي وقت الألعاب والأفلام', 'لما برنامج يملا الشاشة كلها. لسه بسمعك، وأول ما تناديني أظهر.', 'hideInFullscreen')
 const openPages = choice('افتحي صفحات أحسن الاختيارات', 'لما أقارن لك بين حاجات، بفتح صفحة الأحسن واتنين معاه في المتصفح.', 'openPages')
-const COLOURS = { blue: ['أزرق', '#a9d8ff', '#3d8bff'], purple: ['بنفسجي', '#d9beff', '#8a55ff'], green: ['أخضر', '#a6f3c9', '#18b56a'], red: ['أحمر', '#ffb3b3', '#f0384a'], gold: ['دهبي', '#ffe3a0', '#f0a01c'], pink: ['بمبي', '#ffc4e2', '#f0499c'], orange: ['برتقالي', '#ffcda6', '#f97316'], silver: ['فضي', '#ffffff', '#93a1ba'] }
-const dots = Object.entries(COLOURS).map(([colour, [title, light, deep]]) => {
-  const dot = make('button', '', { type: 'button', title, data: { colour }, onclick: () => bridge.call('settings', { colour }) })
-  dot.style.setProperty('--light', light)
-  dot.style.setProperty('--deep', deep)
-  return dot
-})
-const colour = make('div', 'heading', {}, make('h1', '', { textContent: 'الإعدادات' }), make('div', 'dots', { title: 'لوني. أو قول «نطة خلي لونك أخضر»' }, ...dots))
 const policy = pick('أسألك إمتى قبل ما أعمل حاجة؟', [
   { value: 'turbo', text: 'في الخطير بس', note: 'اللي بتطلبه بعمله على طول. بسأل «متأكد؟» في الدفع، والمسح النهائي، وتثبيت البرامج، وكلمات السر، وترد عليا بصوتك.' },
   { value: 'smart', text: 'أكتر شوية', note: 'الحاجات الخطيرة، وكمان لما مبقاش متأكدة من الزرار.' },
@@ -327,7 +293,7 @@ const reportButton = make('button', 'link', { type: 'button', textContent: 'ان
   setTimeout(() => (reportButton.textContent = 'انسخ تقرير المشكلة'), 4000)
 } })
 const legal = make('p', 'legal', {}, 'نطّة برنامج مفتوح المصدر برخصة Apache 2.0، مبني على open-skydive.', make('br'), make('span', '', { textContent: 'Powered by Moonshine AI', dir: 'ltr' }), ' · ', reportButton)
-pages.settings.append(colour, make('div', 'panel group', {}, atLogin, hide, openPages, policy, updateRow, quitRow), legal)
+pages.settings.append(make('h1', '', { textContent: 'الإعدادات' }), make('div', 'panel group', {}, atLogin, hide, openPages, policy, updateRow, quitRow), legal)
 
 function renderMic() {
   const { mic, settings, ears } = view
@@ -370,9 +336,6 @@ function render() {
   renderKeys()
   renderMic()
   renderSettings()
-  renderMine()
-  document.documentElement.dataset.colour = view.settings.colour
-  for (const dot of dots) dot.setAttribute('aria-pressed', String(dot.dataset.colour === view.settings.colour))
 }
 
 // ---- glass ---------------------------------------------------------------------------------------

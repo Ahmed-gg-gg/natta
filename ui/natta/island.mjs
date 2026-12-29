@@ -5,19 +5,11 @@ import { ICONS } from './icons.mjs'
 import { createMic } from './mic.mjs'
 
 const bridge = window.natta
-// "لما البطارية توصل ٢٠٪": only a page can read the battery without starting another program.
-navigator.getBattery?.().then((battery) => {
-  const tell = () => bridge.call('battery', { percent: Math.round(battery.level * 100), charging: battery.charging })
-  for (const change of ['levelchange', 'chargingchange']) battery.addEventListener(change, tell)
-  tell()
-}, () => {})
 const WINDOW = 480
 const TOP = 8
 const WIDTH = { pill: 176, wide: 324, card: 408 }
 const BAR = { pill: 38, wide: 48, card: 48 }
 const MOST = 440
-const BUTTONS_MS = 6000
-let askedAt = 0
 const root = document.getElementById('island')
 
 const make = (tag, className = '', props = {}, ...children) => {
@@ -68,8 +60,7 @@ const card = make('div', 'card', {}, best, say, points, others, sources, message
 const live = make('span', 'live')
 live.setAttribute('aria-live', 'polite')
 const glass = make('div', 'glass', {}, make('div', 'bar', {}, face, wave, mic, halt, close), card)
-const around = make('div', 'ring', { hidden: true })
-root.append(make('div', 'aura'), glass, make('div', 'rim'), around, live)
+root.append(make('div', 'aura'), glass, make('div', 'rim'), live)
 
 let view = null
 let open = false
@@ -120,11 +111,6 @@ function render() {
   shown = now
   root.dataset.kind = now.kind
   root.dataset.size = now.size
-  document.documentElement.dataset.colour = view.settings.colour
-  if (now.live) root.dataset.live = now.live
-  else delete root.dataset.live
-  around.hidden = now.live !== 'timer'
-  if (now.live === 'timer') around.style.setProperty('--part', now.part.toFixed(4))
   if (title.textContent !== now.title) {
     title.textContent = now.title
     title.classList.remove('swap')
@@ -137,11 +123,6 @@ function render() {
   marks.warn.dataset.off = String(!['error', 'review', 'ringing'].includes(now.kind))
   marks.logo.dataset.off = String(['done', 'error', 'review', 'ringing'].includes(now.kind))
 
-  // A question is answered by voice. Its buttons only come when nobody said anything for a while, or at once
-  // when a clock is running.
-  const byVoice = now.kind === 'review' && !now.spoken && !view.task.until && view.mic.on && view.mic.state === 'on'
-  if (byVoice && before?.key !== now.key) askedAt = Date.now()
-  const early = byVoice && Date.now() - askedAt < BUTTONS_MS
   const working = now.kind === 'working'
   const asking = ['review', 'held', 'paused'].includes(now.kind)
   const pill = now.size === 'pill'
@@ -151,7 +132,7 @@ function render() {
   mic.classList.toggle('off', !view.mic.on)
   mic.innerHTML = view.mic.on && !now.quiet ? ICONS.mic : ICONS.micOff
   mic.title = view.mic.on ? 'اقفل المايك' : 'افتح المايك'
-  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind) && !now.spoken && !early
+  wave.hidden = micSeen || working || ['done', 'error', 'note', 'review', 'held', 'paused', 'open', 'ringing'].includes(now.kind) && !now.spoken
   close.hidden = !(now.kind === 'open' || (now.size === 'card' && (['done', 'error', 'note'].includes(now.kind) || now.quietly)))
 
   // The card.
@@ -166,7 +147,7 @@ function render() {
   showResult(now.size === 'card' ? now.result : null)
   heard.hidden = now.kind !== 'ringing' || now.quietly === true
   if (now.kind === 'ringing' && before?.key !== now.key) void ring(now.key, now.quietly ? 1 : 3)
-  row.hidden = !asking || now.spoken === true || early
+  row.hidden = !asking || now.spoken === true
   setText(yes.firstChild, now.kind === 'review' ? now.yes : 'كمّلي')
   setText(no, now.kind === 'review' ? now.no ?? 'لأ' : now.kind === 'held' && queue.held.reason === 'condition' ? 'عدّيها' : 'خلاص كده')
   ask.hidden = hint.hidden = now.kind !== 'open'
@@ -188,9 +169,7 @@ function render() {
   title.title = title.scrollWidth > title.clientWidth + 1 ? now.title : ''
   layout(now)
   clearTimeout(timer)
-  if (early) timer = setTimeout(render, BUTTONS_MS - (Date.now() - askedAt) + 20)
-  else if (now.live) timer = setTimeout(render, 1005 - (Date.now() % 1000))
-  else if (now.until) timer = setTimeout(render, Math.max(50, now.until - Date.now() + 20))
+  if (now.until) timer = setTimeout(render, Math.max(50, now.until - Date.now() + 20))
   animate()
 }
 

@@ -37,8 +37,6 @@ function isIts(name, { title = '', process = '' }) {
   return last === wanted || last === own
 }
 
-// A name like this can only be given once in a process, however often the functions are asked for.
-let monitorProc = null
 export function windowsApi() {
   const koffi = createRequire(import.meta.url)('koffi')
   const user = koffi.load('user32.dll')
@@ -66,18 +64,6 @@ export function windowsApi() {
   const join = user.func('int AttachThreadInput(uint32_t, uint32_t, int)')
   const raise = user.func('int BringWindowToTop(uintptr_t)')
   const tap = user.func('void keybd_event(uint8_t, uint8_t, uint32_t, uintptr_t)')
-  const put = user.func('int SetWindowPos(uintptr_t, uintptr_t, int, int, int, int, uint32_t)')
-  const outer = user.func('int GetWindowRect(uintptr_t, void *)')
-  const monitorOf = user.func('uintptr_t MonitorFromWindow(uintptr_t, uint32_t)')
-  const monitorInfo = user.func('int GetMonitorInfoW(uintptr_t, void *)')
-  monitorProc ??= koffi.proto('int __stdcall NattaMonitorProc(uintptr_t, uintptr_t, void *, intptr_t)')
-  const monitors = user.func('EnumDisplayMonitors', 'int', ['uintptr_t', 'void *', koffi.pointer(monitorProc), 'intptr_t'])
-  const four = (buffer, from = 0) => [0, 4, 8, 12].map((i) => buffer.readInt32LE(from + i))
-  const workArea = (monitor) => {
-    const info = Buffer.alloc(40)
-    info.writeUInt32LE(40)
-    return monitorInfo(monitor, info) ? four(info, 20) : null
-  }
   const thread = koffi.load('kernel32.dll').func('uint32_t GetCurrentThreadId()')
   const text = (read, id, size) => {
     const buffer = Buffer.alloc(size * 2)
@@ -139,24 +125,6 @@ export function windowsApi() {
     minimize: (id) => showWindow(root(id, 3) || id, 6),
     maximize: (id) => showWindow(root(id, 3) || id, 3),
     restore: (id) => showWindow(id, 9),
-    /** A part of the screen, as fractions of the space above the taskbar. `other`: of the next screen. */
-    place(id, { x, y, w, h }, { other = false } = {}) {
-      let monitor = monitorOf(id, 2)
-      if (other) {
-        const all = []
-        monitors(0, null, (one) => (all.push(one), 1), 0)
-        if (all.length < 2) return false
-        monitor = all[(all.findIndex((one) => one === monitor) + 1) % all.length]
-      }
-      const area = workArea(monitor)
-      const [whole, seen] = [Buffer.alloc(16), Buffer.alloc(16)]
-      if (!area || !outer(id, whole)) return false
-      // Windows draws an invisible border around most windows. It must not leave a gap.
-      const [a, b] = [four(whole), cloak(id, 9, seen, 16) === 0 ? four(seen) : four(whole)]
-      const edge = b.map((value, i) => (i < 2 ? value - a[i] : a[i] - value))
-      const [width, height] = [area[2] - area[0], area[3] - area[1]]
-      return Boolean(put(id, 0, Math.round(area[0] + x * width - edge[0]), Math.round(area[1] + y * height - edge[1]), Math.round(w * width + edge[0] + edge[2]), Math.round(h * height + edge[1] + edge[3]), 0x0014))
-    },
     focus: (id) => front(id),
     /** For somebody who is away and lets her use another window: it has to come, whoever is in front now. */
     take(id) {
@@ -254,12 +222,6 @@ function x11Api() {
       tell(id, '_NET_WM_STATE', 0, ...wide(), 2)
       return tell(id, '_NET_ACTIVE_WINDOW', 2)
     },
-    place(id, { x, y, w, h }) {
-      const [left = 0, top = 0, width = 0, height = 0] = numbers(read(root, '_NET_WORKAREA'))
-      if (!width) return false
-      tell(id, '_NET_WM_STATE', 0, ...wide(), 2)
-      return tell(id, '_NET_MOVERESIZE_WINDOW', 0x2f00, Math.round(left + x * width), Math.round(top + y * height), Math.round(w * width), Math.round(h * height))
-    },
     focus: (id) => tell(id, '_NET_ACTIVE_WINDOW', 2),
     focused: () => numbers(read(root, '_NET_ACTIVE_WINDOW'))[0] ?? 0,
   }
@@ -267,12 +229,6 @@ function x11Api() {
 
 const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|google-chrome|chromium|microsoft-edge)/i
 const NONE = 'No window is open.'
-const PARTS = {
-  left: { x: 0, y: 0, w: 0.5, h: 1 }, right: { x: 0.5, y: 0, w: 0.5, h: 1 }, top: { x: 0, y: 0, w: 1, h: 0.5 }, bottom: { x: 0, y: 0.5, w: 1, h: 0.5 }, center: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, other: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
-  'top-left': { x: 0, y: 0, w: 0.5, h: 0.5 }, 'top-right': { x: 0.5, y: 0, w: 0.5, h: 0.5 }, 'bottom-left': { x: 0, y: 0.5, w: 0.5, h: 0.5 }, 'bottom-right': { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
-  'third-1': { x: 0, y: 0, w: 1 / 3, h: 1 }, 'third-2': { x: 1 / 3, y: 0, w: 1 / 3, h: 1 }, 'third-3': { x: 2 / 3, y: 0, w: 1 / 3, h: 1 },
-}
-export const PLACES = Object.freeze(['full', ...Object.keys(PARTS)])
 const UNSUPPORTED = 'This computer does not support that command.'
 
 const running = (pid) => {
@@ -347,32 +303,6 @@ export function createWindowControl({ platform = process.platform, pid = process
       } catch {
         return false
       }
-    },
-    /**
-     * "حطي كروم يمين والوورد شمال". Names of programs, "" for the window in front.
-     * @returns {Promise<{missing: string[], failed: boolean}>}
-     */
-    async arrange(list, signal) {
-      const open = others()
-      const used = new Set()
-      const missing = []
-      const found = list.map(({ name, where }) => {
-        const item = open.find((it) => !used.has(it.id) && (name ? belongsTo(name, it) : !it.small))
-        if (!item) return void missing.push(name)
-        used.add(item.id)
-        return { item, where }
-      }).filter(Boolean)
-      let failed = false
-      for (const { item } of found) native().restore(item.id)
-      await wait(220, signal)
-      for (const { item, where } of found.toReversed()) {
-        if (where === 'full') native().maximize(item.id)
-        else if (!native().place?.(item.id, PARTS[where] ?? PARTS.center, { other: where === 'other' })) failed = true
-        if (where === 'other' && !failed) native().maximize(item.id)
-        native().focus(item.id)
-        await wait(60, signal)
-      }
-      return { missing, failed }
     },
     /** What the program in front calls itself. */
     frontNames() {

@@ -10,11 +10,8 @@ const HARMLESS = /favicon|ERR_BLOCKED_BY_CLIENT|ERR_FAILED|AudioContext was not 
 
 export function createPageTest({ electron }) {
   const { BrowserWindow } = electron
-  /**
-   * @param {{pictures?: string[]|null}} options `pictures` gets how it looks at the start and after somebody played with it
-   * @returns {Promise<string[]>} the errors of the page, none when it works
-   */
-  return async function tryPage(html, { signal, pictures = null } = {}) {
+  /** @returns {Promise<string[]>} the errors of the page, none when it works */
+  return async function tryPage(html, { signal } = {}) {
     const folder = mkdtempSync(join(tmpdir(), 'natta-page-'))
     const file = join(folder, 'page.html')
     writeFileSync(file, html)
@@ -41,11 +38,6 @@ export function createPageTest({ electron }) {
       if (!loaded) return ['The page never finishes loading: there is an endless loop in it.']
       await pause(700)
       signal?.throwIfAborted()
-      const photo = async () => {
-        const image = await webContents.capturePage(undefined, { stayHidden: true, stayAwake: true }).catch(() => null)
-        if (image && !image.isEmpty()) pictures.push('data:image/jpeg;base64,' + image.resize({ width: 900 }).toJPEG(80).toString('base64'))
-      }
-      if (pictures && alive()) await photo()
       // The buttons somebody would press first, and the keys of a game.
       const buttons = await Promise.race([webContents.executeJavaScript(`[...document.querySelectorAll('button')].filter((it) => it.offsetWidth && !it.disabled).slice(0, 3).map((it) => { const { x, y, width, height } = it.getBoundingClientRect(); return [x + width / 2, y + height / 2] })`), pause(1500).then(() => null)]).catch(() => null)
       if (buttons === null && alive()) return [...errors, 'The page does not respond any more: there is an endless loop in it.']
@@ -61,7 +53,6 @@ export function createPageTest({ electron }) {
       }
       await pause(900)
       signal?.throwIfAborted()
-      if (pictures && alive()) await photo()
       const body = alive() ? await Promise.race([webContents.executeJavaScript('document.body?.innerText.trim().length + document.querySelectorAll("canvas,svg,img,input,button").length'), pause(1500).then(() => -1)]).catch(() => -1) : -1
       if (body === -1 && alive()) errors.push('The page does not respond any more: there is an endless loop in it.')
       if (body === 0) errors.push('The page is empty: nothing can be seen in it.')

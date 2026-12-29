@@ -2869,17 +2869,6 @@ const engine = {
     await systemControl.perform({ op: 'press', press: 'paste' }, signal)
     return true
   },
-  async cut(signal) {
-    await takeHands()
-    await systemControl.perform({ op: 'press', press: 'cut' }, signal)
-  },
-  /** A file on the clipboard, as if it had been copied on the desktop. */
-  async copyFile(path, signal) {
-    if (process.platform !== 'win32') return false
-    const shellPath = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-    // The path goes in through the environment, so that nothing in a name can be read as a command.
-    return promisify(execFile)(shellPath, ['-NoProfile', '-NonInteractive', '-STA', '-Command', 'Set-Clipboard -LiteralPath $env:NATTA_FILE'], { env: { ...process.env, NATTA_FILE: path }, windowsHide: true, timeout: 15_000, signal }).then(() => true, () => (signal?.throwIfAborted(), false))
-  },
   async picture(signal) {
     await takeHands()
     return image(signal, false)
@@ -2907,7 +2896,6 @@ const engine = {
   front: () => systemControl.windows.frontNames().at(-1) ?? '',
   frontProgram: () => systemControl.windows.frontNames(),
   windows: () => systemControl.windows.all(),
-  arrange: (list, signal) => systemControl.windows.arrange(list, signal),
   toFront: (id) => systemControl.windows.focus(id),
   /** Straight to the keyboard and the mouse, for writing after somebody's voice and for looking after a chat. */
   async write(text, signal = new AbortController().signal) {
@@ -2965,17 +2953,14 @@ const engine = {
       child.unref()
     }, { signal, changed: true, limit: 4500 })
   },
-  async clickAt(x, y, signal = new AbortController().signal, { button = 'left', times = 1 } = {}) {
+  async clickAt(x, y, signal) {
     await takeHands()
     const { bounds } = control.display
     control.driver.move({ x: Math.round(bounds.x + (x / 1000) * bounds.width), y: Math.round(bounds.y + (y / 1000) * bounds.height) })
     await delay(60, signal)
-    for (let i = 0; i < times; i++) {
-      if (i) await delay(70, signal)
-      control.driver.button(button, true)
-      await delay(35, signal)
-      control.driver.button(button, false)
-    }
+    control.driver.button('left', true)
+    await delay(35, signal)
+    control.driver.button('left', false)
     restSoon()
   },
   /** One job on the screen, in the words of the mind. It is not taken apart again. */

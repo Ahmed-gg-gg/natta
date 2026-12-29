@@ -61,7 +61,6 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
   const on = { mic: true, camera: true }
   const zoom = { open: false, meeting: false, people: false, invite: false }
   const chat = { open: false, typed: '', who: '', field: '', sent: [] }
-  const known = {}
   let front = ''
   let copied = 'something the person copied'
   const windows = () => [...(zoom.open ? [{ id: 1, process: 'Zoom', title: zoom.meeting && !title ? 'Zoom Meeting' : 'Zoom Workplace' }] : []), ...(zoom.meeting && title ? [{ id: 3, process: 'Zoom', title }] : []), ...(chat.open ? [{ id: 2, process: 'WhatsApp', title: 'WhatsApp' }] : [])]
@@ -72,7 +71,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
           [on.mic ? 'Mute, currently unmuted, Alt+A' : 'Unmute, currently muted, Alt+A', 'button', 200, 950, () => (on.mic = !on.mic)], [on.camera ? 'Stop Video' : 'Start Video', 'button', 260, 950, () => (on.camera = !on.camera)],
           ['Participants, 1', 'button', 400, 950, () => (zoom.people = true)], ...(zoom.people ? [['Invite', 'button', 900, 900, () => (zoom.invite = true)]] : []), ...(zoom.invite ? [['Copy Invite Link', 'button', 420, 700, () => (copied = LINK)]] : []),
         ]
-    : [['Search or start a new chat', 'textbox', 120, 120, () => {}], ['Type a message', 'textbox', 700, 950, () => {}], ['Voice call', 'button', 900, 60, () => did.push('calling ' + chat.who)], ['Send', 'button', 970, 950, () => chat.field && (chat.sent.push([chat.who, chat.field]), (chat.field = ''))], ...chats.filter((name) => chat.typed && name.includes(chat.typed)).map((name, i) => [name, 'listitem', 120, 200 + i * 60, () => (chat.who = name)])])
+    : [['Search or start a new chat', 'textbox', 120, 120, () => {}], ['Type a message', 'textbox', 700, 950, () => {}], ['Send', 'button', 970, 950, () => chat.field && (chat.sent.push([chat.who, chat.field]), (chat.field = ''))], ...chats.filter((name) => chat.typed && name.includes(chat.typed)).map((name, i) => [name, 'listitem', 120, 200 + i * 60, () => (chat.who = name)])])
   const engine = {
     windows,
     toFront: (id) => (front = id === 2 ? 'whatsapp' : 'zoom'),
@@ -106,18 +105,15 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
       }
     },
     write: async (text) => void (did.push('type ' + text), (chat.typed = text)),
-    cut: async () => void ((copied = chat.field), (chat.field = '')), paste: async () => ((chat.field = copied), true), copyFile: async (path) => ((copied = 'file:' + path), true),
+    paste: async () => ((chat.field = copied), true),
   }
   const brain = { ask: async (question) => {
     const asked = JSON.parse(question.text)
     looked.push(asked.question ?? asked.find ?? 'the meeting')
     if (asked.question?.startsWith('What is')) assert.ok(!('to' in asked), 'nobody whispers the name to whoever reads it')
-    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? { name: chat.who }
+    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? (chat.who ? { open: chat.who, x: 700, y: 950, draft: false } : { open: '' })
       : asked.question?.startsWith('What stands') ? { field: chat.typed, ...(chats.some((name) => name.includes(chat.typed)) ? { x: 120, y: 200, name: chats.find((name) => name.includes(chat.typed)) } : { nobody: true, try: ['Mama'] }) }
       : asked.question?.startsWith('What do') ? { mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: 'Video', crossed: !on.camera } }
-      : asked.question?.startsWith('Is a file') ? { waiting: chat.field.startsWith('file:') }
-      : asked.question?.startsWith('What are the last') ? { messages: [{ mine: false, text: 'هتيجي امتى؟', time: '10:15' }, { mine: true, text: 'كمان ساعة' }, { text: '' }] }
-      : asked.question?.startsWith('Which chats') ? { chats: [{ name: 'بابا', text: 'كلمني', count: 2 }] }
       : asked.question?.startsWith('Read the last') ? { field: chat.field || 'Type a message', last: chat.sent.at(-1)?.[1] ?? '' } : asked.question ? { x: 120, y: 120 }
       : asked.find ? (() => {
           const word = /"([^"]+)"/.exec(asked.find)[1].toLowerCase()
@@ -135,7 +131,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
   }
   const hands = createHands({ brain, engine, pause, now: () => time })
   const clipboard = { read: async () => copied, write: async (text) => void (copied = text) }
-  return { did, looked, on, chat, zoom, clipboard, engine, meeting: createMeetings({ engine, hands, clipboard, pause, screen: async () => assert.fail('no job on the screen') }), message: createMessenger({ engine, hands, clipboard, pause, nameOf: (app, name) => known[name] ?? '', nameIs: (app, name, written) => (known[name] = written) }), known, copied: () => copied }
+  return { did, looked, on, chat, zoom, clipboard, engine, meeting: createMeetings({ engine, hands, clipboard, pause, screen: async () => assert.fail('no job on the screen') }), message: createMessenger({ engine, hands, clipboard, pause }), copied: () => copied }
 }
 const options = (answer, asked = []) => ({ signal: new AbortController().signal, tell: () => {}, ask: async (question) => (asked.push(question.what), answer) })
 
@@ -190,18 +186,18 @@ test('no Zoom, or nobody signed in: she says what is missing and starts nothing'
 
 test('WhatsApp: the right chat, the exact words, once', async () => {
   const world = desk()
-  assert.deepEqual(await world.message.send({ app: 'whatsapp', to: 'ماما', text: LINK }, options()), { ok: true, text: 'بعتّها لماما على الواتساب' })
+  assert.deepEqual(await world.message({ app: 'whatsapp', to: 'ماما', text: LINK }, options()), { ok: true, text: 'بعتّها لماما على الواتساب' })
   assert.deepEqual(world.chat.sent, [['ماما', LINK]])
   assert.equal(world.copied(), 'something the person copied')
   // Enter makes a new line for this person. The button sends.
   const lines = desk({ enterSends: false })
-  assert.equal((await lines.message.send({ app: 'whatsapp', to: 'ماما', text: LINK }, options())).ok, true)
+  assert.equal((await lines.message({ app: 'whatsapp', to: 'ماما', text: LINK }, options())).ok, true)
   assert.deepEqual([lines.chat.sent, lines.did.filter((it) => it === 'press Send').length], [[['ماما', LINK]], 1])
   assert.deepEqual([forWhom('ماما'), forWhom('المدير'), forWhom('Ahmed')], ['لماما', 'للمدير', 'لـ Ahmed'])
 })
 
 test('WhatsApp: nothing is sent to somebody else', async () => {
-  const send = (world, to, text = 'سر') => world.message.send({ app: 'whatsapp', to, text }, options())
+  const send = (world, to, text = 'سر') => world.message({ app: 'whatsapp', to, text }, options())
   // Enter opens "ماما أحمد", and there is nobody who fits better.
   const wrong = desk({ chats: ['ماما أحمد'] })
   const said = await send(wrong, 'ماما')
@@ -212,14 +208,12 @@ test('WhatsApp: nothing is sent to somebody else', async () => {
   before.chat.who = 'بابا'
   assert.equal((await send(before, 'ماما')).ok, false)
   assert.deepEqual(before.chat.sent, [])
-  // Nobody was found, the chat from before is still open, and its name was misread once.
-  let looks = 0
-  const misread = desk({ names: false, chats: ['بابا'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && looks++ === 0 ? { name: 'ماما' } : null) } })
-  misread.chat.who = 'بابا'
-  assert.equal((await send(misread, 'ماما')).ok, false)
-  assert.deepEqual(misread.chat.sent, [])
+  // Whoever reads the name of an open chat out of thin air has no field to write in.
+  const dreaming = desk({ chats: ['بابا'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'ماما' } : null) } })
+  assert.equal((await send(dreaming, 'ماما')).ok, false)
+  assert.deepEqual(dreaming.chat.sent, [])
   // The row that was pressed and the name above the conversation do not agree.
-  const slow = desk({ chats: ['أحمد سمير'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { name: 'محمد الشغل' } : null) } })
+  const slow = desk({ chats: ['أحمد سمير'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'محمد الشغل', x: 700, y: 950 } : null) } })
   assert.equal((await send(slow, 'أحمد')).ok, false)
   assert.deepEqual(slow.chat.sent, [])
 })
@@ -228,48 +222,26 @@ test('WhatsApp: the name itself never goes into the chat that is open', async ()
   // Whoever looks points at the first chat instead of the search field. A click there opens it, ready for writing.
   const world = desk({ names: false, chats: ['بابا', 'ماما'], eyes: { answer: (asked) => (asked.question.startsWith('Where') ? { x: 120, y: 200 } : asked.question.startsWith('What stands') ? { field: '', x: 120, y: 260, name: 'ماما' } : null) } })
   world.chat.who = 'بابا'
-  assert.deepEqual(await world.message.send({ app: 'whatsapp', to: 'ماما', text: 'سر' }, options()), { ok: false, text: 'مش قادرة أكتب في بحث الواتساب، فمبعتش حاجة.' })
+  assert.deepEqual(await world.message({ app: 'whatsapp', to: 'ماما', text: 'سر' }, options()), { ok: false, text: 'مش قادرة أكتب في بحث الواتساب، فمبعتش حاجة.' })
   assert.deepEqual([world.chat.sent, world.did.filter((it) => it === 'enter')], [[], []])
   // What was typed by mistake is taken away again, letter by letter.
   assert.equal(world.did.filter((it) => it === 'backspace').length, 8)
 })
 
-test('WhatsApp: several people, a file, what somebody wrote, a call', async () => {
-  const many = desk({ chats: ['ماما', 'بابا', 'منى'] })
-  const said = await many.message.send({ app: 'whatsapp', to: ['ماما', 'خالد', 'بابا'], text: 'كل سنة وانتم طيبين' }, options())
-  assert.equal(said.text, 'بعتّها لماما ولبابا على الواتساب. بس ملقتش «خالد» في الواتساب. قول لي الاسم زي ما هو متسجل عندك.')
-  assert.deepEqual(many.chat.sent, [['ماما', 'كل سنة وانتم طيبين'], ['بابا', 'كل سنة وانتم طيبين']])
-  const file = desk()
-  assert.deepEqual(await file.message.send({ app: 'whatsapp', to: 'ماما', text: 'اتفضلي', file: 'C:/عرض.pptx' }, options()), { ok: true, text: 'بعتّ الرسالة والملف لماما على الواتساب' })
-  assert.deepEqual(file.chat.sent, [['ماما', 'اتفضلي'], ['ماما', 'file:C:/عرض.pptx']])
-  const read = await file.message.read({ app: 'whatsapp', from: 'ماما' }, options())
-  assert.deepEqual([read.text, read.points], ['آخر كلام مع ماما:', ['ماما: هتيجي امتى؟ · 10:15', 'انت: كمان ساعة']])
-  assert.deepEqual((await file.message.read({ app: 'whatsapp' }, options())).points, ['بابا (2): كلمني'])
-  assert.equal(file.chat.sent.length, 2, 'reading sends nothing')
-  assert.equal((await file.message.call({ app: 'whatsapp', to: 'بابا' }, options())).text, 'بتصل ببابا على الواتساب')
-  assert.ok(file.did.includes('calling بابا'))
-  assert.match((await file.message.call({ app: 'whatsapp', to: 'خالد' }, options())).text, /ملقتش «خالد»/)
-})
-
 test('WhatsApp: a person under another spelling, or with a longer name', async () => {
   const mama = desk({ chats: ['بابا', 'Mama ❤️'] })
   mama.chat.who = 'بابا'
-  assert.equal((await mama.message.send({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
+  assert.equal((await mama.message({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
   assert.deepEqual(mama.chat.sent, [['Mama ❤️', 'أنا وصلت']])
-  // The next time she knows who that is.
-  assert.equal(mama.known['ماما'], 'Mama ❤️')
-  mama.did.length = 0
-  await mama.message.send({ app: 'whatsapp', to: 'ماما', text: 'تاني' }, options())
-  assert.deepEqual(mama.did.filter((it) => it.startsWith('type')), ['type Mama ❤️'])
   // The model points at the name instead of the field. The field is at the bottom all the same.
-  const blurred = desk({ names: false, chats: ['ماما'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && blurred.chat.who ? { name: 'ماما' } : null) } })
-  assert.equal((await blurred.message.send({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
+  const blurred = desk({ names: false, chats: ['ماما'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && blurred.chat.who ? { open: 'ماما', x: 945, y: 31 } : null) } })
+  assert.equal((await blurred.message({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
   assert.ok(blurred.did.includes('press 620,968'), blurred.did.join())
   const ahmed = desk({ chats: ['منى', 'أحمد سمير'] })
-  assert.equal((await ahmed.message.send({ app: 'whatsapp', to: 'أحمد', text: 'في الطريق' }, options())).ok, true)
+  assert.equal((await ahmed.message({ app: 'whatsapp', to: 'أحمد', text: 'في الطريق' }, options())).ok, true)
   assert.deepEqual(ahmed.chat.sent, [['أحمد سمير', 'في الطريق']])
   const twice = desk({ chats: ['منى علي', 'منى الشغل'], eyes: { answer: (asked) => (asked.question.startsWith('What stands') ? { field: twice.chat.typed, several: ['منى علي', 'منى الشغل'] } : null) } })
-  assert.match((await twice.message.send({ app: 'whatsapp', to: 'منى', text: 'أهلًا' }, options())).text, /فيه كذا واحد: منى علي، منى الشغل/)
+  assert.match((await twice.message({ app: 'whatsapp', to: 'منى', text: 'أهلًا' }, options())).text, /فيه كذا واحد: منى علي، منى الشغل/)
   assert.deepEqual(twice.chat.sent, [])
   for (const [written, wanted, yes] of [['ماما ❤️', 'ماما', true], ['أمي', 'ماما', true], ['Mom', 'أمي', true], ['ماما أحمد', 'ماما', false], ['Dad', 'ماما', false], ['', 'ماما', false], ['أحمد', 'احمد', true], ['محمود', 'محمد', false]]) assert.equal(sameName(written, wanted), yes, `${written} / ${wanted}`)
 })
@@ -287,7 +259,7 @@ test('the link of a meeting goes into the message after it, and into a later one
   let clock = 0
   const doer = createDoer({
     now: () => clock, copy: async (text) => copied.push(text),
-    meeting: async () => ({ ok: true, text: 'عملت الميتنج على زوم', link }), chat: { send: async (it) => (sent.push([it.to, it.text]), { ok: true, text: `بعتّها ${forWhom(it.to)} على الواتساب` }) },
+    meeting: async () => ({ ok: true, text: 'عملت الميتنج على زوم', link }), message: async (it) => (sent.push([it.to, it.text]), { ok: true, text: `بعتّها ${forWhom(it.to)} على الواتساب` }),
   })
   const run = (steps) => doer(steps, { request: 'الطلب' })
   const whole = await run(quickIntent('افتحي زوم واعملي ميتنج وابعتيه على الواتساب لماما'))
@@ -300,7 +272,7 @@ test('the link of a meeting goes into the message after it, and into a later one
   link = ''
   assert.match((await run(quickIntent('افتحي زوم واعملي ميتنج وابعتيه على الواتساب لماما'))).text, /^عملت الميتنج على زوم، بس مقدرتش آخد اللينك/)
   // Models that are busy do not hide what was done before.
-  const busy = createDoer({ meeting: async () => ({ ok: true, text: 'عملت الميتنج على زوم', link: LINK }), chat: { send: async () => { throw new BrainError('busy') } } })
+  const busy = createDoer({ meeting: async () => ({ ok: true, text: 'عملت الميتنج على زوم', link: LINK }), message: async () => { throw new BrainError('busy') } })
   const half = await busy(quickIntent('افتحي زوم واعملي ميتنج وابعتيه على الواتساب لماما'), { request: 'الطلب' })
   assert.deepEqual([half.ok, half.text], [false, 'عملت الميتنج على زوم. بس natta:busy'])
   clock = 4 * 3_600_000

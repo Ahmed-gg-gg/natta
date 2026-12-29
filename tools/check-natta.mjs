@@ -14,7 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { belongsTo, windowsApi } from '../desktop/window-control.mjs'
@@ -62,12 +62,7 @@ const SCRIPTS = [
 ]
 // Whoever looks at the windows that stand in for Zoom and WhatsApp.
 let eyes = () => ({ missing: 'مش شايفة حاجة' })
-SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program|strip at the top of a chat program/, (question) => eyes(question)])
-// Set to a promise, a file takes as long to write as that promise.
-let writingTakes = null
-SCRIPTS.push([/Write down exactly what is said/, () => ({ text: 'Hello my friend, welcome to the show' })], [/You write the subtitles under a video/, () => ({ text: 'أهلًا يا صاحبي، نورت البرنامج' })],
-  [/You write the minutes of a meeting/, () => '# اجتماع التجربة\n## الملخص\nاتكلمنا عن البرنامج.\n## المطلوب\n- نجرّبه بكرة'], [/They want the words in it as text/, () => ({ text: 'الكلام اللي في الصورة' })])
-SCRIPTS.push([/You are the most demanding tester/, () => ({ score: 8, wishes: [] })])
+SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program/, (question) => eyes(question)])
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -129,7 +124,6 @@ const server = createServer(async (request, response) => {
   if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
   const asks = provider === 'google' ? body.contents[0].parts[0].text : [body.messages.at(-1).content].flat().map((part) => part.text ?? part).join('')
   const script = SCRIPTS.find(([pattern]) => pattern.test(raw))?.[1]
-  if (writingTakes && /You write presentations|You build one complete/.test(raw)) await writingTakes
   const written = await script?.(/^\{/.test(asks) ? JSON.parse(asks) : { text: asks })
   const text = typeof written === 'string' ? written : JSON.stringify(written ? written : probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: await plan(probe || audio ? {} : questionOf(body)) })
   if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
@@ -138,7 +132,7 @@ const server = createServer(async (request, response) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 
 // ---- the app ---------------------------------------------------------------------------------------
-const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_BOX: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1', NATTA_TEST_SOUND: programs }
+const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_BOX: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
 delete env.SKYDIVE_SHELL
 const switches = () => [
   '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}%noloop`,
@@ -319,7 +313,7 @@ const opened = async () => {
 }
 // The window is gone before a click of the test tool could be confirmed.
 const shut = (page) => page.evaluate(() => void setTimeout(() => document.querySelector('.shut').click()))
-const tab = (page, name) => page.locator('.tab').nth(['home', 'can', 'mine', 'keys', 'mic', 'settings'].indexOf(name)).click()
+const tab = (page, name) => page.locator('.tab').nth(['home', 'can', 'keys', 'mic', 'settings'].indexOf(name)).click()
 
 const parts = {
   // ---- The first start ---------------------------------------------------------------------------------
@@ -349,7 +343,7 @@ const parts = {
     const { app: { bounds: frame }, area } = await state()
     const visible = { left: frame.x + seenApp.x, top: frame.y + seenApp.y, right: frame.x + seenApp.x + seenApp.width, bottom: frame.y + seenApp.y + seenApp.height }
     assert.ok(visible.left >= area.x && visible.right <= area.x + area.width + 1 && visible.bottom <= area.y + area.height + 1 && visible.top >= bounds.y + it.y + it.height, 'the app fits: ' + JSON.stringify({ visible, area, it }))
-    for (const name of ['home', 'can', 'mine', 'keys', 'mic', 'settings']) {
+    for (const name of ['home', 'can', 'keys', 'mic', 'settings']) {
       await tab(page, name)
       await pause(450)
       await noScrollBars(page, name)
@@ -1099,14 +1093,7 @@ Object.assign(parts, {
       assert.ok(kind === 'pptx' ? bytes.subarray(0, 2).toString() === 'PK' && bytes.length > 4000 : /<\/html>$/.test(bytes.toString()))
       rmSync(path)
     }
-    decide = () => [{ do: 'change', goal: 'زودي أصوات' }]
-    await ask(island, 'زودي لها أصوات')
-    const changed = await until('the changed game is open', async () => /لعبة التجربة.*\.html$/.test(await shown()) && (await shown()) !== undefined && (await app.evaluate(() => globalThis.shown.length)) >= 3 && shown(), 40_000)
-    decide = () => [{ do: 'change', back: true }]
-    await ask(island, 'رجعي النسخة اللي قبلها')
-    await shows(island, /رجعت لـ/)
-    rmSync(changed, { force: true })
-    passed('A presentation and a game were made, the game was tried first, both were opened, and the game was changed afterwards')
+    passed('A presentation and a game were made, the game was tried first, and both were opened')
 
     // A job on files, and taking it back.
     const downloads = await app.evaluate(({ app }) => app.getPath('downloads'))
@@ -1221,7 +1208,7 @@ Object.assign(parts, {
         }
         if (question.question?.startsWith('Where')) return within('#s', window)
         if (question.question?.startsWith('What do')) return zoom.page.evaluate(() => ({ mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: on.camera ? 'Stop Video' : 'Start Video', crossed: !on.camera } }))
-        if (question.question?.startsWith('What is')) return { name: chosen }
+        if (question.question?.startsWith('What is')) return { open: chosen, draft: false, ...(chosen && await within('#t', { left: edge, right: window.right })) }
         if (question.question?.startsWith('What stands')) return { field: await chat.page.locator('#s').inputValue(), ...((await chat.page.locator('.c').count()) ? { ...(await within('.c', { left: window.left, right: edge })), name: 'ماما' } : { nobody: true }) }
         if (question.question?.startsWith('Read the last')) return { field: await chat.page.locator('#t').inputValue(), last: link ? 'https://us05web.zoom.us/j/81234567890' : '' }
         const word = /"([^"]+)"/.exec(question.find ?? '')?.[1]
@@ -1248,179 +1235,6 @@ Object.assign(parts, {
       await zoom.close().catch(() => {})
       await chat.close().catch(() => {})
     }
-  },
-
-  // ---- Several jobs at once, own commands, what she remembers ---------------------------------------------------
-  async together() {
-    const { island, view, hear } = await ready()
-    const shown = () => app.evaluate(() => globalThis.shown)
-    // Two files are written while she answers something else.
-    let finished
-    writingTakes = new Promise((done) => (finished = done))
-    for (const [kind, text] of [['pptx', 'اعمليلي عرض للتجربة'], ['html', 'اعملي لعبة للتجربة']]) {
-      decide = () => [{ do: 'make', kind, title: '', goal: text }]
-      await ask(island, text)
-      await until(text + ' is under way', async () => (await view()).task.doing?.stage === 'make')
-    }
-    decide = () => [{ do: 'say', text: 'طوكيو.' }]
-    await ask(island, 'ايه عاصمة اليابان')
-    await shows(island, /طوكيو/)
-    assert.equal((await view()).back.length, 2, 'both files are still being written')
-    await until('the island says so', async () => /شغالة على 2/.test((await shape(island)).text), 12_000)
-    await picture('behind')
-    await ask(island, 'بتعملي إيه دلوقتي؟')
-    await shows(island, /شغالة على 2 حاجات/)
-    finished()
-    writingTakes = null
-    await until('both are there and open', async () => (await shown()).filter((path) => /عرض التجربة|لعبة التجربة/.test(path)).length === 2, 40_000)
-    await until('both were told', async () => (await view()).history.filter(({ text, status }) => /للتجربة/.test(text) && status === 'done').length === 2, 20_000)
-    for (const path of await shown()) if (/عرض التجربة|لعبة التجربة/.test(path)) rmSync(path, { force: true })
-    passed('A presentation and a game were written side by side while she answered something else, and both were told afterwards')
-
-    // Something in the background can be stopped as well.
-    writingTakes = new Promise((done) => (finished = done))
-    decide = () => [{ do: 'make', kind: 'pptx', title: '', goal: 'عرض' }]
-    await ask(island, 'اعمليلي عرض للتجربة')
-    await until('it is under way', async () => (await view()).task.doing?.stage === 'make')
-    await ask(island, 'صباح الخير')
-    await shows(island, /صباح النور/)
-    await hear('نطة وقفي كل حاجة')
-    await until('nothing goes on any more', async () => !(await view()).back.length)
-    finished()
-    writingTakes = null
-
-    // A command of their own, said without a model. It does three things.
-    const strangers = []
-    decide = (request) => (strangers.push(request), [{ do: 'say', text: 'سؤال للنموذج' }])
-    await ask(island, 'لما أقول وضع التجربة ضيفي لبن لقايمة الطلبات')
-    await shows(island, /حفظته/)
-    await hear('نطة وضع التجربة')
-    await shows(island, /ضفت لبن/)
-    await ask(island, 'ضيفي عيش وجبنة للقايمة')
-    await shows(island, /بقى فيها 3/)
-    const listed = (words) => until(`the island lists ${words}`, async () => words.test(await island.locator('.points').innerText()))
-    await ask(island, 'إيه اللي في القايمة؟')
-    await listed(/لبن\s+عيش\s+جبنة/)
-    await picture('list')
-    await ask(island, 'افتكري إن اسم مديري أحمد سمير')
-    await shows(island, /حفظتها/)
-    await ask(island, 'افتكري إن باسورد الفيس 123456')
-    await shows(island, /مش بحفظ كلمات سر/)
-    await ask(island, 'إيه اللي فاكراه عني؟')
-    await listed(/اسم مديري أحمد سمير/)
-    await ask(island, 'امسحي أمر وضع التجربة')
-    await shows(island, /مسحت أمر/)
-    assert.deepEqual(strangers, [], 'no model is needed for this')
-
-    // "لما التحميل يخلص …": a half finished file stands in the folder for downloads, and then it is gone.
-    const downloads = await app.evaluate(({ app }) => app.getPath('downloads'))
-    mkdirSync(downloads, { recursive: true })
-    const part = join(downloads, 'Unconfirmed 4711.crdownload')
-    writeFileSync(part, 'x')
-    try {
-      await ask(island, 'لما التحميل يخلص اعملي تايمر دقيقتين')
-      await shows(island, /لما التحميل يخلص/)
-      await until('the island says what she waits for', async () => /مستنية التحميل/.test((await shape(island)).text), 15_000)
-      assert.equal((await view()).timer, null)
-    } finally {
-      rmSync(part, { force: true })
-    }
-    await until('the timer began by itself', async () => (await view()).timer, 15_000)
-    await ask(island, 'الغي التايمر')
-    await until('no timer any more', async () => !(await view()).timer)
-    decide = (request) => [{ do: 'screen', goal: request }]
-    passed('A command of their own ran by voice, a list was kept, a fact was remembered, a password was not, and she waited for the end of a download')
-  },
-
-  // ---- What goes on right now: subtitles, minutes, a film, numbers, windows side by side, a timer, colours --------
-  async live() {
-    const { island, view, hear } = await ready()
-    const shown = () => app.evaluate(() => globalThis.shown)
-    await app.evaluate(({ shell }) => (shell.showItemInFolder = (path) => globalThis.shown.push(path)))
-    const boardText = async (selector) => (await app.windows().find((page) => page.url().includes('board.html'))?.locator(selector).innerText().catch(() => '')) ?? ''
-
-    await ask(island, 'ترجمي الفيديو ده')
-    await shows(island, /شغّلت الترجمة/, 20_000)
-    await until('a subtitle in Arabic is on the screen', async () => /أهلًا يا صاحبي/.test(await boardText('#caption')), 30_000)
-    await pause(300)
-    await picture('captions')
-    await ask(island, 'سجلي الميتنج')
-    await until('the minutes have their first lines', async () => (await view()).live?.notes?.lines > 0, 30_000)
-    await ask(island, 'وقفي الترجمة')
-    await shows(island, /وقفت الترجمة/)
-    assert.ok((await view()).live?.notes, 'the minutes go on')
-    await ask(island, 'خلصي المحضر')
-    const path = await until('the minutes were written and opened', async () => (await shown()).find((it) => /اجتماع التجربة\.docx$/.test(it)), 30_000)
-    assert.equal(readFileSync(path).subarray(0, 2).toString(), 'PK')
-    rmSync(path, { force: true })
-    assert.equal((await view()).live, null)
-    passed('What the computer played had subtitles in Arabic, and a meeting became a Word file with a summary')
-
-    await ask(island, 'سجلي الشاشة')
-    await shows(island, /بسجل الشاشة/, 20_000)
-    await until('the island counts the seconds', async () => /0:(?:0[3-9]|[1-3]\d)/.test((await shape(island)).text), 20_000)
-    await picture('filming')
-    await hear('نطة وقفي التسجيل')
-    const film = await until('the film is there', async () => (await shown()).find((it) => /تسجيل الشاشة .*\.(?:mp4|webm)$/.test(it)), 20_000)
-    const size = readFileSync(film).length
-    assert.ok(size > 20_000, `${size} bytes`)
-    rmSync(film, { force: true })
-    passed(`The screen was filmed: ${extname(film)}, ${Math.round(size / 1000)} KB`)
-
-    // Two windows side by side, and a button that is pressed by its number.
-    const pad = await program('Pad', '<body onmousedown="window.at=[event.screenX,event.screenY]"><h1>Pad</h1><button id=a onclick="document.title=\'pressed\'" style="margin:40px;padding:20px">Save</button><button>Other</button>')
-    const notes = await program('Notes', '<h1>Notes</h1>')
-    try {
-      await ask(island, 'حطي Pad يمين وNotes شمال')
-      await shows(island, /رتّبتهم/, 20_000)
-      await pause(700)
-      const [right, left] = [await pad.frame(), await notes.frame()]
-      assert.ok(Math.abs(right.left - 500) < 12 && Math.abs(right.right - 1000) < 12 && Math.abs(left.left) < 12 && Math.abs(left.right - 500) < 12, JSON.stringify([right, left]))
-      await picture('side-by-side')
-      await pad.front()
-      await pause(400)
-      const spot = await pad.spot('#a')
-      await hear('نطة وريني الأرقام')
-      await shows(island, /قول/)
-      await pause(300)
-      await picture('numbers')
-      const numbers = await until('there are numbers', () => app.windows().find((page) => page.url().includes('board.html')).locator('#numbers i').evaluateAll((all) => all.length && all.map((it) => ({ n: it.textContent, x: parseFloat(it.style.left) * 10, y: parseFloat(it.style.top) * 10 }))))
-      if (numbers.length === 9) {
-        // This computer does not know the names of buttons: three times closer.
-        let box = { left: 0, top: 0, w: 1000, h: 1000 }
-        for (let i = 0; i < 3; i++) {
-          const [column, row] = [Math.min(2, Math.floor(((spot.x - box.left) / box.w) * 3)), Math.min(2, Math.floor(((spot.y - box.top) / box.h) * 3))]
-          await hear(String(row * 3 + column + 1))
-          box = { left: box.left + (box.w / 3) * column, top: box.top + (box.h / 3) * row, w: box.w / 3, h: box.h / 3 }
-          await pause(500)
-        }
-      } else {
-        const nearest = numbers.toSorted((a, b) => Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b.x - spot.x, b.y - spot.y))[0]
-        await hear(`دوسي على ${nearest.n}`)
-      }
-      await until('the button was pressed by its number', async () => (await pad.page.title()) === 'pressed').catch(async (error) => {
-        throw Error(`the button is at ${JSON.stringify(spot)}, clicked at ${JSON.stringify(await pad.page.evaluate(() => window.at ?? null))}, ${numbers.length} numbers, ${await boardText('#numbers')}`, { cause: error })
-      })
-      passed(`Two windows side by side, and a button pressed by voice with ${numbers.length === 9 ? 'the grid' : `${numbers.length} numbers`}`)
-    } finally {
-      await pad.close().catch(() => {})
-      await notes.close().catch(() => {})
-    }
-
-    await ask(island, 'انسخي الكلام اللي في الصورة دي')
-    await shows(island, /نسخت الكلام/)
-    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'الكلام اللي في الصورة')
-    await ask(island, 'اعملي تايمر دقيقتين')
-    await until('the timer runs on the island', async () => /^\s*1:5\d/.test((await shape(island)).text), 12_000)
-    await ask(island, 'خلي لونك بنفسجي')
-    await until('she is purple', () => island.evaluate(() => document.documentElement.dataset.colour === 'purple'))
-    await until('the timer is back', async () => /1:[45]\d/.test((await shape(island)).text), 15_000)
-    await picture('timer')
-    await ask(island, 'الغي التايمر')
-    await until('no timer any more', async () => !(await view()).timer)
-    await ask(island, 'الجهاز عامل إيه؟')
-    await until('she says how the computer is', async () => /الهارد/.test(await island.locator('.points').innerText()))
-    passed('Words out of a picture, a timer on the island, another colour and the state of the computer')
   },
 
   // ---- While she works on the screen another window opens, and the person clicks somewhere -----------------------

@@ -1,8 +1,6 @@
 // Her pen on the glass in front of everything: circles, arrows, words and whole drawings that appear
 // stroke by stroke. The window lets every click through.
 const board = document.getElementById('board')
-const caption = document.getElementById('caption')
-const numbers = document.getElementById('numbers')
 const NS = 'http://www.w3.org/2000/svg'
 const INK = { blue: '#4db6ff', red: '#ff5d55', yellow: '#ffd23e', green: '#43e38c', white: '#ffffff', black: '#10182c', orange: '#ff9d3b', pink: '#ff7ac8', brown: '#b9794a', purple: '#a98bff', gray: '#aab4c8' }
 const node = (name, attributes) => {
@@ -89,26 +87,6 @@ function wrap(text, most) {
 
 window.natta.on((op, value) => {
   if (op !== 'board') return
-  if (typeof value?.caption === 'string') {
-    caption.textContent = value.caption
-    caption.classList.toggle('on', Boolean(value.caption))
-    return
-  }
-  if (value?.numbers) {
-    numbers.replaceChildren(...value.numbers.flatMap(({ box }) => {
-      if (!box) return []
-      const part = document.createElement('b')
-      Object.assign(part.style, { left: box.left / 10 + '%', top: box.top / 10 + '%', width: (box.right - box.left) / 10 + '%', height: (box.bottom - box.top) / 10 + '%' })
-      return [part]
-    }), ...value.numbers.map(({ x, y }, i) => {
-      const badge = Object.assign(document.createElement('i'), { textContent: String(i + 1) })
-      badge.style.left = x * 100 + '%'
-      badge.style.top = y * 100 + '%'
-      return badge
-    }))
-    return
-  }
-  numbers.replaceChildren()
   clearTimeout(ending)
   board.classList.remove('gone')
   if (!value?.add) {

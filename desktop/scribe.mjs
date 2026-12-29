@@ -14,7 +14,7 @@ const SLIDES = /power ?point|powerpnt|impress/i
  * `hear(samples, guess)` the exact words or null; `type(text)`; `strike(codes, held)`; `front()` what the program
  * in front calls itself; `blocked()` a reason why nothing may be written there, or ''.
  */
-export function createScribe({ translate = async (text) => text, hear, type, strike, front = () => '', blocked = () => '', onState = () => {}, onEnd = () => {}, now = Date.now, timers = { set: setTimeout, clear: clearTimeout } }) {
+export function createScribe({ hear, type, strike, front = () => '', blocked = () => '', onState = () => {}, onEnd = () => {}, now = Date.now, timers = { set: setTimeout, clear: clearTimeout } }) {
   let on = null
   let line = Promise.resolve()
   let quiet = null
@@ -76,9 +76,9 @@ export function createScribe({ translate = async (text) => text, hear, type, str
   }
 
   /** @param {{app?: string, after?: Promise<void>|null}} options nothing is written before `after`: the page still opens */
-  function start({ app = '', after = null, to = '' } = {}) {
+  function start({ app = '', after = null } = {}) {
     stop()
-    const mine = (on = { pieces: [], before: '', to, view: { text: '', did: '', app, ...(to && { to }), count: 0, since: now(), hearing: false, opening: Boolean(after) } })
+    const mine = (on = { pieces: [], before: '', view: { text: '', did: '', app, count: 0, since: now(), hearing: false, opening: Boolean(after) } })
     wait(mine)
     publish()
     if (after) line = line.then(() => after).then(async () => {
@@ -120,15 +120,8 @@ export function createScribe({ translate = async (text) => text, hear, type, str
         const words = ((await exact) ?? text ?? '').replace(/[\s.،,]+$/, '')
         if (on !== current) return
         current.view.hearing = false
-        let better = writes(words, { before: current.before })
+        const better = writes(words, { before: current.before })
         if (better.stop) return void stop('asked')
-        // Said in Arabic, written in another language. What is an order stays one.
-        if (current.to && better.text && /\p{L}/u.test(better.text)) {
-          const other = await translate(words, current.to).catch(() => null)
-          if (on !== current) return
-          if (!other) return publish({ did: 'failed' })
-          better = { text: (current.before && !/[\s(]$/.test(current.before) ? ' ' : '') + other }
-        }
         await act(current, better)
       }).catch((error) => {
         if (on === current) publish({ hearing: false, did: 'failed' })

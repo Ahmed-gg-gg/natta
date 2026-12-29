@@ -15,10 +15,8 @@ export const DEFAULTS = Object.freeze({
   atLogin: true,
   hideInFullscreen: true,
   welcomed: false,
-  colour: 'blue', // the light of the island and of the app
 })
-export const COLOURS = Object.freeze(['blue', 'purple', 'green', 'red', 'gold', 'pink', 'orange', 'silver'])
-const CHOICES = { policy: ['turbo', 'smart', 'always'], colour: COLOURS }
+const CHOICES = { policy: ['turbo', 'smart', 'always'] }
 
 export function cleanSettings(input, base = DEFAULTS) {
   const out = { ...base }
