@@ -114,7 +114,7 @@ if (only !== 'island' && existsSync(join(root, 'ui/natta/app.html'))) {
     'keys-new': ['keys', { keys: { ...STATE.keys, list: { google: { connected: false, state: 'none', hint: '' }, deepseek: { connected: false, state: 'none', hint: '' }, openrouter: { connected: false, state: 'none', hint: '' } } } }],
     mic: ['mic', {}],
     settings: ['settings', {}],
-    update: ['settings', { update: { phase: 'available', latestVersion: '2.2.1', progress: null } }],
+    update: ['settings', { update: { phase: 'available', latestVersion: '3.0.0', progress: null } }],
   }
   for (const [name, [tab, patch]] of Object.entries(shots)) {
     await page.evaluate(({ state, tab }) => {

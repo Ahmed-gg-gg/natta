@@ -91,7 +91,7 @@ export function createDoer({
   /** "يوم الأحد الساعة ٦": a model counts the days wrongly now and then. What was some days ago is meant for the next week. */
   const coming = (at) => {
     let time = new Date(at).getTime()
-    if (time <= now() && now() - time < 7 * 86_400_000) time += (now() - time < 86_400_000 && new Date(time).toDateString() === new Date(now()).toDateString() ? 1 : 7) * 86_400_000
+    if (time <= now() && now() - time < 7 * 86_400_000 && new Date(time).toDateString() !== new Date(now()).toDateString()) time += 7 * 86_400_000
     return time
   }
   const done = (text, more = {}) => ({ ok: true, text, ...more })
