@@ -62,7 +62,7 @@ const SCRIPTS = [
 ]
 // Whoever looks at the windows that stand in for Zoom and WhatsApp.
 let eyes = () => ({ missing: 'مش شايفة حاجة' })
-SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program/, (question) => eyes(question)])
+SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program|strip at the top of a chat program/, (question) => eyes(question)])
 // Set to a promise, a file takes as long to write as that promise.
 let writingTakes = null
 SCRIPTS.push([/Write down exactly what is said/, () => ({ text: 'Hello my friend, welcome to the show' })], [/You write the subtitles under a video/, () => ({ text: 'أهلًا يا صاحبي، نورت البرنامج' })],
@@ -1341,7 +1341,7 @@ Object.assign(parts, {
 
     await ask(island, 'سجلي الشاشة')
     await shows(island, /بسجل الشاشة/, 20_000)
-    await until('the island counts the seconds', async () => /0:0[3-9]/.test((await shape(island)).text), 20_000)
+    await until('the island counts the seconds', async () => /0:(?:0[3-9]|[1-3]\d)/.test((await shape(island)).text), 20_000)
     await picture('filming')
     await hear('نطة وقفي التسجيل')
     const film = await until('the film is there', async () => (await shown()).find((it) => /تسجيل الشاشة .*\.(?:mp4|webm)$/.test(it)), 20_000)

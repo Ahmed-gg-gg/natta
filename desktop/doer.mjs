@@ -446,7 +446,7 @@ export function createDoer({
     // ---- what goes on right now: subtitles, minutes, a film, numbers on the buttons ----
     async captions({ to, always }) {
       const works = await listening.captions({ to, always })
-      return works ? done('شغّلت الترجمة. أي كلام أجنبي هيشتغل على الجهاز هكتبه عربي تحت. قول «وقفي الترجمة» لما تخلص') : failed('مش عارفة أسمع صوت الجهاز هنا، فمش هعرف أترجم.')
+      return works ? done('شغّلت الترجمة. قول «وقفي الترجمة» توقف') : failed('مش عارفة أسمع صوت الجهاز هنا، فمش هعرف أترجم.')
     },
     'captions-stop': () => done(listening.captionsOff() ? 'وقفت الترجمة' : 'الترجمة مش شغالة أصلًا.'),
     async notes() {
@@ -466,7 +466,8 @@ export function createDoer({
     async film() {
       if (capture.filming()) return done('بسجل الشاشة فعلًا. قول «وقفي التسجيل» لما تخلص')
       const { audio } = await capture.film()
-      return done(`بسجل الشاشة${audio ? ' بصوت الجهاز' : ''}. قول «وقفي التسجيل» لما تخلص`)
+      // One line, so that the clock takes its place soon.
+      return done(`بسجل الشاشة${audio ? ' والصوت' : ''}. قول «وقفي التسجيل»`)
     },
     async 'film-stop'(step, options) {
       if (!capture.filming()) return listening.state()?.notes ? run['notes-stop'](step, options) : done('مش بسجل حاجة دلوقتي.')
