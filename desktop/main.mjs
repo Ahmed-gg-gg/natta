@@ -2869,6 +2869,10 @@ const engine = {
     await systemControl.perform({ op: 'press', press: 'paste' }, signal)
     return true
   },
+  async cut(signal) {
+    await takeHands()
+    await systemControl.perform({ op: 'press', press: 'cut' }, signal)
+  },
   /** A file on the clipboard, as if it had been copied on the desktop. */
   async copyFile(path, signal) {
     if (process.platform !== 'win32') return false

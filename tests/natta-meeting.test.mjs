@@ -106,13 +106,13 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
       }
     },
     write: async (text) => void (did.push('type ' + text), (chat.typed = text)),
-    paste: async () => ((chat.field = copied), true), copyFile: async (path) => ((copied = 'file:' + path), true),
+    cut: async () => void ((copied = chat.field), (chat.field = '')), paste: async () => ((chat.field = copied), true), copyFile: async (path) => ((copied = 'file:' + path), true),
   }
   const brain = { ask: async (question) => {
     const asked = JSON.parse(question.text)
     looked.push(asked.question ?? asked.find ?? 'the meeting')
     if (asked.question?.startsWith('What is')) assert.ok(!('to' in asked), 'nobody whispers the name to whoever reads it')
-    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? (chat.who ? { open: chat.who, x: 700, y: 950, draft: false } : { open: '' })
+    const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? { name: chat.who }
       : asked.question?.startsWith('What stands') ? { field: chat.typed, ...(chats.some((name) => name.includes(chat.typed)) ? { x: 120, y: 200, name: chats.find((name) => name.includes(chat.typed)) } : { nobody: true, try: ['Mama'] }) }
       : asked.question?.startsWith('What do') ? { mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: 'Video', crossed: !on.camera } }
       : asked.question?.startsWith('Is a file') ? { waiting: chat.field.startsWith('file:') }
@@ -212,12 +212,14 @@ test('WhatsApp: nothing is sent to somebody else', async () => {
   before.chat.who = 'بابا'
   assert.equal((await send(before, 'ماما')).ok, false)
   assert.deepEqual(before.chat.sent, [])
-  // Whoever reads the name of an open chat out of thin air has no field to write in.
-  const dreaming = desk({ chats: ['بابا'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'ماما' } : null) } })
-  assert.equal((await send(dreaming, 'ماما')).ok, false)
-  assert.deepEqual(dreaming.chat.sent, [])
+  // Nobody was found, the chat from before is still open, and its name was misread once.
+  let looks = 0
+  const misread = desk({ names: false, chats: ['بابا'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && looks++ === 0 ? { name: 'ماما' } : null) } })
+  misread.chat.who = 'بابا'
+  assert.equal((await send(misread, 'ماما')).ok, false)
+  assert.deepEqual(misread.chat.sent, [])
   // The row that was pressed and the name above the conversation do not agree.
-  const slow = desk({ chats: ['أحمد سمير'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { open: 'محمد الشغل', x: 700, y: 950 } : null) } })
+  const slow = desk({ chats: ['أحمد سمير'], eyes: { answer: (asked) => (asked.question.startsWith('What is') ? { name: 'محمد الشغل' } : null) } })
   assert.equal((await send(slow, 'أحمد')).ok, false)
   assert.deepEqual(slow.chat.sent, [])
 })
@@ -260,7 +262,7 @@ test('WhatsApp: a person under another spelling, or with a longer name', async (
   await mama.message.send({ app: 'whatsapp', to: 'ماما', text: 'تاني' }, options())
   assert.deepEqual(mama.did.filter((it) => it.startsWith('type')), ['type Mama ❤️'])
   // The model points at the name instead of the field. The field is at the bottom all the same.
-  const blurred = desk({ names: false, chats: ['ماما'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && blurred.chat.who ? { open: 'ماما', x: 945, y: 31 } : null) } })
+  const blurred = desk({ names: false, chats: ['ماما'], eyes: { answer: (asked) => (asked.question.startsWith('What is') && blurred.chat.who ? { name: 'ماما' } : null) } })
   assert.equal((await blurred.message.send({ app: 'whatsapp', to: 'ماما', text: 'أنا وصلت' }, options())).ok, true)
   assert.ok(blurred.did.includes('press 620,968'), blurred.did.join())
   const ahmed = desk({ chats: ['منى', 'أحمد سمير'] })

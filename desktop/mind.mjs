@@ -55,7 +55,7 @@ export const mindPrompt = (region) => [
   '{"do":"make","kind":"pptx|docx|xlsx|html|txt","title":"...","goal":"..."} One new file: presentation, report, CV, table, budget, web page, tool, game (html). goal: their own wishes in one or two sentences, nothing added.',
   '{"do":"project","goal":"..."} A game, site or app that is tried and improved in rounds, some minutes long: when it shall be complete, strong, professional or as good as possible. goal: their own wishes in one or two sentences. {"do":"change","goal":"..."} changes the file that was just made; {"do":"change","back":true} the version before.',
   '{"do":"files","goal":"..."} A job on files and folders that exist: sort, rename, clean up, read, summarise, merge, turn one into another.',
-  '{"do":"write","text":"..."} A short text where the cursor is. Compose it yourself, ready to use. {"do":"selection","job":"...","replace":true} works on the text that is selected now: translate, correct, shorten; replace false only shows it. {"do":"copy-text"} copies words that can only be seen, in a picture or a video.',
+  '{"do":"reply","wish":"..."} answers the message, email or post that is on the screen; wish: what they want to say, "" when they leave it open. {"do":"write","text":"..."} A short text where the cursor is. Compose it yourself, ready to use. {"do":"selection","job":"...","replace":true} works on the text that is selected now: translate, correct, shorten; replace false only shows it. {"do":"copy-text"} copies words that can only be seen, in a picture or a video.',
   '{"do":"picture","english":"...","name":"..."} paints a picture, photo, logo or design: a detailed, family-friendly English description without real people, and two or three Arabic words as a name. {"do":"wallpaper","english":"...","name":"..."} paints the new background of the desktop, alone and without picture. {"do":"draw","what":"..."} draws with a pen on the screen. {"do":"board","text":"..."} writes a few large words on it. {"do":"show","goal":"..."} explains with arrows on their screen where to click, only when they want to be shown.',
   '{"do":"watch","chat":"claude|chatgpt|gemini","brief":"..."} Works with another assistant until a project is finished. brief: everything they said about it. {"do":"watch-add","text":"..."} passes something on while "watching" is there. {"do":"watch-status"}.',
   '',
@@ -119,7 +119,7 @@ const READ = {
   app: (it) => (line(it.name, 80) && !/[/\\]/.test(it.name) ? { name: line(it.name, 80) } : null),
   history: (it) => ({ browser: browserNamed(String(it.browser ?? '')), what: ['file', 'video'].includes(it.what) ? it.what : 'page', query: line(it.query, 80) }),
   captions: (it) => ({ to: /^(?:ar|en|fr|de|es|tr|it)$/.test(it.to) ? it.to : 'ar' }),
-  'captions-stop': () => ({}), notes: () => ({}), 'notes-stop': () => ({}), film: () => ({}), 'film-stop': () => ({}), 'copy-text': () => ({}),
+  'captions-stop': () => ({}), notes: () => ({}), 'notes-stop': () => ({}), film: () => ({}), 'film-stop': () => ({}), 'copy-text': () => ({}), reply: (it) => ({ wish: line(it.wish, 600) }),
   arrange(it) {
     const windows = [it.windows].flat().map((one) => ({ name: line(one?.name, 60), where: PLACES.includes(one?.where) ? one.where : '' })).filter(({ where }) => where).slice(0, 4)
     // Two windows share the screen in halves, whatever a model calls it.

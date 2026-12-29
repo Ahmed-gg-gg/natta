@@ -23,10 +23,10 @@ export const CHAT_PROMPTS = Object.freeze({
     'When the program cannot be used yet, for example because it wants to be linked with a phone: {"missing":"one short sentence in simple Egyptian Arabic, masculine form: what the person has to do first"}. While it is still loading its chats: {"loading":true}.',
     PLACES,
   ].join('\n'),
-  // Nobody tells the model who should be there. It reads the name, and the names are compared here.
+  // Only the strip with the name, and nobody tells the model who should be there. The names are compared here.
   check: [
-    'The picture shows the part of a chat program where one conversation is open, or an empty start page. Read the name at the very top of it: {"open":"the name exactly as it is written","x":500,"y":950,"draft":false}.',
-    'x and y: the field at the bottom where a message is typed. draft: true when words already stand in that field, false when it is empty or only shows a hint like "Type a message". When no conversation is open, there is no name and no such field: {"open":""}.',
+    'The picture is the narrow strip at the top of a chat program, beside the list of chats. It says with whom the open conversation is: {"name":"the name of that person or group, exactly as it is written"}.',
+    'Leave out the name of the program itself and small words like online, last seen, typing or a telephone number below a name. "" when there is no name.',
     PLACES,
   ].join('\n'),
   choose: [
@@ -57,7 +57,7 @@ export const CHAT_PROMPTS = Object.freeze({
 })
 // The question itself comes with every picture. Without it a small model only repeats what it was given.
 const QUESTION = {
-  search: 'Where is the field that searches the list of chats?', check: 'What is the name at the top of the open conversation?', choose: 'What stands in the search field, and which row below it is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
+  search: 'Where is the field that searches the list of chats?', check: 'What is the name in this strip?', choose: 'What stands in the search field, and which row below it is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
   preview: 'Is a file waiting to be sent?', read: 'What are the last messages?', unread: 'Which chats have unread messages?',
 }
 
@@ -77,10 +77,9 @@ export const READ = {
     return { typed, ...readPlace(it) }
   },
   check(it) {
-    if (typeof it?.open !== 'string') throw new BrainError('invalid')
-    // A name without a field to write in is not an open conversation.
-    if (!word(it.open) || !place(it)) return { open: '' }
-    return { open: word(it.open), x: it.x, y: it.y, draft: it.draft === true }
+    const name = it?.name ?? it?.open
+    if (typeof name !== 'string') throw new BrainError('invalid')
+    return { open: /^(?:whatsapp|telegram|messenger)(?: .*)?$/i.test(name.trim()) ? '' : word(name) }
   },
   preview(it) {
     if (typeof it?.waiting !== 'boolean') throw new BrainError('invalid')
@@ -146,7 +145,12 @@ export function createMessenger({ engine, hands, clipboard, nameOf = () => '', n
    * conversation on the other. In Arabic they change sides.
    */
   function partsOf(frame, field) {
-    if (!frame || !Number.isFinite(field?.x)) return { list: frame, talk: frame }
+    const parts = sidesOf(frame, field)
+    // The bar of the window and the bar with the name together are never higher than this.
+    return { ...parts, name: { ...parts.talk, bottom: Math.min(parts.talk.bottom, parts.talk.top + 112 * (frame.pixel ?? 1)) } }
+  }
+  function sidesOf(frame, field) {
+    if (!Number.isFinite(field?.x)) return { list: frame, talk: frame }
     const width = frame.right - frame.left
     const most = width * 0.6
     if (field.x < frame.left + width / 2) {
@@ -157,18 +161,16 @@ export function createMessenger({ engine, hands, clipboard, nameOf = () => '', n
     return { list: { ...frame, left: edge }, talk: { ...frame, right: edge } }
   }
 
-  /** Where the message is typed: by name, as it was seen, or where it is in every one of these programs: at the bottom. */
-  async function fieldOf(chat, { left, right, top, bottom, pixel = 1 }, signal) {
-    const named = await hands.named(FIELD, { role: 'textbox', signal })
-    if (named) return named
-    return chat.y > bottom - (bottom - top) * 0.2 ? chat : { x: (left + right) / 2, y: bottom - 32 * pixel }
+  /** Where the message is typed: by name, or where it is in every one of these programs: at the bottom. */
+  async function fieldOf({ left, right, bottom, pixel = 1 }, signal) {
+    return await hands.named(FIELD, { role: 'textbox', signal }) ?? { x: (left + right) / 2, y: bottom - 32 * pixel }
   }
 
   /** Opens the program and finds the field that searches its chats. */
   async function begin(app, { signal, tell }) {
     const it = MESSENGERS[app] ?? MESSENGERS.whatsapp
-    const areas = { window: null, list: null, talk: null }
-    const part = { search: 'window', preview: 'window', choose: 'list', unread: 'list' }
+    const areas = { window: null, list: null, talk: null, name: null }
+    const part = { search: 'window', preview: 'window', choose: 'list', unread: 'list', check: 'name' }
     const look = (task, more = {}, known = {}) => hands.look(CHAT_PROMPTS[task], { question: QUESTION[task], ...more }, (answer) => READ[task](answer, known), { signal, within: areas[part[task] ?? 'talk'] })
     tell('open', { name: it.arabic })
     const mine = await open(it, signal)
@@ -231,7 +233,9 @@ export function createMessenger({ engine, hands, clipboard, nameOf = () => '', n
       await engine.strike([ENTER])
       await pause(750, signal)
       const opened = await look('check')
-      if (sameName(opened.open, to) || same(opened.open, names[i])) {
+      const right = (it) => sameName(it.open, to) || same(it.open, names[i])
+      // The list said that there is nobody like that, and the name above says there is: a second look decides.
+      if (right(opened) && (!seen?.nobody || right(await look('check')))) {
         chat = opened
         break
       }
@@ -269,17 +273,14 @@ export function createMessenger({ engine, hands, clipboard, nameOf = () => '', n
   /** Writes and sends into the conversation that is open. @returns {Promise<{ok: boolean, text: string, seen?: boolean}>} */
   async function deliver(desk, chat, text, signal) {
     const { areas, look } = desk
-    await hands.press(await fieldOf(chat, areas.talk, signal), signal)
+    await hands.press(await fieldOf(areas.talk, signal), signal)
     await pause(200, signal)
-    let draft = ''
-    if (chat.draft) {
-      // Words of the person that were not sent yet. They come back afterwards.
-      await clipboard.write('')
-      await engine.strike([0x41], [CTRL])
-      await engine.strike([0x58], [CTRL])
-      await pause(200, signal)
-      draft = await clipboard.read().catch(() => '')
-    }
+    // Words of the person that were not sent yet are taken out, and come back afterwards.
+    await clipboard.write('')
+    await engine.strike([0x41], [CTRL])
+    await engine.cut(signal)
+    await pause(160, signal)
+    const draft = await clipboard.read().catch(() => '')
     await clipboard.write(text)
     if (!(await engine.paste(signal))) return failed(`مقدرتش أكتب في محادثة «${chat.open}».`)
     await pause(500, signal)
@@ -310,7 +311,7 @@ export function createMessenger({ engine, hands, clipboard, nameOf = () => '', n
   /** A file goes in as it does from the desktop: copied there, pasted here. The program shows it once more before it is sent. */
   async function attach(desk, chat, file, signal) {
     if (!(await engine.copyFile(file, signal))) return failed('مقدرتش أنسخ الملف عشان أبعته.')
-    await hands.press(await fieldOf(chat, desk.areas.talk, signal), signal)
+    await hands.press(await fieldOf(desk.areas.talk, signal), signal)
     await pause(200, signal)
     if (!(await engine.paste(signal))) return failed(`مقدرتش أحط الملف في محادثة «${chat.open}».`)
     await pause(2200, signal)

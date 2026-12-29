@@ -6,6 +6,7 @@ const VERB = /^(?:و ?)?(?:افتح|اقفل|شغل|وطي|علي|اكتم|اع�
 const WHEN_SAID = /^(?:لما|اول ما|كل ما|وقت ما|لو) (?:انا )?(?:ا?قول(?:لك|ك)?|اقولك|اقول لك|اقولك كلمه|اقول كلمه)(?: لك)?(?: كلمه)? /
 const EVERY = /^(?:كل يوم|يوميا|كل صباح|كل مسا|كل ليله)(?= )/
 const START = /^(?:(?:كل ما|اول ما|لما|ساعه ما) (?:(?:ال)?(?:جهاز|كمبيوتر|لاب|لابتوب) (?:يفتح|يشتغل|يقوم)|(?:افتح|اشغل|تفتح|يفتح) (?:ال)?(?:جهاز|كمبيوتر|لاب|لابتوب)|تفتحي|تشتغلي)|عند تشغيل (?:ال)?جهاز) /
+const BATTERY = /^(?:(?:فكر|نبه|قول)(?:ني|يني|ي|لي|يلي)? )?(?:لما|اول ما) (?:ال)?(?:بطاريه|شحن) (?:توصل|يوصل|تبقي|يبقي|تنزل|ينزل) (?:ل ?|الي |عند |تحت )?(?<percent>\d{1,2}) ?[%٪]?(?: في (?:ال)?ميه)?(?: |$)/du
 const DAYS = [['حد', 'احد'], ['اتنين', 'اثنين'], ['تلات', 'ثلاثاء', 'تلاتاء'], ['اربع', 'اربعاء'], ['خميس'], ['جمعه'], ['سبت']]
 const WEEKDAY = new RegExp(`^كل (?:يوم )?(?:ال)?(?<day>${DAYS.flat().toSorted((a, b) => b.length - a.length).join('|')})(?= )`, 'u')
 
@@ -45,6 +46,14 @@ export function ownSteps(text, { timeIn = () => null } = {}) {
     if (!at || said.slice(start, at).trim().split(' ').length > 6) return null
     const say = command.original(start, at - 1).replace(/^[\s«"]+|[\s«»"،,:]+$/g, '')
     return say ? [{ do: 'routine', say, request: rest(at).replace(/^و\s?(?=\p{L}{3})/u, '') }] : null
+  }
+  const low = BATTERY.exec(said)
+  if (low) {
+    const from = low[0].length
+    const wanted = said.slice(from).trim()
+    const when = { battery: Number(low.groups.percent) }
+    if (!wanted || /^(?:فكر|نبه|قول)(?:ني|يني|لي|يلي)?(?: (?:ب ?|اوصل )?(?:ال)?شاحن)?$/.test(wanted)) return [{ do: 'routine', say: '', request: `اكتبي على الشاشة البطارية ${low.groups.percent}%، وصّل الشاحن`, when }]
+    return VERB.test(wanted) ? [{ do: 'routine', say: '', request: rest(from), when }] : null
   }
   const starts = START.exec(said)
   if (starts && VERB.test(said.slice(starts[0].length))) return [{ do: 'routine', say: '', request: rest(starts[0].length), when: { start: true } }]

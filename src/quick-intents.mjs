@@ -219,7 +219,8 @@ function everyday(text, { now = Date.now(), items = [] }) {
     if (play) return [{ do: 'play', query: command.original(...play.indices.groups.query) }]
   }
   const weather = WEATHER.exec(said) ?? RAIN.exec(said)
-  if (weather) {
+  // "الجو في الغردقة والدولار بكام" are two questions.
+  if (weather && !/ و\S+ (?:بكام|كام|عامل|امتي|ايه)|دولار|يورو|دهب/.test(weather.groups.place ?? '')) {
     const { day, later, place } = weather.groups
     const range = weather.indices.groups.place
     return [{ do: 'weather', place: place ? command.original(...range) : '', day: days[day ?? later] ?? 0 }]

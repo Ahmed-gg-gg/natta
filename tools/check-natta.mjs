@@ -1221,7 +1221,7 @@ Object.assign(parts, {
         }
         if (question.question?.startsWith('Where')) return within('#s', window)
         if (question.question?.startsWith('What do')) return zoom.page.evaluate(() => ({ mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: on.camera ? 'Stop Video' : 'Start Video', crossed: !on.camera } }))
-        if (question.question?.startsWith('What is')) return { open: chosen, draft: false, ...(chosen && await within('#t', { left: edge, right: window.right })) }
+        if (question.question?.startsWith('What is')) return { name: chosen }
         if (question.question?.startsWith('What stands')) return { field: await chat.page.locator('#s').inputValue(), ...((await chat.page.locator('.c').count()) ? { ...(await within('.c', { left: window.left, right: edge })), name: 'ماما' } : { nobody: true }) }
         if (question.question?.startsWith('Read the last')) return { field: await chat.page.locator('#t').inputValue(), last: link ? 'https://us05web.zoom.us/j/81234567890' : '' }
         const word = /"([^"]+)"/.exec(question.find ?? '')?.[1]
