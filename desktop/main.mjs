@@ -2869,6 +2869,13 @@ const engine = {
     await systemControl.perform({ op: 'press', press: 'paste' }, signal)
     return true
   },
+  /** A file on the clipboard, as if it had been copied on the desktop. */
+  async copyFile(path, signal) {
+    if (process.platform !== 'win32') return false
+    const shellPath = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    // The path goes in through the environment, so that nothing in a name can be read as a command.
+    return promisify(execFile)(shellPath, ['-NoProfile', '-NonInteractive', '-STA', '-Command', 'Set-Clipboard -LiteralPath $env:NATTA_FILE'], { env: { ...process.env, NATTA_FILE: path }, windowsHide: true, timeout: 15_000, signal }).then(() => true, () => (signal?.throwIfAborted(), false))
+  },
   async picture(signal) {
     await takeHands()
     return image(signal, false)

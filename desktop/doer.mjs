@@ -1,5 +1,6 @@
 // Carries out the steps the mind chose. Most of them need no eyes: a page is opened, an answer is given,
 // a text is written, sites are compared. Only "screen" hands over to the engine that uses the mouse.
+import { existsSync } from 'node:fs'
 import { ABILITIES } from '../src/abilities.mjs'
 import { arabicAppNames } from '../src/arabic.mjs'
 import { BrainError, parseAnswer } from './brain.mjs'
@@ -79,14 +80,16 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
-  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, message, browserHistory, openIn, routines, memory, jobs = () => [],
-  pause = (ms) => new Promise((next) => setTimeout(next, ms)),
+  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, memory, jobs = () => [],
+  send = async () => {}, pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   const done = (text, more = {}) => ({ ok: true, text, ...more })
   const failed = (text, more = {}) => ({ ok: false, text, ...more })
 
-  // The link of the last meeting: "ابعتيه لبابا كمان".
+  // The link of the last meeting: "ابعتيه لبابا كمان". The last file she made or found: "ابعتي الملف لأحمد".
   let meetingLink = null
+  let lastMade = null
+  const made = (path) => (lastMade = { path, name: path.split(/[\\/]/).at(-1) })
 
   /** From the service that knows it. When that one is away, from whoever writes about it. */
   async function fact(what, stage, step, options) {
@@ -168,11 +171,52 @@ export function createDoer({
       await copy(link)
       return done(text + '. اللينك منسوخ:', { answer: true, message: link })
     },
-    async message({ app, to, text }, { signal, tell }) {
+    async message({ app, to, text, file }, { signal, tell }) {
       const link = meetingLink && now() - meetingLink.at < LINK_MS ? meetingLink.link : ''
       if (text.includes('{link}') && !link) return failed('مفيش لينك ميتنج أبعته. قول لي أعمل ميتنج الأول.')
-      const { ok, text: said } = await message({ app, to, text: text.replaceAll('{link}', link) }, { signal, tell })
+      const list = text.includes('{list}') ? memory.list(file ? '' : (/قايم[ةه] (?<name>[^ ]+)/.exec(text)?.groups.name ?? '')) : null
+      if (text.includes('{list}') && !list?.items.length) return failed('القايمة فاضية، مفيش حاجة أبعتها.')
+      let path = ''
+      if (file) {
+        const found = file.made ? lastMade : (await findFiles({ also: [], kind: 'any', ...file }, { signal }))[0]
+        if (!found || (file.made && !existsSync(found.path))) return failed(file.made ? 'لسه معملتش ملف أبعته.' : `مش لاقية ${file.name ? `ملف اسمه ${file.name}` : 'الملف ده'}.`)
+        path = found.path
+        // Which file it is stands on the island for a moment, before anything leaves the computer.
+        tell('message-file', { name: found.name })
+        await pause(1600)
+        signal?.throwIfAborted()
+      }
+      const words = text.replaceAll('{link}', link).replaceAll('{list}', list ? `${list.name}:\n${list.items.map((item) => '- ' + item).join('\n')}` : '')
+      const { ok, text: said } = await chat.send({ app, to, text: words, file: path }, { signal, tell })
       return ok ? done(said) : failed(said)
+    },
+    async 'chat-read'({ app, from }, { signal, tell }) {
+      const { ok, text, points = [] } = await chat.read({ app, from }, { signal, tell })
+      // What friends write is for the person, not for the next request to a model.
+      return ok ? done(text, { answer: true, points, private: true }) : failed(text)
+    },
+    async call(step, { signal, tell }) {
+      const { ok, text } = await chat.call(step, { signal, tell })
+      return ok ? done(text) : failed(text)
+    },
+    /** Written out in the mail page of the browser. It goes out when the person says yes. */
+    async email({ to, subject, text }, { signal, tell, ask }) {
+      tell('email')
+      await openUrl(`https://mail.google.com/mail/?${new URLSearchParams({ view: 'cm', fs: '1', tf: '1', ...(to && { to }), su: subject, body: text })}`, signal)
+      if (!to) return done('كتبت لك الإيميل. حط عنوان اللي هيستلمه وابعته', { answer: true })
+      if (!(await ask({ what: 'email', name: to }))) return done('سبته مكتوب قدامك من غير ما أبعته')
+      await send(signal)
+      return done(`بعتّ الإيميل لـ ${to}`)
+    },
+    /** An appointment in the calendar of Google, and a reminder here that does not need it. */
+    async event({ title, at, minutes, place }, { signal, tell }) {
+      tell('event')
+      const start = new Date(at).getTime()
+      if (!(start > now())) return failed('الميعاد ده فات. قول لي وقت لسه جاي.')
+      const stamp = (time) => new Date(time).toISOString().replace(/[-:]|\.\d{3}/g, '')
+      reminders.add({ at: Math.max(now() + 5000, start - 15 * 60_000), text: `بعد شوية: ${title}` })
+      await openUrl(`https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${stamp(start)}/${stamp(start + minutes * 60_000)}`, ...(place && { location: place }) })}`, signal)
+      return done(`جهّزت «${title}» ${day(start, now())} الساعة ${clockText(start)} على تقويم جوجل، وهفكّرك قبلها بربع ساعة`)
     },
     // ---- the person's own commands, what she remembers, lists ----
     routine({ say, request, when }) {
@@ -265,6 +309,7 @@ export function createDoer({
     async make(step, { request, signal, tell, calm }) {
       const { text, name } = await make(step, { request, signal, tell })
       const { path } = await saveFile(name, step.kind, text)
+      made(path)
       await calm()
       await openPath(path)
       return done(step.kind === 'html' ? `خلصت «${name}» وفتحتها لك` : `${MADE[step.kind]} «${name}» جاهز، وفتحته لك`, { items: [{ name, path }] })
@@ -274,6 +319,7 @@ export function createDoer({
       tell('files')
       const { ok, text, open, changed } = await filesAgent.work(goal, { request: only ? request : goal, signal, tell: (note) => tell('files', { name: note }) })
       if (open) {
+        made(open)
         await calm()
         await openPath(open)
       }
@@ -287,6 +333,7 @@ export function createDoer({
       tell('paint')
       const bytes = await paint(english, { signal })
       const { path } = await saveFile(name || 'صورة نطّة', 'jpg', bytes)
+      made(path)
       await calm()
       await openPath(path)
       return done(`رسمت «${name || 'الصورة'}» وحفظتها في الصور`, { items: [{ name: name || 'صورة نطّة', path }] })
@@ -383,6 +430,7 @@ export function createDoer({
       const found = await findFiles(step, { signal })
       if (!found.length) return failed(step.name ? `مش لاقية ملف اسمه ${step.name}.` : 'مش لاقية ملفات هناك.')
       const [best, ...rest] = found
+      made(best.path)
       const items = found.map(({ name, path }) => ({ name, path }))
       if (runsSomething(best.path)) {
         showPath(best.path)

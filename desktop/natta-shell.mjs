@@ -155,7 +155,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const doer = createDoer({
     region, brain, reader, reminders,
     meeting: createMeetings({ engine, hands, clipboard, screen: (goal, options) => useScreen(goal, options) }),
-    message: createMessenger({ engine, hands, clipboard }),
+    chat: createMessenger({ engine, hands, clipboard, nameOf: notebook.nameOf, nameIs: notebook.nameIs }), send: () => engine.strike([0x0d], [0x11]),
     browserHistory: createBrowserHistory({ platform, env, home: folder('home') }), openIn: engine.openIn, memory: notebook,
     routines: { add: (item) => routines.add(item), list: () => routines.list(), remove: (which) => routines.remove(which) },
     jobs: () => behind.map(({ mine, stage }) => `${mine.text}${stage?.name ? ` · ${stage.name}` : ''}`),
