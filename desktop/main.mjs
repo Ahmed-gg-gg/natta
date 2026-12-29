@@ -2903,6 +2903,7 @@ const engine = {
   front: () => systemControl.windows.frontNames().at(-1) ?? '',
   frontProgram: () => systemControl.windows.frontNames(),
   windows: () => systemControl.windows.all(),
+  arrange: (list, signal) => systemControl.windows.arrange(list, signal),
   toFront: (id) => systemControl.windows.focus(id),
   /** Straight to the keyboard and the mouse, for writing after somebody's voice and for looking after a chat. */
   async write(text, signal = new AbortController().signal) {
@@ -2960,14 +2961,17 @@ const engine = {
       child.unref()
     }, { signal, changed: true, limit: 4500 })
   },
-  async clickAt(x, y, signal) {
+  async clickAt(x, y, signal, { button = 'left', times = 1 } = {}) {
     await takeHands()
     const { bounds } = control.display
     control.driver.move({ x: Math.round(bounds.x + (x / 1000) * bounds.width), y: Math.round(bounds.y + (y / 1000) * bounds.height) })
     await delay(60, signal)
-    control.driver.button('left', true)
-    await delay(35, signal)
-    control.driver.button('left', false)
+    for (let i = 0; i < times; i++) {
+      if (i) await delay(70, signal)
+      control.driver.button(button, true)
+      await delay(35, signal)
+      control.driver.button(button, false)
+    }
     restSoon()
   },
   /** One job on the screen, in the words of the mind. It is not taken apart again. */

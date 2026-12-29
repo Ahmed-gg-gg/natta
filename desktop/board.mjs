@@ -47,6 +47,7 @@ export function createBoard({ electron, root, brain, picture, platform = process
   let win = null
   let ready = null
   let hide = null
+  let saying = null
 
   function open() {
     if (win && !win.isDestroyed()) return ready
@@ -77,12 +78,30 @@ export function createBoard({ electron, root, brain, picture, platform = process
     hide = setTimeout(clear, ms + items.length * 900 + 2500)
     hide.unref?.()
   }
+  /** One subtitle at the bottom, until the next one or until nobody says anything any more. */
+  async function caption(text, { ms = 8000 } = {}) {
+    clearTimeout(saying)
+    if (!text) return void (win && !win.isDestroyed() && win.webContents.send('natta:event', 'board', { caption: '' }))
+    await open()
+    if (!win.isVisible()) {
+      win.setBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds)
+      win.showInactive()
+    }
+    win.webContents.send('natta:event', 'board', { caption: text })
+    saying = setTimeout(() => void caption(''), ms)
+    saying.unref?.()
+  }
+  /** Small numbers on everything that can be pressed. They stay until one is chosen. */
+  async function numbers(list, { ms = 25_000 } = {}) {
+    await show([], { ms })
+    win.webContents.send('natta:event', 'board', { numbers: list.map(({ x, y }) => ({ x: x / 1000, y: y / 1000 })), ms })
+  }
   const ask = async (prompt, question, { signal, image, most }) => (await brain.ask({
     system: prompt, text: JSON.stringify(question), image, quick: true, maxTokens: 8192, accept: (text) => readDrawing(parseAnswer(text), { most }),
   }, { kind: image ? 'see' : 'think', signal, budgetMs: 45_000 })).value
 
   return {
-    show, clear,
+    show, clear, caption, numbers,
     isOpen: () => Boolean(win && !win.isDestroyed() && win.isVisible()),
     /** Words in her handwriting, large, in the middle. */
     write: (text) => show([{ shape: 'text', x: 0.5, y: 0.42, text: text.slice(0, 160), size: text.length > 26 ? 'l' : 'xl', color: 'blue' }], { ms: 12_000 }),

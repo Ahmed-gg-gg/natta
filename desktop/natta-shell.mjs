@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { arabicAddress, arabicControl, normalizeArabic } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
+import { pickedNumber } from '../src/live-words.mjs'
 import { readDevices } from '../src/meeting-words.mjs'
 import { openings, quickIntent } from '../src/quick-intents.mjs'
 import { selfCommand } from '../src/self-commands.mjs'
@@ -14,8 +15,10 @@ import { laterTasks, splitTasks } from '../src/task-queue.mjs'
 import { startsWriting, stopsWriting } from '../src/writing.mjs'
 import { createBoard } from './board.mjs'
 import { createBrowserHistory } from './browser-history.mjs'
+import { createCapture } from './live-capture.mjs'
+import { createCare } from './care.mjs'
 import { ACCOUNTS, accountsOf, BrainError, createBrain, MOST_KEYS, ORIGINS, providerOf, PROVIDERS } from './brain.mjs'
-import { createDoer } from './doer.mjs'
+import { createDoer, whenText } from './doer.mjs'
 import { createEarsHost, findEars } from './ears-host.mjs'
 import { createFacts } from './facts.mjs'
 import { createFilesAgent } from './files-agent.mjs'
@@ -24,6 +27,7 @@ import { createFullscreenCheck } from './fullscreen.mjs'
 import { createHands } from './hands.mjs'
 import { createHearing } from './hearing.mjs'
 import { createInstaller } from './installer.mjs'
+import { createListening } from './listening.mjs'
 import { addressOf, createKeyBox, readCode, tokenOf } from './key-box.mjs'
 import { createKeyStore } from './key-store.mjs'
 import { createMaker } from './maker.mjs'
@@ -31,6 +35,7 @@ import { createMeetings } from './meeting.mjs'
 import { createMemory } from './memory.mjs'
 import { createMessenger } from './messenger.mjs'
 import { createMind } from './mind.mjs'
+import { createNumbers } from './numbers.mjs'
 import { createReport } from './natta-report.mjs'
 import { createSettings } from './natta-settings.mjs'
 import { createNattaTray } from './natta-tray.mjs'
@@ -77,6 +82,7 @@ export function testOrigins(value) {
 }
 
 /** Saves without ever writing over a file that is there. */
+const stampOf = (at) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}.${String(at.getMinutes()).padStart(2, '0')}`
 function saveNew(where, name, kind, bytes) {
   for (let n = 1; n < 100; n++) {
     const path = join(where, `${name}${n > 1 ? ` (${n})` : ''}.${kind}`)
@@ -152,7 +158,15 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const clipboard = { read: async () => electron.clipboard.readText(), write: async (text) => electron.clipboard.writeText(text) }
   const hands = createHands({ brain, engine })
   const notebook = createMemory({ directory })
+  const capture = createCapture({ electron, root, platform, testSound: origins === ORIGINS ? '' : env.NATTA_TEST_SOUND ?? '' })
+  const listening = createListening({
+    brain, capture, directory, board: { caption: (text) => board.caption(text) },
+    write: (title, text) => saveFile(title, 'docx', text), onState: () => changed(), onProblem: (error) => report.add('listening', error.message),
+  })
+  const numbers = createNumbers({ engine, board: { numbers: (list, options) => board.numbers(list, options), clear: () => board.clear() } })
   const doer = createDoer({
+    listening, numbers, care: createCare({ platform, env, battery: () => power }), arrange: engine.arrange, colour: (name) => (settings.set({ colour: name }), changed()),
+    capture: { filming: capture.filming, cut: () => capture.cut().finally(changed), film: () => capture.film((kind) => saveNew(folder('videos') || directory, `تسجيل الشاشة ${stampOf(new Date())}`, kind, Buffer.alloc(0)).path).finally(changed) },
     region, brain, reader, reminders,
     meeting: createMeetings({ engine, hands, clipboard, screen: (goal, options) => useScreen(goal, options) }),
     chat: createMessenger({ engine, hands, clipboard, nameOf: notebook.nameOf, nameIs: notebook.nameIs }), send: () => engine.strike([0x0d], [0x11]),
@@ -178,6 +192,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   let results = []
   let nextTimer = null
   let returning = null
+  let power = null
   let quitting = false
   let voice = 'idle' // idle, awake, understanding
   let speaking = false
@@ -221,7 +236,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const view = () => ({
     version: app.getVersion(), platform, settings: settings.get(), keys: keyView(), mic: { ...mic, on: settings.get().mic, locked: tray.isLocked() }, ears: ears.state,
-    voice, speaking, task, queue, note, history, update, ringing, writing, watching, radio: radio.name(),
+    voice, speaking, task, queue, note, history, update, ringing, writing, watching, radio: radio.name(), live: listening.state(), film: capture.filming(),
+    timer: reminders.list().find(({ timer }) => timer) ?? null, own: { routines: routines.list().map(({ id, say, request, when, on }) => ({ id, label: say ? `«${say}»` : whenText(when), request, on })), facts: notebook.facts(), lists: notebook.lists() },
     back: behind.map(({ mine, stage }) => ({ id: mine.id, text: mine.text, doing: stage ?? null })),
   })
   let telling = false
@@ -279,6 +295,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     if (!text || quitting) return
     // What is typed can be an answer as well.
     if (reply(text)) return
+    numbers.hide()
     note = null
     ringing = null
     // A command of their own is another way to say what stands in it.
@@ -625,14 +642,15 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
 
   // ---- pictures ---------------------------------------------------------------------------------
   /** Paints a description: the person's own server first, then a service that needs no key. */
-  async function paint(english, { signal } = {}) {
+  async function paint(english, { signal, wide = false } = {}) {
     const description = `${english.replace(/[.\s]+$/, '')}. Tasteful and suitable for all ages, highly detailed.`
-    if (token()) {
+    // Only the service without a key paints in the shape of a screen.
+    if (token() && !(wide && settings.get().open)) {
       const bytes = await box.draw(keys.code(), description, { signal }).catch(() => (signal?.throwIfAborted(), null))
       if (bytes?.length > 1000) return bytes
     }
     if (settings.get().open) {
-      const query = new URLSearchParams({ width: '1024', height: '1024', nologo: 'true', private: 'true', safe: 'true', seed: String(Math.floor(Math.random() * 1e6)) })
+      const query = new URLSearchParams({ width: wide ? '1920' : '1024', height: wide ? '1080' : '1024', nologo: 'true', private: 'true', safe: 'true', seed: String(Math.floor(Math.random() * 1e6)) })
       const response = await electron.net.fetch(`${testBox ? testBox + '/paint/' : 'https://image.pollinations.ai/prompt/'}${encodeURIComponent(description.slice(0, 900))}?${query}`, { credentials: 'omit', signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]) }).catch(() => (signal?.throwIfAborted(), null))
       if (response?.ok && /^image\//.test(response.headers.get('content-type') ?? '')) return Buffer.from(await response.arrayBuffer())
     }
@@ -705,6 +723,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     },
     onHeard: ({ text, samples }) => {
       if (env.NATTA_LOG === '1') console.info('[natta] heard', JSON.stringify(text))
+      listening.heard(samples)
       void listener.heard({ text, samples })
     },
   })
@@ -721,7 +740,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     useCloud: () => settings.get().cloud,
     needName: () => settings.get().needName,
     onDictation: (sentence) => void scribe.heard(sentence),
-    context: () => ({ dictating: scribe.active(), asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing), reply: job?.words ? reply : null }),
+    context: () => ({ dictating: scribe.active(), asking: task.phase === 'review' || Boolean(queue?.held) || task.phase === 'paused', working: working(), ringing: Boolean(ringing), reply: job?.words ? reply : numbers.active() ? pick : null }),
     onAwake(on) {
       voice = on ? 'awake' : 'idle'
       island.setCalled(on)
@@ -765,6 +784,13 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
 
   // ---- answers ----------------------------------------------------------------------------------
+  /** "سبعة" while there are numbers on the screen. */
+  function pick(text) {
+    const chosen = pickedNumber(text)
+    if (!chosen || !numbers.has(chosen.n)) return false
+    void numbers.choose(chosen).then((done) => done && reveal(), (error) => report.add('numbers', error.message))
+    return true
+  }
   /** "اقفليهم", "سيبي المايك": true when this answers her question. */
   function reply(text) {
     if (!job?.words) return false
@@ -818,7 +844,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   /** "وقفي" when she is not working: the writing first, then the radio, then the one she looks after. */
   function quiet() {
+    if (numbers.hide()) return changed()
     if (scribe.stop('asked') || radio.stop()) return changed()
+    if (listening.captionsOff()) return say('captions-off')
     if (watcher.stop()) return say('watch-off')
     if (dropBack()) return say('back-off')
     board.clear()
@@ -1006,6 +1034,11 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   })
 
   const forIsland = {
+    battery({ percent, charging } = {}) {
+      if (!Number.isFinite(percent)) return
+      power = { percent: Math.round(percent), charging: charging === true }
+      routines.battery(percent, charging === true)
+    },
     ready: () => {
       applyMic()
       return view()
@@ -1032,7 +1065,6 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       return { ...view(), glass: appWindow.glass(), bounds: appWindow.bounds() }
     },
     'set-key': setKey,
-    battery: ({ percent, charging } = {}) => (Number.isFinite(percent) ? routines.battery(percent, charging === true) : undefined),
     'remove-key': (account) => ACCOUNTS.includes(account) && removeKey(account),
     'check-key': (account) => ACCOUNTS.includes(account) && checkKey(account),
     'key-page': (provider) => Object.hasOwn(SERVICES, provider) && shell.openExternal(SERVICES[provider].page),
@@ -1056,6 +1088,22 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     'apply-update': () => engine.applyUpdate(),
     quit: () => tray.quit(),
     // For somebody who can help. Says what went wrong, never what was asked for and never a key.
+    routine({ id, on, run, remove } = {}) {
+      const item = routines.list().find((one) => one.id === id)
+      if (!item) return
+      if (remove) routines.remove(id)
+      else if (run) routines.start(item)
+      else routines.turn(id, on === true)
+      changed()
+    },
+    forget(text) {
+      notebook.forget(String(text))
+      changed()
+    },
+    'drop-list'(name) {
+      notebook.dropList(String(name))
+      changed()
+    },
     'copy-report'() {
       const now = view()
       const states = Object.entries(now.keys.list).map(([provider, key]) => `${provider} ${key.connected ? key.state : 'none'}`).join(', ')
@@ -1158,6 +1206,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       scribe.stop()
       watcher.stop()
       radio.stop()
+      listening.stop()
+      capture.close()
       board.close()
       reminders.stop()
       reader.close()

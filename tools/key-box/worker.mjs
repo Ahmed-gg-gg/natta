@@ -105,7 +105,7 @@ const routes = {
     const seconds = (audio.length * 0.75) / 32_000
     const hint = decodeURIComponent(request.headers.get('X-Hint') ?? '').slice(0, 400)
     return free(env, ctx, Math.max(1, (seconds / 60) * 46.7), async () => {
-      const { text } = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio, task: 'transcribe', language: 'ar', ...(hint && { initial_prompt: hint }) })
+      const { text } = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio, task: 'transcribe', ...(request.headers.get('X-Language') ? {} : { language: 'ar' }), ...(hint && { initial_prompt: hint }) })
       return { response: answer(200, String(text ?? '').trim() || ' ') }
     })
   },

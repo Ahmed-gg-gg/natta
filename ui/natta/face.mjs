@@ -1,5 +1,5 @@
 // Which face the island shows. Pure rules, so they can be tested without a window.
-import { askText, doingText, doneText, engineText, NOTE, NOTE_TITLE, workText, writingText } from './copy.mjs'
+import { askText, doingText, spanText, doneText, engineText, NOTE, NOTE_TITLE, workText, writingText } from './copy.mjs'
 
 // One line fits in the bar. Longer sentences get a card.
 export const LINE = 40
@@ -71,6 +71,11 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'
   // What goes on by itself while she waits.
   const behind = view.back ?? []
+  // What runs right now stands on the island with its time, as it does on a phone.
+  const clock = view.film ? { title: spanText(now - view.film.since), live: 'film' }
+    : view.timer && view.timer.at > now ? { title: spanText(view.timer.at - now + 999), live: 'timer', part: Math.max(0, Math.min(1, (view.timer.at - now) / Math.max(1, view.timer.at - view.timer.from))) }
+      : view.live?.notes ? { title: `بكتب ${spanText(now - view.live.notes.since)}`, live: 'notes' } : view.live?.captions ? { title: 'بترجم', live: 'captions' } : null
+  if (clock) return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', quiet, busy: true, key: 'idle', ...clock }
   const title = behind.length > 1 ? `شغالة على ${behind.length}` : behind.length ? doingText(behind[0].doing ?? { stage: 'later' }) : view.watching?.why ? `${view.watching.chat} محتاجك` : view.watching ? `بتابع ${view.watching.chat}` : view.radio ? `♪ ${view.radio}` : 'نطّة'
   return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title, quiet, busy: Boolean(behind.length || view.watching || view.radio), key: 'idle' }
 }

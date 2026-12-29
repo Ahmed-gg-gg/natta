@@ -2,6 +2,7 @@
 // you. The whole sentence has to fit one of these forms. Anything else is for the mind to decide.
 import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
 import { browserAddress, parseAppCommand } from './fast.mjs'
+import { liveSteps } from './live-words.mjs'
 import { meetingSteps } from './meeting-words.mjs'
 import { JOBS, ownSteps } from './own-words.mjs'
 import { arabicDuration, parseSystemCommand } from './system-commands.mjs'
@@ -90,7 +91,8 @@ function reminder(command, now) {
   if (after) {
     const { length } = after.groups
     const ms = ({ 'ساعه الا ربع': 45, 'ساعتين ونص': 150 }[length] ?? 0) * 60_000 || arabicDuration(length)
-    return ms >= 1000 ? [{ do: 'remind', minutes: ms / 60_000, text }] : null
+    // A timer is watched while it runs, an alarm only rings.
+    return ms >= 1000 ? [{ do: 'remind', minutes: ms / 60_000, text, ...(/تايمر|تيمر|موقت|عداد/.test(lead[0]) && { timer: true }) }] : null
   }
   const time = clock(at.groups, days[on?.groups.day] ?? 0, now)
   return time ? [{ do: 'remind', at: local(time), text }] : null
@@ -194,7 +196,7 @@ function everyday(text, { now = Date.now(), items = [] }) {
   }
   if (JOBS.test(said) || JOBS.test(whole)) return [{ do: 'jobs' }]
   if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
-  const meeting = meetingSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
+  const meeting = meetingSteps(text) ?? liveSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
   if (meeting) return meeting
   for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
   if (!SECOND.test(said)) {

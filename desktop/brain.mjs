@@ -697,9 +697,9 @@ export function createBrain({
       return it
     }
     const { data, text, refused } = await {
-      deepgram: () => call(account, `/v1/listen?${new URLSearchParams([['model', model], ['language', language === 'ar' ? 'ar-EG' : language], ['smart_format', 'true'], ...(hint ? NAMES.map((name) => ['keyterm', name]) : [])])}`, { raw: wav, headers: { 'Content-Type': 'audio/wav' }, signal }),
+      deepgram: () => call(account, `/v1/listen?${new URLSearchParams([['model', model], ...(language ? [['language', language === 'ar' ? 'ar-EG' : language]] : [['detect_language', 'true']]), ['smart_format', 'true'], ...(hint ? NAMES.map((name) => ['keyterm', name]) : [])])}`, { raw: wav, headers: { 'Content-Type': 'audio/wav' }, signal }),
       elevenlabs: () => call(account, '/v1/speech-to-text', { form: form({ model_id: model, language_code: language, tag_audio_events: 'false' }), signal }),
-      mine: () => call(account, '/hear', { raw: wav.toString('base64'), headers: { 'Content-Type': 'text/plain', 'X-Hint': encodeURIComponent(hint) }, signal }),
+      mine: () => call(account, '/hear', { raw: wav.toString('base64'), headers: { 'Content-Type': 'text/plain', 'X-Hint': encodeURIComponent(hint), ...(language !== 'ar' && { 'X-Language': language || 'auto' }) }, signal }),
     }[service]?.() ?? await call(account, SERVICE[service].base + '/audio/transcriptions', { form: form({ model, language, prompt: hint, ...(service === 'groq' && { temperature: '0', response_format: 'json' }) }), signal })
     if (refused) throw new BrainError(refused.code, refused.message, { refused })
     const said = service === 'mine' ? text : service === 'deepgram' ? data?.results?.channels?.[0]?.alternatives?.[0]?.transcript : data?.text

@@ -316,7 +316,7 @@ const opened = async () => {
 }
 // The window is gone before a click of the test tool could be confirmed.
 const shut = (page) => page.evaluate(() => void setTimeout(() => document.querySelector('.shut').click()))
-const tab = (page, name) => page.locator('.tab').nth(['home', 'can', 'keys', 'mic', 'settings'].indexOf(name)).click()
+const tab = (page, name) => page.locator('.tab').nth(['home', 'can', 'mine', 'keys', 'mic', 'settings'].indexOf(name)).click()
 
 const parts = {
   // ---- The first start ---------------------------------------------------------------------------------
@@ -346,7 +346,7 @@ const parts = {
     const { app: { bounds: frame }, area } = await state()
     const visible = { left: frame.x + seenApp.x, top: frame.y + seenApp.y, right: frame.x + seenApp.x + seenApp.width, bottom: frame.y + seenApp.y + seenApp.height }
     assert.ok(visible.left >= area.x && visible.right <= area.x + area.width + 1 && visible.bottom <= area.y + area.height + 1 && visible.top >= bounds.y + it.y + it.height, 'the app fits: ' + JSON.stringify({ visible, area, it }))
-    for (const name of ['home', 'can', 'keys', 'mic', 'settings']) {
+    for (const name of ['home', 'can', 'mine', 'keys', 'mic', 'settings']) {
       await tab(page, name)
       await pause(450)
       await noScrollBars(page, name)

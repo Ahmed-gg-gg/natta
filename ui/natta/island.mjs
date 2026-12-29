@@ -66,7 +66,8 @@ const card = make('div', 'card', {}, best, say, points, others, sources, message
 const live = make('span', 'live')
 live.setAttribute('aria-live', 'polite')
 const glass = make('div', 'glass', {}, make('div', 'bar', {}, face, wave, mic, halt, close), card)
-root.append(make('div', 'aura'), glass, make('div', 'rim'), live)
+const around = make('div', 'ring', { hidden: true })
+root.append(make('div', 'aura'), glass, make('div', 'rim'), around, live)
 
 let view = null
 let open = false
@@ -117,6 +118,11 @@ function render() {
   shown = now
   root.dataset.kind = now.kind
   root.dataset.size = now.size
+  document.documentElement.dataset.colour = view.settings.colour
+  if (now.live) root.dataset.live = now.live
+  else delete root.dataset.live
+  around.hidden = now.live !== 'timer'
+  if (now.live === 'timer') around.style.setProperty('--part', now.part.toFixed(4))
   if (title.textContent !== now.title) {
     title.textContent = now.title
     title.classList.remove('swap')
@@ -175,7 +181,8 @@ function render() {
   title.title = title.scrollWidth > title.clientWidth + 1 ? now.title : ''
   layout(now)
   clearTimeout(timer)
-  if (now.until) timer = setTimeout(render, Math.max(50, now.until - Date.now() + 20))
+  if (now.live) timer = setTimeout(render, 1005 - (Date.now() % 1000))
+  else if (now.until) timer = setTimeout(render, Math.max(50, now.until - Date.now() + 20))
   animate()
 }
 

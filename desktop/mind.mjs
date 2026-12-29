@@ -4,6 +4,7 @@
 import { browserNamed } from './browser-history.mjs'
 import { MESSENGERS } from './messenger.mjs'
 import { readWhen } from './routines.mjs'
+import { PLACES } from './window-control.mjs'
 import { asciiDigits } from '../src/arabic.mjs'
 import { BrainError, parseAnswer } from './brain.mjs'
 import { nowText } from './region.mjs'
@@ -64,6 +65,10 @@ export const mindPrompt = (region) => [
   '{"do":"remind","minutes":30,"text":"..."} or {"do":"remind","at":"2026-12-28T18:00","text":"..."} A reminder, an alarm or a timer.',
   '{"do":"routine","say":"وضع الشغل","request":"..."} Keeps a command of their own: the words they will say, and in "request" everything it does, as they would ask you. To run by itself instead: "say":"" and "when":{"time":"09:00","days":[]} (0 is Sunday, no days is every day), {"start":true} when the computer starts or {"battery":20}. {"do":"routines"} shows them.',
   '{"do":"remember","text":"..."} Keeps a fact about them when they ask for it. {"do":"memories"} what you remember. {"do":"forget","about":"..."}. {"do":"list","op":"add|take|show|drop","name":"الطلبات","items":["..."]} their shopping and to-do lists. {"do":"brief"} their day in one card: weather, prayers, reminders, dollar.',
+  '{"do":"captions","to":"ar"} Subtitles on the screen for whatever the computer plays: a film, a game, a call. {"do":"notes"} writes down everything that is said in a meeting or lecture from now on, {"do":"notes-stop"} ends it and makes a summary in Word. {"do":"film"} records the screen as a video, {"do":"film-stop"} ends it.',
+  '{"do":"arrange","windows":[{"name":"Chrome","where":"right"},{"name":"Word","where":"left"}]} Puts windows side by side. name "" is the one in front. where: left, right, top, bottom, top-left, top-right, bottom-left, bottom-right, center, full, other (the second screen).',
+  '{"do":"copy-text"} Copies the words that can be seen in a picture, a video or a program that does not let them be selected. {"do":"wallpaper","english":"...","name":"..."} paints a new background for the desktop and sets it.',
+  '{"do":"care","what":"status|slow|clean|update|dark|light|bluetooth-on|bluetooth-off|wifi-on|wifi-off"} How the computer is (battery, space, memory), why it is slow, cleaning old temporary files, updating programs, dark or light mode, radios.',
   '{"do":"file","name":"...","also":["..."],"kind":"any|document|pdf|image|video|audio|folder","newest":false} Finds a file of theirs and opens it. also: other names it may have, in Arabic and English. newest is true only for the last one downloaded or saved; then name can be "".',
   '{"do":"install","name":"VLC","id":"VideoLAN.VLC"} Downloads and installs a program. id: its winget package id when you know it, otherwise "".',
   '{"do":"system","op":"..."} One of: ' + SYSTEM_OPS.join(', ') + '. Only when they ask for exactly that.',
@@ -124,6 +129,14 @@ const READ = {
   },
   app: (it) => (line(it.name, 80) && !/[/\\]/.test(it.name) ? { name: line(it.name, 80) } : null),
   history: (it) => ({ browser: browserNamed(String(it.browser ?? '')), what: ['file', 'video'].includes(it.what) ? it.what : 'page', query: line(it.query, 80) }),
+  captions: (it) => ({ to: /^(?:ar|en|fr|de|es|tr|it)$/.test(it.to) ? it.to : 'ar' }),
+  'captions-stop': () => ({}), notes: () => ({}), 'notes-stop': () => ({}), film: () => ({}), 'film-stop': () => ({}), 'copy-text': () => ({}),
+  arrange(it) {
+    const windows = [it.windows].flat().map((one) => ({ name: line(one?.name, 60), where: PLACES.includes(one?.where) ? one.where : '' })).filter(({ where }) => where).slice(0, 4)
+    return windows.length ? { windows } : null
+  },
+  wallpaper: (it) => (line(it.english, 900) ? { english: line(it.english, 900), name: line(it.name, 40) } : null),
+  care: (it) => (['status', 'slow', 'clean', 'update', 'dark', 'light', 'bluetooth-on', 'bluetooth-off', 'wifi-on', 'wifi-off'].includes(it.what) ? { what: it.what } : null),
   routine: (it) => (line(it.request, 600) && (line(it.say, 60) || readWhen(it.when)) ? { say: readWhen(it.when) ? '' : line(it.say, 60), request: line(it.request, 600), when: readWhen(it.when) } : null),
   routines: () => ({}),
   remember: (it) => (line(it.text, 160) ? { text: line(it.text, 160) } : null),
