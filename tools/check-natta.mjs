@@ -63,6 +63,8 @@ const SCRIPTS = [
 // Whoever looks at the windows that stand in for Zoom and WhatsApp.
 let eyes = () => ({ missing: 'مش شايفة حاجة' })
 SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program/, (question) => eyes(question)])
+// Set to a promise, a file takes as long to write as that promise.
+let writingTakes = null
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -124,6 +126,7 @@ const server = createServer(async (request, response) => {
   if (mood === 'credit') return json(response, 402, { error: { message: 'Insufficient Balance' } })
   const asks = provider === 'google' ? body.contents[0].parts[0].text : [body.messages.at(-1).content].flat().map((part) => part.text ?? part).join('')
   const script = SCRIPTS.find(([pattern]) => pattern.test(raw))?.[1]
+  if (writingTakes && /You write presentations|You build one complete/.test(raw)) await writingTakes
   const written = await script?.(/^\{/.test(asks) ? JSON.parse(asks) : { text: asks })
   const text = typeof written === 'string' ? written : JSON.stringify(written ? written : probe ? { color: 'red' } : audio ? { text: '', called: false } : deciding ? { steps: decide(JSON.parse(provider === 'google' ? body.contents[0].parts[0].text : body.messages.at(-1).content).request) } : raw.includes('You help one person choose') ? choose(JSON.parse(body.contents?.[0].parts[0].text ?? body.messages.at(-1).content)) : { actions: await plan(probe || audio ? {} : questionOf(body)) })
   if (provider === 'google') return json(response, 200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 9 } })
@@ -1235,6 +1238,71 @@ Object.assign(parts, {
       await zoom.close().catch(() => {})
       await chat.close().catch(() => {})
     }
+  },
+
+  // ---- Several jobs at once, own commands, what she remembers ---------------------------------------------------
+  async together() {
+    const { island, view, hear } = await ready()
+    const shown = () => app.evaluate(() => globalThis.shown)
+    // Two files are written while she answers something else.
+    let finished
+    writingTakes = new Promise((done) => (finished = done))
+    for (const [kind, text] of [['pptx', 'اعمليلي عرض للتجربة'], ['html', 'اعملي لعبة للتجربة']]) {
+      decide = () => [{ do: 'make', kind, title: '', goal: text }]
+      await ask(island, text)
+      await until(text + ' is under way', async () => (await view()).task.doing?.stage === 'make')
+    }
+    decide = () => [{ do: 'say', text: 'طوكيو.' }]
+    await ask(island, 'ايه عاصمة اليابان')
+    await shows(island, /طوكيو/)
+    assert.equal((await view()).back.length, 2, 'both files are still being written')
+    await until('the island says so', async () => /شغالة على 2/.test((await shape(island)).text), 12_000)
+    await picture('behind')
+    await ask(island, 'بتعملي إيه دلوقتي؟')
+    await shows(island, /شغالة على 2 حاجات/)
+    finished()
+    writingTakes = null
+    await until('both are there and open', async () => (await shown()).filter((path) => /عرض التجربة|لعبة التجربة/.test(path)).length === 2, 40_000)
+    await until('both were told', async () => (await view()).history.filter(({ text, status }) => /للتجربة/.test(text) && status === 'done').length === 2, 20_000)
+    for (const path of await shown()) if (/عرض التجربة|لعبة التجربة/.test(path)) rmSync(path, { force: true })
+    passed('A presentation and a game were written side by side while she answered something else, and both were told afterwards')
+
+    // Something in the background can be stopped as well.
+    writingTakes = new Promise((done) => (finished = done))
+    decide = () => [{ do: 'make', kind: 'pptx', title: '', goal: 'عرض' }]
+    await ask(island, 'اعمليلي عرض للتجربة')
+    await until('it is under way', async () => (await view()).task.doing?.stage === 'make')
+    await ask(island, 'صباح الخير')
+    await shows(island, /صباح النور/)
+    await hear('نطة وقفي كل حاجة')
+    await until('nothing goes on any more', async () => !(await view()).back.length)
+    finished()
+    writingTakes = null
+
+    // A command of their own, said without a model. It does three things.
+    const strangers = []
+    decide = (request) => (strangers.push(request), [{ do: 'say', text: 'سؤال للنموذج' }])
+    await ask(island, 'لما أقول وضع التجربة ضيفي لبن لقايمة الطلبات')
+    await shows(island, /حفظته/)
+    await hear('نطة وضع التجربة')
+    await shows(island, /ضفت لبن/)
+    await ask(island, 'ضيفي عيش وجبنة للقايمة')
+    await shows(island, /بقى فيها 3/)
+    const listed = (words) => until(`the island lists ${words}`, async () => words.test(await island.locator('.points').innerText()))
+    await ask(island, 'إيه اللي في القايمة؟')
+    await listed(/لبن\s+عيش\s+جبنة/)
+    await picture('list')
+    await ask(island, 'افتكري إن اسم مديري أحمد سمير')
+    await shows(island, /حفظتها/)
+    await ask(island, 'افتكري إن باسورد الفيس 123456')
+    await shows(island, /مش بحفظ كلمات سر/)
+    await ask(island, 'إيه اللي فاكراه عني؟')
+    await listed(/اسم مديري أحمد سمير/)
+    await ask(island, 'امسحي أمر وضع التجربة')
+    await shows(island, /مسحت أمر/)
+    assert.deepEqual(strangers, [], 'no model is needed for this')
+    decide = (request) => [{ do: 'screen', goal: request }]
+    passed('A command of their own ran by voice, a list was kept, a fact was remembered and a password was not')
   },
 
   // ---- While she works on the screen another window opens, and the person clicks somewhere -----------------------

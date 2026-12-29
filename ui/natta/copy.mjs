@@ -101,7 +101,7 @@ const MAKING = { pptx: 'بعمل العرض…', docx: 'بكتب الملف…',
 export function doingText({ stage, site: place, name = '', kind = '' } = {}) {
   const what = short(String(name), stage === 'files' ? 34 : 20)
   return {
-    open: `بفتح ${what}…`, meeting: 'ببدأ الميتنج…', message: `ببعت ${/^[\u0600-\u06ff]/.test(what) ? 'ل' : 'لـ '}${what}…`, wait: 'ثانية وهكمّل…', later: 'بكمّل…',
+    open: `بفتح ${what}…`, meeting: 'ببدأ الميتنج…', message: `ببعت ${/^[\u0600-\u06ff]/.test(what) ? 'ل' : 'لـ '}${what}…`, wait: 'ثانية وهكمّل…', later: 'بكمّل…', brief: 'بجمع أخبار يومك…',
     search: 'بدوّر…', read: `بشوف ${short(String(place ?? 'موقع'), 20)}…`, compare: 'بقارن بينهم…', weather: 'بشوف الجو…', money: 'بشوف السعر…', prayer: 'بشوف المواعيد…', play: `بشغّل ${what}…`, write: 'بكتب…', file: 'بدوّر على الملف…',
     look: 'ببص على الشاشة…', show: 'ببص على الشاشة…', draw: 'بجهّز الرسمة…', paint: 'برسم الصورة…', files: what || 'بشتغل على الملفات…', make: MAKING[kind] ?? 'بكتب الملف…', test: 'بجرّبها قبل ما أدّيهالك…', repair: 'بصلّح حاجة فيها…',
     football: 'بشوف الماتشات…', games: 'بدوّر على ألعاب ببلاش…', quran: 'بجيب الآية…', watch: 'بفتح الشات…', 'open-page': 'بفتح صفحة جديدة…', 'install-find': `بدوّر على ${what}…`, install: `بثبّت ${what}…`,
@@ -158,6 +158,8 @@ export const NOTE = {
   written: 'تمام، وقفت الكتابة.',
   'no-terminal': 'مش بكتب في شاشة الأوامر. افتح ملف وقول لي تاني.',
   'watch-off': 'وقفت المتابعة.',
+  'back-off': 'وقفت اللي كنت شغالة عليه.',
+  'all-off': 'وقفت كل حاجة.',
 }
 
 export const NOTE_TITLE = { 'need-key': 'محتاجة مفتاح', 'mic-off': 'قفلت المايك' }

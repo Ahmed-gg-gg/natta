@@ -1,9 +1,9 @@
 // Everything around the task engine: the island, the app window, the keys, the open microphone,
 // the tray. The engine only ever hears "do this"; it does not know how the request arrived.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { release } from 'node:os'
+import { release, uptime } from 'node:os'
 import { join } from 'node:path'
-import { arabicAddress, arabicControl } from '../src/arabic.mjs'
+import { arabicAddress, arabicControl, normalizeArabic } from '../src/arabic.mjs'
 import { createListener } from '../src/listener.mjs'
 import { phrasesFor } from '../src/phrases.mjs'
 import { readDevices } from '../src/meeting-words.mjs'
@@ -28,6 +28,7 @@ import { addressOf, createKeyBox, readCode, tokenOf } from './key-box.mjs'
 import { createKeyStore } from './key-store.mjs'
 import { createMaker } from './maker.mjs'
 import { createMeetings } from './meeting.mjs'
+import { createMemory } from './memory.mjs'
 import { createMessenger } from './messenger.mjs'
 import { createMind } from './mind.mjs'
 import { createReport } from './natta-report.mjs'
@@ -42,16 +43,22 @@ import { createReader } from './reader.mjs'
 import { regionOf } from './region.mjs'
 import { createReminders } from './reminders.mjs'
 import { createResearch } from './research.mjs'
+import { createRoutines } from './routines.mjs'
 import { createScribe } from './scribe.mjs'
 import { CHATS, createWatcher } from './watcher.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
 
 const HISTORY = 12
+const STOP_ALL = /^(?:نطه )?(?:وقف|وقفي|الغي|اوقفي|سيبي|بطلي) كل (?:حاجه|اللي بتعمليه|ده)[.! ]*$/
 // "افتحي التانية" and "وأرخص منها؟" are about the last answer, not about one from this morning.
 const RECENT_MS = 10 * 60_000
 const ASK_MS = 25_000
 // "أقفل المايك والكاميرا ولا أسيبهم؟" is only an offer. Without an answer they stay as they are.
 const OFFER_MS = 12_000
+// Steps that need neither the mouse nor the keyboard nor a window in front. A job made of these goes on when
+// something else is asked for.
+const QUIET = new Set(['say', 'math', 'research', 'api', 'make', 'project', 'change', 'files', 'picture', 'weather', 'money', 'gold', 'prayer', 'football', 'crypto', 'holidays', 'games', 'quran', 'brief', 'remind', 'remember', 'list', 'routine'])
+const MOST_BACK = 3
 // How often in a row she goes on by herself after something came in between.
 const MOST_RETURNS = 8
 const FRONT = /برنامج|تطبيق|[اأ]بلي?كيشن/u
@@ -144,11 +151,14 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   })
   const clipboard = { read: async () => electron.clipboard.readText(), write: async (text) => electron.clipboard.writeText(text) }
   const hands = createHands({ brain, engine })
+  const notebook = createMemory({ directory })
   const doer = createDoer({
     region, brain, reader, reminders,
     meeting: createMeetings({ engine, hands, clipboard, screen: (goal, options) => useScreen(goal, options) }),
     message: createMessenger({ engine, hands, clipboard }),
-    browserHistory: createBrowserHistory({ platform, env, home: folder('home') }), openIn: engine.openIn,
+    browserHistory: createBrowserHistory({ platform, env, home: folder('home') }), openIn: engine.openIn, memory: notebook,
+    routines: { add: (item) => routines.add(item), list: () => routines.list(), remove: (which) => routines.remove(which) },
+    jobs: () => behind.map(({ mine, stage }) => `${mine.text}${stage?.name ? ` · ${stage.name}` : ''}`),
     research: createResearch({ reader, brain, region }),
     facts: createFacts({ getJson: reader.json, region }),
     findFiles: createFileFinder({ folders: () => folders('desktop', 'documents', 'downloads', 'pictures', 'videos', 'music'), downloads: () => folders('downloads') }),
@@ -163,6 +173,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     screen: (goal, options) => useScreen(goal, options),
   })
 
+  // Jobs that go on while she does something else, and what they brought back while nobody could look at it.
+  let behind = []
+  let results = []
+  let nextTimer = null
   let returning = null
   let quitting = false
   let voice = 'idle' // idle, awake, understanding
@@ -208,6 +222,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const view = () => ({
     version: app.getVersion(), platform, settings: settings.get(), keys: keyView(), mic: { ...mic, on: settings.get().mic, locked: tray.isLocked() }, ears: ears.state,
     voice, speaking, task, queue, note, history, update, ringing, writing, watching, radio: radio.name(),
+    back: behind.map(({ mine, stage }) => ({ id: mine.id, text: mine.text, doing: stage ?? null })),
   })
   let telling = false
   function changed() {
@@ -242,7 +257,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   const recent = () => talk.filter(({ at }) => Date.now() - at < RECENT_MS)
   const listed = () => recent().findLast(({ items }) => items?.length)?.items ?? []
-  const isKnown = (text) => Boolean(openings(text, splitTasks) || selfCommand(text) || startsWriting(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
+  const isKnown = (text) => Boolean(routines.find(text) || STOP_ALL.test(normalizeArabic(text)) || openings(text, splitTasks) || selfCommand(text) || startsWriting(text) || arabicAddress(text) || engine.isLocal(text) || quickIntent(text, { items: listed(), closed: true }))
 
   // A new request that the engine has not started yet. Until then it talks about the one before.
   let coming = null
@@ -259,13 +274,17 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   const settle = ({ id }, status, answer = '', result = null) => (history = history.map((item) => (item.id === id ? { ...item, status, answer, ...(result && { result }) } : item)))
 
   /** @param {{spoken?: boolean, steps?: object[]|null}} options `steps` were decided while listening */
-  async function request(text, { spoken = false, steps = null } = {}) {
+  async function request(text, { spoken = false, steps = null, via = null } = {}) {
     text = String(text ?? '').trim().slice(0, 2500)
     if (!text || quitting) return
     // What is typed can be an answer as well.
     if (reply(text)) return
     note = null
     ringing = null
+    // A command of their own is another way to say what stands in it.
+    const routine = steps ? null : routines.find(text)
+    if (routine && !via) return void routines.start(routine)
+    if (STOP_ALL.test(normalizeArabic(text))) return stopAll()
     const own = selfCommand(text)
     // "اقفلي البرنامج" means her window while it is open, and the window in front otherwise.
     if (own === 'close' && !appWindow.isOpen() && FRONT.test(text)) text = 'اقفلي النافذة'
@@ -289,9 +308,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       return void afterwards.push({ text: later.map(({ goal }) => goal).join(' وبعدين '), spoken })
     }
     if (running && engine.isSmall(text) && (running === coming || engine.isWorking())) return aside(text, spoken)
+    if (canGoOn(job)) toBack()
     dropJob()
     end('stopped')
-    const mine = (running = coming = remember(text, spoken))
+    const mine = (running = coming = remember(via?.say || text, spoken))
     // Show at once that she got it. The first look at the screen takes a moment.
     task = { phase: 'thinking', text: '' }
     changed()
@@ -349,7 +369,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     return false
   }
   const context = () => ({
-    front: engine.front(),
+    front: engine.front(), knows: notebook.facts(),
     ...(watcher.active() && { watching: { chat: watcher.status().chat, ...(watcher.status().why && { asks: watcher.status().why }) } }),
     // What was in the history of a browser is nobody's business but the person's.
     last: recent().filter((one) => !one.private).slice(-2).map(({ request, answer, items }) => ({ request, ...(answer && { answer: answer.slice(0, 160) }), ...(items?.length && { listed: items.map(({ name, price }) => [name.slice(0, 60), price].filter(Boolean).join(' · ')) }) })),
@@ -359,16 +379,24 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   async function carryOut(steps, text, mine) {
     const controller = new AbortController()
     const { signal } = controller
-    const current = (job = { mine, controller, screen: null, asking: null })
-    const alive = () => job === current && running === mine
+    const current = (job = { mine, controller, screen: null, asking: null, left: steps, stage: null, back: false })
+    const alive = () => !signal.aborted && (current.back ? behind.includes(current) : job === current && running === mine)
     const show = (state) => {
       if (!alive()) return
+      if (state.doing) current.stage = state.doing
+      if (current.back) return changed()
       task = { ...state, at: Date.now() }
       changed()
     }
     try {
       const result = await doer(steps, {
         request: text, signal,
+        onStep: (left) => (current.left = left),
+        // What was made in the background opens when the person is not in the middle of something else.
+        calm: async () => {
+          for (let i = 0; current.back && i < 120 && (job || running || working()); i++) await new Promise((next) => setTimeout(next, 500))
+          signal.throwIfAborted()
+        },
         // A question stays up while she goes on with what does not depend on the answer.
         tell: (stage, data = {}) => (current.asking ? null : show({ phase: 'running', text: '', doing: { stage, ...data } })),
         ask: (question) => (question.what === 'watch' && settings.get().watchAgreed ? Promise.resolve(true) : new Promise((answered) => {
@@ -390,6 +418,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
         }).finally(() => island.setOpen(false))),
       })
       if (!alive()) return
+      if (current.back) return finishBack(current, text, result)
       job = null
       if (result.cancelled) {
         end('stopped')
@@ -399,12 +428,58 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       finish(mine, text, result)
     } catch (error) {
       if (!alive() || signal.aborted) return
+      if (current.back) return finishBack(current, text, { ok: false, text: error instanceof BrainError ? 'natta:' + error.code : error.message })
       job = null
       failure(error)
     }
     const next = afterwards.shift()
     if (next) setTimeout(() => void request(next.text, { spoken: next.spoken }), 1200)
   }
+  /** Whether a job can go on while she does what was asked now. */
+  const canGoOn = (one) => Boolean(one?.left && !one.asking && !one.screen && behind.length < MOST_BACK
+    && one.left.every((step) => QUIET.has(step.do) || (step.do === 'install' && one.stage?.stage === 'install'))
+    && !(one.left.some((step) => step.do === 'files') && behind.some(({ left }) => left.some((step) => step.do === 'files'))))
+  function toBack() {
+    job.back = true
+    behind = [...behind, job]
+    job = running = coming = null
+  }
+  function finishBack(current, text, result) {
+    behind = behind.filter((one) => one !== current)
+    results.push({ at: Date.now(), show: () => finish(current.mine, text, result) })
+    changed()
+    showNext()
+  }
+  /** One result after the other, and none over something she is doing or saying right now. */
+  function showNext() {
+    clearTimeout(nextTimer)
+    if (!results.length || quitting) return
+    const busy = job || running || working() || task.phase === 'review' || voice !== 'idle' || (['done', 'error'].includes(task.phase) && Date.now() - task.at < 4500)
+    if (busy) {
+      nextTimer = setTimeout(showNext, 700)
+      return void nextTimer.unref?.()
+    }
+    results.shift().show()
+    if (results.length) nextTimer = setTimeout(showNext, 5000)
+  }
+  function dropBack() {
+    const had = behind.length
+    for (const { controller, mine } of behind) {
+      controller.abort(Error('stopped'))
+      settle(mine, 'stopped')
+    }
+    behind = []
+    results = []
+    return had
+  }
+  /** "وقفي كل حاجة" */
+  function stopAll() {
+    stop()
+    dropBack()
+    quiet()
+    say('all-off')
+  }
+
   function finish(mine, text, { ok, text: answer, items = [], answer: _, word: __, missing: ___, private: secret, ...rest }) {
     talk = [...recent(), { request: text.slice(0, 200), answer, items, at: Date.now(), ...(secret && { private: true }) }].slice(-4)
     // The window only gets numbers. What they lead to stays here.
@@ -633,11 +708,15 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       void listener.heard({ text, samples })
     },
   })
+  const routines = createRoutines({
+    directory, isFree: () => resting() && !scribe.active() && !tray.isLocked(),
+    run: (item) => void request(item.request, { via: item }),
+  })
   const working = () => ['thinking', 'running'].includes(task.phase)
   const resting = () => !job && !running && !working() && !['review', 'paused'].includes(task.phase) && !queue?.held
   const listener = createListener({
     isKnown,
-    phrases: () => phrasesFor(installed()),
+    phrases: () => [...routines.phrases(), ...phrasesFor(installed())],
     hearing: createHearing(brain, { mind, context: () => context() }),
     useCloud: () => settings.get().cloud,
     needName: () => settings.get().needName,
@@ -741,6 +820,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   function quiet() {
     if (scribe.stop('asked') || radio.stop()) return changed()
     if (watcher.stop()) return say('watch-off')
+    if (dropBack()) return say('back-off')
     board.clear()
     changed()
   }
@@ -952,6 +1032,7 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       return { ...view(), glass: appWindow.glass(), bounds: appWindow.bounds() }
     },
     'set-key': setKey,
+    battery: ({ percent, charging } = {}) => (Number.isFinite(percent) ? routines.battery(percent, charging === true) : undefined),
     'remove-key': (account) => ACCOUNTS.includes(account) && removeKey(account),
     'check-key': (account) => ACCOUNTS.includes(account) && checkKey(account),
     'key-page': (provider) => Object.hasOwn(SERVICES, provider) && shell.openExternal(SERVICES[provider].page),
@@ -1062,6 +1143,8 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
         void brain.warm()
         void engine.refreshApps()
         reminders.check()
+        // "أول ما الجهاز يفتح" means the computer, not Natta after an update.
+        setTimeout(() => routines.begin({ fresh: argv.includes('--at-login') || uptime() < 6 * 60 }), 6000).unref?.()
         void syncKeys()
       }, 1500).unref?.()
     },
@@ -1069,6 +1152,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       quitting = true
       listener.cancel()
       dropJob()
+      dropBack()
+      routines.stop()
+      clearTimeout(nextTimer)
       scribe.stop()
       watcher.stop()
       radio.stop()

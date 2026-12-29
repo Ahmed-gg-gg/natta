@@ -5,6 +5,12 @@ import { ICONS } from './icons.mjs'
 import { createMic } from './mic.mjs'
 
 const bridge = window.natta
+// "لما البطارية توصل ٢٠٪": only a page can read the battery without starting another program.
+navigator.getBattery?.().then((battery) => {
+  const tell = () => bridge.call('battery', { percent: Math.round(battery.level * 100), charging: battery.charging })
+  for (const change of ['levelchange', 'chargingchange']) battery.addEventListener(change, tell)
+  tell()
+}, () => {})
 const WINDOW = 480
 const TOP = 8
 const WIDTH = { pill: 176, wide: 324, card: 408 }

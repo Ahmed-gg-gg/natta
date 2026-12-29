@@ -70,7 +70,8 @@ export function faceOf({ view, open = false, speaking = false, now = Date.now(),
   }
   const quiet = !mic.on || mic.locked || ['blocked', 'missing', 'busy', 'silent'].includes(mic.state) || view.ears === 'missing'
   // What goes on by itself while she waits.
-  const title = view.watching?.why ? `${view.watching.chat} محتاجك` : view.watching ? `بتابع ${view.watching.chat}` : view.radio ? `♪ ${view.radio}` : 'نطّة'
-  return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title, quiet, busy: Boolean(view.watching || view.radio), key: 'idle' }
+  const behind = view.back ?? []
+  const title = behind.length > 1 ? `شغالة على ${behind.length}` : behind.length ? doingText(behind[0].doing ?? { stage: 'later' }) : view.watching?.why ? `${view.watching.chat} محتاجك` : view.watching ? `بتابع ${view.watching.chat}` : view.radio ? `♪ ${view.radio}` : 'نطّة'
+  return { kind: !quiet && speaking ? 'speaking' : 'idle', size: 'pill', title, quiet, busy: Boolean(behind.length || view.watching || view.radio), key: 'idle' }
 }
 

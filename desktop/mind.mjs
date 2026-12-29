@@ -3,6 +3,7 @@
 // picture, so it takes about a second. Everything it returns is checked here before it is done.
 import { browserNamed } from './browser-history.mjs'
 import { MESSENGERS } from './messenger.mjs'
+import { readWhen } from './routines.mjs'
 import { asciiDigits } from '../src/arabic.mjs'
 import { BrainError, parseAnswer } from './brain.mjs'
 import { nowText } from './region.mjs'
@@ -59,6 +60,8 @@ export const mindPrompt = (region) => [
   '{"do":"crypto","coin":"bitcoin"}, {"do":"holidays"} the next public holidays, {"do":"games"} paid games that are free now, {"do":"quran","ayah":"2:255"} the exact words and the meaning of a verse, {"do":"radio","name":"...","english":"..."} plays a radio station.',
   '{"do":"api","url":"https://...","goal":"..."} Reads data from a free public service that needs no key, only when you know its exact GET address for this question: countries, books, films, space, words, earthquakes. goal: what they want to know.',
   '{"do":"remind","minutes":30,"text":"..."} or {"do":"remind","at":"2026-12-28T18:00","text":"..."} A reminder, an alarm or a timer.',
+  '{"do":"routine","say":"وضع الشغل","request":"..."} Keeps a command of their own: the words they will say, and in "request" everything it does, as they would ask you. To run by itself instead: "say":"" and "when":{"time":"09:00","days":[]} (0 is Sunday, no days is every day), {"start":true} when the computer starts or {"battery":20}. {"do":"routines"} shows them.',
+  '{"do":"remember","text":"..."} Keeps a fact about them when they ask for it. {"do":"memories"} what you remember. {"do":"forget","about":"..."}. {"do":"list","op":"add|take|show|drop","name":"الطلبات","items":["..."]} their shopping and to-do lists. {"do":"brief"} their day in one card: weather, prayers, reminders, dollar.',
   '{"do":"file","name":"...","also":["..."],"kind":"any|document|pdf|image|video|audio|folder","newest":false} Finds a file of theirs and opens it. also: other names it may have, in Arabic and English. newest is true only for the last one downloaded or saved; then name can be "".',
   '{"do":"install","name":"VLC","id":"VideoLAN.VLC"} Downloads and installs a program. id: its winget package id when you know it, otherwise "".',
   '{"do":"system","op":"..."} One of: ' + SYSTEM_OPS.join(', ') + '. Only when they ask for exactly that.',
@@ -118,6 +121,17 @@ const READ = {
   },
   app: (it) => (line(it.name, 80) && !/[/\\]/.test(it.name) ? { name: line(it.name, 80) } : null),
   history: (it) => ({ browser: browserNamed(String(it.browser ?? '')), what: ['file', 'video'].includes(it.what) ? it.what : 'page', query: line(it.query, 80) }),
+  routine: (it) => (line(it.request, 600) && (line(it.say, 60) || readWhen(it.when)) ? { say: readWhen(it.when) ? '' : line(it.say, 60), request: line(it.request, 600), when: readWhen(it.when) } : null),
+  routines: () => ({}),
+  remember: (it) => (line(it.text, 160) ? { text: line(it.text, 160) } : null),
+  memories: () => ({}),
+  forget: (it) => ({ about: line(it.about, 80) }),
+  list(it) {
+    const items = [it.items].flat().map((item) => line(item, 80)).filter(Boolean).slice(0, 40)
+    const op = ['add', 'take', 'drop'].includes(it.op) ? it.op : 'show'
+    return ['add', 'take'].includes(op) && !items.length ? null : { op, name: line(it.name, 40).replace(/^قايم[ةه] /, ''), items }
+  },
+  brief: () => ({}),
   meeting: (it) => (['zoom', 'meet', 'teams'].includes(it.app) ? { app: it.app, ...(it.mic === 'off' && { mic: 'off' }), ...(it.camera === 'off' && { camera: 'off' }) } : null),
   message: (it) => (line(it.to, 60) && text(it.text, 3000) ? { app: Object.hasOwn(MESSENGERS, it.app) ? it.app : 'whatsapp', to: line(it.to, 60), text: String(it.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 3000) } : null),
   write: (it) => (text(it.text, 6000) ? { text: String(it.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 6000) } : null),
@@ -223,7 +237,7 @@ const honest = (steps, request) => (HAS_NUMBER.test(asciiDigits(request)) ? step
 
 export function createMind({ brain, region, now = () => new Date() }) {
   const system = mindPrompt(region)
-  const context = ({ front = '', last = [], watching = null } = {}) => ({ now: nowText(region, now()), ...(front && { window: front.slice(0, 80) }), ...(watching && { watching }), ...(last.length && { last }) })
+  const context = ({ front = '', last = [], watching = null, knows = [] } = {}) => ({ now: nowText(region, now()), ...(knows.length && { they_told_you: knows.slice(-25) }), ...(front && { window: front.slice(0, 80) }), ...(watching && { watching }), ...(last.length && { last }) })
   return {
     /** What to do for this request. */
     async decide(request, { signal, ...rest } = {}) {

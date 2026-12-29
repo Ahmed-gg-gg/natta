@@ -3,6 +3,7 @@
 import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
 import { browserAddress, parseAppCommand } from './fast.mjs'
 import { meetingSteps } from './meeting-words.mjs'
+import { JOBS, ownSteps } from './own-words.mjs'
 import { arabicDuration, parseSystemCommand } from './system-commands.mjs'
 
 const DAY = '(?<day>النهارده|انهارده|اليوم|دلوقتي|الليله|بكره|بكرا|بكرة|بعد بكره|بعد بكرا)'
@@ -95,6 +96,14 @@ function reminder(command, now) {
   return time ? [{ do: 'remind', at: local(time), text }] : null
 }
 const two = (n) => String(n).padStart(2, '0')
+/** "الساعة ٩ الصبح" anywhere in simplified words, as "09:00", and where it stands. */
+function timeIn(said, now) {
+  const found = AT.map((pattern) => pattern.exec(said)).find(Boolean)
+  if (!found) return null
+  // Without a part of the day a time for every day is meant as people live: nine is the morning, five the afternoon.
+  const at = clock(found.groups, 1, now)
+  return at ? { time: `${two(at.getHours())}:${two(at.getMinutes())}`, from: found.index, to: found.index + found[0].length } : null
+}
 const local = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
 
 // ---- a word between people ---------------------------------------------------------------------
@@ -183,8 +192,9 @@ function everyday(text, { now = Date.now(), items = [] }) {
     if (item?.url) return [{ do: 'open', url: item.url }]
     if (item?.path) return [{ do: 'open-file', path: item.path, name: item.name ?? '' }]
   }
+  if (JOBS.test(said) || JOBS.test(whole)) return [{ do: 'jobs' }]
   if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
-  const meeting = meetingSteps(text) ?? reopen(said)
+  const meeting = meetingSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
   if (meeting) return meeting
   for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
   if (!SECOND.test(said)) {

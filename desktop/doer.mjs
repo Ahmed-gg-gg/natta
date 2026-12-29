@@ -7,6 +7,7 @@ import { BROWSERS, choose } from './browser-history.mjs'
 import { documentName, wordDocument } from './docx.mjs'
 import { firstVideo } from './facts.mjs'
 import { runsSomething } from './find-files.mjs'
+import { isSecret } from './memory.mjs'
 import { calculate, SEARCH_SITES } from './mind.mjs'
 import { nowText } from './region.mjs'
 import { answerFromData } from './research.mjs'
@@ -55,6 +56,16 @@ const day = (at, now) => {
   return ['النهارده', 'بكرة', 'بعد بكرة'][days] ?? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(a)
 }
 export const clockText = (at) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(new Date(at))
+const DAY_NAMES = ['الحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت']
+/** "كل يوم الساعة ٩ ص", "كل جمعة", "أول ما الجهاز يفتح" */
+export function whenText(when) {
+  if (!when) return ''
+  if (when.start) return 'أول ما الجهاز يفتح'
+  if (when.battery) return `لما البطارية توصل ${when.battery}%`
+  const [hours, minutes] = when.time.split(':').map(Number)
+  const at = clockText(new Date(2026, 0, 1, hours, minutes))
+  return `${when.days.length ? 'كل ' + when.days.map((day) => DAY_NAMES[day]).join(' و') : 'كل يوم'} الساعة ${at}`
+}
 const length = (ms) => {
   const minutes = Math.round(ms / 60_000)
   if (ms < 90_000) return ms < 60_000 ? `${Math.round(ms / 1000)} ثانية` : 'دقيقة'
@@ -68,7 +79,7 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
-  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, message, browserHistory, openIn,
+  make, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, message, browserHistory, openIn, routines, memory, jobs = () => [],
   pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   const done = (text, more = {}) => ({ ok: true, text, ...more })
@@ -97,12 +108,13 @@ export function createDoer({
       const value = calculate(expression)
       return done(`${show(value)}${unit ? ' ' + unit : ''}`, { answer: true })
     },
-    async research(step, { request, signal, tell }) {
+    async research(step, { request, signal, tell, calm }) {
       const found = await research({ request, ...step }, { signal, onStep: ({ stage, site }) => tell(stage, { site }) })
       const items = [found.best, ...found.others].filter(Boolean)
       // They asked to see the thing in the shops, so its pages open: the best one last, on top.
       if (openPages() && ['product', 'place'].includes(step.kind)) {
         const pages = items.filter(({ url }) => url).slice(0, 3)
+        await calm()
         for (const { url } of pages.toReversed()) await openUrl(url, signal).catch(() => signal?.throwIfAborted())
       }
       return { ok: found.outcome === 'success', text: found.text, answer: true, best: found.best, others: found.others, points: found.points, sources: found.sources, items }
@@ -162,6 +174,69 @@ export function createDoer({
       const { ok, text: said } = await message({ app, to, text: text.replaceAll('{link}', link) }, { signal, tell })
       return ok ? done(said) : failed(said)
     },
+    // ---- the person's own commands, what she remembers, lists ----
+    routine({ say, request, when }) {
+      const item = routines.add({ say, request, when: when ?? null })
+      if (!item) return failed('مفهمتش الأمر. قول مثلًا: لما أقول وضع الشغل، افتحي زوم وكروم.')
+      if (say) return done(`حفظته. لما تقول «${say}» هعمله على طول`)
+      return done(`حفظته. ${whenText(item.when)} هعمله لوحدي`)
+    },
+    routines() {
+      const list = routines.list()
+      if (!list.length) return done('لسه معملتش أوامر خاصة بيك.', { answer: true, points: ['قول: لما أقول وضع الشغل، افتحي زوم وكروم ووطي الصوت.', 'أو: كل يوم الساعة ٩ الصبح، قولي لي الجو.'] })
+      return done(list.length === 1 ? 'عندك أمر واحد:' : `أوامرك (${list.length}):`, { answer: true, points: list.slice(0, 8).map((item) => `${item.say ? `«${item.say}»` : whenText(item.when)}: ${item.request}`), others: [{ name: 'افتح صفحة أوامري', page: 'mine' }] })
+    },
+    'routine-remove'({ say }) {
+      return routines.remove(say) ? done(`مسحت أمر «${say}»`) : failed(`مفيش أمر اسمه «${say}».`)
+    },
+    remember({ text }) {
+      if (isSecret(text)) return failed('مش بحفظ كلمات سر ولا أرقام كروت، عشان أمانك.')
+      return memory.remember(text) ? done('حفظتها، ومش هنساها') : failed('مفهمتش أفتكر إيه.')
+    },
+    memories() {
+      const facts = memory.facts()
+      return facts.length ? done('اللي فاكراه عنك:', { answer: true, points: facts.slice(-10).toReversed(), others: [{ name: 'افتح صفحة أوامري', page: 'mine' }] }) : done('لسه مقولتليش حاجة أفتكرها. قول: افتكري إن…', { answer: true })
+    },
+    forget({ about }) {
+      const count = memory.forget(about)
+      return done(count ? (about ? 'نسيتها' : 'نسيت كل حاجة قلتهالي') : 'مش فاكرة حاجة زي دي أصلًا.')
+    },
+    list({ op, name, items }) {
+      const lines = (list) => list.items.map((item) => item)
+      if (op === 'add') {
+        const list = memory.addTo(name, items)
+        return done(`ضفت ${items.join(' و')} لقايمة ${list.name}. بقى فيها ${list.items.length}`)
+      }
+      if (op === 'take') {
+        const list = memory.takeFrom(name, items)
+        return !list ? failed('مش لاقية القايمة دي.') : list.taken.length ? done(`شلت ${list.taken.join(' و')}. ${list.items.length ? `فاضل ${list.items.length}` : 'القايمة فضيت'}`) : failed(`${items.join(' و')} مش في القايمة.`)
+      }
+      if (op === 'drop') {
+        const list = memory.dropList(name)
+        return list ? done(`مسحت قايمة ${list.name}`) : failed('مش لاقية القايمة دي.')
+      }
+      const list = memory.list(name)
+      if (!list) return done(name ? `مفيش قايمة اسمها ${name}.` : 'معندكش قوايم لسه. قول: ضيفي لبن وعيش لقايمة الطلبات.', { answer: true })
+      return done(list.items.length ? `قايمة ${list.name}:` : `قايمة ${list.name} فاضية.`, { answer: true, points: lines(list) })
+    },
+    /** One look at the day. Whatever cannot be reached is left out. */
+    async brief(_, { signal, tell }) {
+      tell('brief')
+      const short = AbortSignal.any([AbortSignal.timeout(7000), ...(signal ? [signal] : [])])
+      const team = /(?:بشجع|اشجع|أشجع|فريقي) (?:نادي |فريق )?(?:ال)?(?<team>اهلي|أهلي|زمالك)/.exec(memory.facts().join(' . '))?.groups.team
+      const asked = [facts.weather({ place: '', day: 0 }, { signal: short }), facts.prayer({ name: '', place: '' }, { signal: short }), facts.money({ from: 'USD', to: 'EGP', amount: 1 }, { signal: short }),
+        ...(team ? [facts.football({ what: 'match', team: /زمالك/.test(team) ? 'Zamalek' : 'Al Ahly' }, { signal: short })] : [])]
+      const found = (await Promise.all(asked.map((one) => Promise.resolve(one).catch(() => null)))).filter((it) => it?.ok).map(({ text }) => text)
+      signal?.throwIfAborted()
+      const today = reminders.list().filter(({ at }) => new Date(at).toDateString() === new Date(now()).toDateString())
+      const list = memory.list()
+      const points = [
+        ...(today.length ? [`عندك ${today.length === 1 ? 'تذكير' : today.length + ' تذكيرات'}: ${today.slice(0, 4).map(({ at, text }) => `${clockText(at)}${text ? ' ' + text : ''}`).join('، ')}`] : ['مفيش تذكيرات النهارده']),
+        ...found, ...(list?.items.length ? [`قايمة ${list.name}: ${list.items.slice(0, 6).join('، ')}`] : []),
+      ]
+      const date = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(now()))
+      return done(`النهارده ${date}:`, { answer: true, points })
+    },
     /** What was open last in a browser. It is found on this computer and stays there. */
     async history({ browser, what, query }, { signal }) {
       const pages = await browserHistory.pages(browser)
@@ -187,27 +262,32 @@ export function createDoer({
       return typed ? done('كتبتها، ومنسوخة كمان لو عايزها في مكان تاني') : done('كتبتها ونسختها. الصقها في المكان اللي عايزه', { answer: true, message: text })
     },
     /** One new file, written in one go: a presentation, a report, a table, a page, a game. */
-    async make(step, { request, signal, tell }) {
+    async make(step, { request, signal, tell, calm }) {
       const { text, name } = await make(step, { request, signal, tell })
       const { path } = await saveFile(name, step.kind, text)
+      await calm()
       await openPath(path)
       return done(step.kind === 'html' ? `خلصت «${name}» وفتحتها لك` : `${MADE[step.kind]} «${name}» جاهز، وفتحته لك`, { items: [{ name, path }] })
     },
     /** A whole job on the person's own files, step by step. */
-    async files({ goal }, { request, signal, tell, only }) {
+    async files({ goal }, { request, signal, tell, only, calm }) {
       tell('files')
       const { ok, text, open, changed } = await filesAgent.work(goal, { request: only ? request : goal, signal, tell: (note) => tell('files', { name: note }) })
-      if (open) await openPath(open)
+      if (open) {
+        await calm()
+        await openPath(open)
+      }
       return { ok, text, answer: true, ...(changed && { points: ['لو مش عاجبك، قول «رجّعي اللي عملتيه».'] }), ...(open && { items: [{ name: open.split(/[\\/]/).at(-1), path: open }] }) }
     },
     async 'files-undo'() {
       const count = await filesAgent.undo()
       return count ? done('رجّعت كل حاجة زي ما كانت') : failed('مفيش حاجة أرجّعها.')
     },
-    async picture({ english, name }, { signal, tell }) {
+    async picture({ english, name }, { signal, tell, calm }) {
       tell('paint')
       const bytes = await paint(english, { signal })
       const { path } = await saveFile(name || 'صورة نطّة', 'jpg', bytes)
+      await calm()
       await openPath(path)
       return done(`رسمت «${name || 'الصورة'}» وحفظتها في الصور`, { items: [{ name: name || 'صورة نطّة', path }] })
     },
@@ -271,6 +351,11 @@ export function createDoer({
       return name ? done(`شغّلت ${name}. قول «وقفي الراديو» لما تخلص`) : failed(`مش لاقية إذاعة ${step.name || step.english} شغالة دلوقتي.`)
     },
     'radio-stop': () => done(radio.stop() ? 'وقفت الراديو' : 'الراديو مش شغال أصلًا.'),
+    /** What goes on in the background right now. */
+    jobs() {
+      const list = jobs()
+      return list.length ? done(list.length === 1 ? 'شغالة على حاجة واحدة:' : `شغالة على ${list.length} حاجات:`, { answer: true, points: list }) : done('مش شغالة على حاجة دلوقتي. أؤمرني.', { answer: true })
+    },
     abilities: () => done('بعرف أعمل حاجات كتير. دي أهمها:', { answer: true, points: ABILITIES.map(({ short }) => short), others: [{ name: 'شوف كل حاجة بالأمثلة', page: 'can' }] }),
     weather: (step, options) => fact('weather', 'weather', step, options),
     money: (step, options) => fact('money', 'money', step, options),
@@ -361,7 +446,7 @@ export function createDoer({
    * @param {object[]} steps
    * @param {{request: string, signal?: AbortSignal, tell?: (stage: string, data?: object) => void, ask?: (question: object) => Promise<boolean>}} options
    */
-  return async function perform(steps, { request, signal, tell = () => {}, ask = async () => false }) {
+  return async function perform(steps, { request, signal, tell = () => {}, ask = async () => false, onStep = () => {}, calm = async () => {} }) {
     const said = []
     let before = null
     let last = null
@@ -369,6 +454,7 @@ export function createDoer({
     for (let i = 0; i < steps.length; i++) {
       signal?.throwIfAborted()
       const step = steps[i]
+      onStep(steps.slice(i))
       // "افتحي زوم وكروم وإيدج على آخر صفحة": all of them at once. When something else follows, the last one
       // waits for its turn, because that needs it in front.
       let end = i
@@ -377,7 +463,7 @@ export function createDoer({
       if (end - i > 1) {
         const all = await Promise.all(steps.slice(i, end).map(async (one) => {
           try {
-            return await run[one.do](one, { request, signal, tell, ask, before: null, only: false })
+            return await run[one.do](one, { request, signal, tell, ask, calm, before: null, only: false })
           } catch (error) {
             signal?.throwIfAborted()
             return failed(`${one.name ?? 'حاجة منهم'} مفتحش.`, { error })
@@ -393,7 +479,7 @@ export function createDoer({
         continue
       }
 try {
-        last = await run[step.do](step, { request, signal, tell, ask, before, next: steps[i + 1], only: steps.length === 1 })
+        last = await run[step.do](step, { request, signal, tell, ask, calm, before, next: steps[i + 1], only: steps.length === 1 })
       } catch (error) {
         signal?.throwIfAborted()
         // The meeting is there even when no model can look at the chat right now, and that is said.
