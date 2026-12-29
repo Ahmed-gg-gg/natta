@@ -79,6 +79,7 @@ export function createCapture({ electron, root, testSound = '', platform = proce
 
   let filming = null
   let hearing = null
+  let noticing = null
   return {
     filming: () => (filming ? { since: filming.since } : null),
     /** @param {(kind: 'mp4'|'webm') => string} place where the film goes. @returns {Promise<{path: string}>} */
@@ -136,6 +137,21 @@ export function createCapture({ electron, root, testSound = '', platform = proce
       return true
     },
     hearing: () => Boolean(hearing),
+    /** Only how loud the computer is, for "لما الفيلم يخلص". Nothing of the sound itself is kept. */
+    ear: {
+      async open() {
+        noticing?.close()
+        const mine = (noticing = await page())
+        const works = await mine.run(`window.hear(${testSound ? JSON.stringify(pathToFileURL(testSound).href) : ''})`).catch(() => false)
+        if (!works) this.close()
+        return works
+      },
+      level: async () => (noticing ? noticing.run('window.loudness()') : 0),
+      close() {
+        noticing?.close()
+        noticing = null
+      },
+    },
     deaf() {
       const mine = hearing
       hearing = null
@@ -147,6 +163,7 @@ export function createCapture({ electron, root, testSound = '', platform = proce
     },
     close() {
       this.deaf()
+      this.ear.close()
       if (filming) clearInterval(filming.timer), filming.close()
       filming = null
     },

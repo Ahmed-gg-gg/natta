@@ -55,6 +55,8 @@ window.hear = async (file) => {
   await sound.resume()
   return true
 }
+/** The loudest moment since the last time, and nothing else. */
+window.loudness = () => window.heard().reduce((most, value) => Math.max(most, Math.abs(value)), 0)
 window.heard = () => {
   const all = new Float32Array(kept)
   let at = 0

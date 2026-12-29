@@ -1311,8 +1311,25 @@ Object.assign(parts, {
     await ask(island, 'امسحي أمر وضع التجربة')
     await shows(island, /مسحت أمر/)
     assert.deepEqual(strangers, [], 'no model is needed for this')
+
+    // "لما التحميل يخلص …": a half finished file stands in the folder for downloads, and then it is gone.
+    const downloads = await app.evaluate(({ app }) => app.getPath('downloads'))
+    mkdirSync(downloads, { recursive: true })
+    const part = join(downloads, 'Unconfirmed 4711.crdownload')
+    writeFileSync(part, 'x')
+    try {
+      await ask(island, 'لما التحميل يخلص اعملي تايمر دقيقتين')
+      await shows(island, /لما التحميل يخلص/)
+      await until('the island says what she waits for', async () => /مستنية التحميل/.test((await shape(island)).text), 15_000)
+      assert.equal((await view()).timer, null)
+    } finally {
+      rmSync(part, { force: true })
+    }
+    await until('the timer began by itself', async () => (await view()).timer, 15_000)
+    await ask(island, 'الغي التايمر')
+    await until('no timer any more', async () => !(await view()).timer)
     decide = (request) => [{ do: 'screen', goal: request }]
-    passed('A command of their own ran by voice, a list was kept, a fact was remembered and a password was not')
+    passed('A command of their own ran by voice, a list was kept, a fact was remembered, a password was not, and she waited for the end of a download')
   },
 
   // ---- What goes on right now: subtitles, minutes, a film, numbers, windows side by side, a timer, colours --------

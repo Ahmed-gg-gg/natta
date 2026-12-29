@@ -37,6 +37,8 @@ function isIts(name, { title = '', process = '' }) {
   return last === wanted || last === own
 }
 
+// A name like this can only be given once in a process, however often the functions are asked for.
+let monitorProc = null
 export function windowsApi() {
   const koffi = createRequire(import.meta.url)('koffi')
   const user = koffi.load('user32.dll')
@@ -68,7 +70,7 @@ export function windowsApi() {
   const outer = user.func('int GetWindowRect(uintptr_t, void *)')
   const monitorOf = user.func('uintptr_t MonitorFromWindow(uintptr_t, uint32_t)')
   const monitorInfo = user.func('int GetMonitorInfoW(uintptr_t, void *)')
-  const monitorProc = koffi.proto('int __stdcall NattaMonitorProc(uintptr_t, uintptr_t, void *, intptr_t)')
+  monitorProc ??= koffi.proto('int __stdcall NattaMonitorProc(uintptr_t, uintptr_t, void *, intptr_t)')
   const monitors = user.func('EnumDisplayMonitors', 'int', ['uintptr_t', 'void *', koffi.pointer(monitorProc), 'intptr_t'])
   const four = (buffer, from = 0) => [0, 4, 8, 12].map((i) => buffer.readInt32LE(from + i))
   const workArea = (monitor) => {

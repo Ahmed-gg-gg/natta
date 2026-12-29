@@ -90,7 +90,7 @@ const length = (ms) => {
  */
 export function createDoer({
   region, brain, research, facts, reader, reminders, findFiles, installer, saveDocument, openUrl, openApp, openPath, showPath, system, paste, copy, picture, front = () => '', screen, now = Date.now, openPages = () => true,
-  maker, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, memory, jobs = () => [],
+  maker, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, after, memory, jobs = () => [],
   send = async () => {}, listening, capture, care, numbers, arrange, colour = () => {}, pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
   /** "يوم الأحد الساعة ٦": a model counts the days wrongly now and then. What was some days ago is meant for the next week. */
@@ -242,6 +242,15 @@ export function createDoer({
       if (!item) return failed('مفهمتش الأمر. قول مثلًا: لما أقول وضع الشغل، افتحي زوم وكروم.')
       if (say) return done(`حفظته. لما تقول «${say}» هعمله على طول`)
       return done(`حفظته. ${whenText(item.when)} هعمله لوحدي`)
+    },
+    /** "لما التحميل يخلص اقفلي الجهاز": once, and in the background until then. */
+    async after({ what, name, request }, { signal, away }) {
+      const thing = { download: 'التحميل', sound: 'الصوت', meeting: 'الميتنج' }[what] ?? name
+      const it = await after.begin(what, name, signal)
+      if (!it) return failed({ download: 'مش شايفة حاجة بتنزل دلوقتي. ابدأ التحميل وقول لي تاني.', sound: 'مش سامعة حاجة شغالة على الجهاز دلوقتي. شغّلها وقول لي تاني.', meeting: 'مش شايفة ميتنج شغال دلوقتي.' }[what] ?? `«${name}» مش مفتوح دلوقتي.`)
+      away(`تمام. لما ${thing} يخلص: ${request}`, { stage: 'after', name: thing })
+      await it.over(signal)
+      return done(`${thing} خلص`, { then: request })
     },
     routines() {
       const list = routines.list()
@@ -682,7 +691,7 @@ export function createDoer({
    * @param {object[]} steps
    * @param {{request: string, signal?: AbortSignal, tell?: (stage: string, data?: object) => void, ask?: (question: object) => Promise<boolean>}} options
    */
-  return async function perform(steps, { request, signal, tell = () => {}, ask = async () => false, onStep = () => {}, calm = async () => {} }) {
+  return async function perform(steps, { request, signal, tell = () => {}, ask = async () => false, onStep = () => {}, calm = async () => {}, away = () => {} }) {
     const said = []
     let before = null
     let last = null
@@ -699,7 +708,7 @@ export function createDoer({
       if (end - i > 1) {
         const all = await Promise.all(steps.slice(i, end).map(async (one) => {
           try {
-            return await run[one.do](one, { request, signal, tell, ask, calm, before: null, only: false })
+            return await run[one.do](one, { request, signal, tell, ask, calm, away, before: null, only: false })
           } catch (error) {
             signal?.throwIfAborted()
             return failed(`${one.name ?? 'حاجة منهم'} مفتحش.`, { error })
@@ -714,8 +723,8 @@ export function createDoer({
         i = end - 1
         continue
       }
-try {
-        last = await run[step.do](step, { request, signal, tell, ask, calm, before, next: steps[i + 1], only: steps.length === 1 })
+      try {
+        last = await run[step.do](step, { request, signal, tell, ask, calm, away, before, next: steps[i + 1], only: steps.length === 1 })
       } catch (error) {
         signal?.throwIfAborted()
         // The meeting is there even when no model can look at the chat right now, and that is said.

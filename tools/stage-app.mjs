@@ -174,6 +174,7 @@ const sources = {
     'files-agent.mjs',
     'find-files.mjs',
     'browser-history.mjs',
+    'after.mjs',
     'care.mjs',
     'hands.mjs',
     'keep.mjs',

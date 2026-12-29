@@ -48,6 +48,7 @@ import { createReader } from './reader.mjs'
 import { regionOf } from './region.mjs'
 import { createReminders } from './reminders.mjs'
 import { createResearch } from './research.mjs'
+import { createAfter } from './after.mjs'
 import { createRoutines } from './routines.mjs'
 import { createScribe } from './scribe.mjs'
 import { CHATS, createWatcher } from './watcher.mjs'
@@ -173,6 +174,14 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
     chat: createMessenger({ engine, hands, clipboard, nameOf: notebook.nameOf, nameIs: notebook.nameIs }), send: () => engine.strike([0x0d], [0x11]),
     browserHistory: createBrowserHistory({ platform, env, home: folder('home') }), openIn: engine.openIn, memory: notebook,
     routines: { add: (item) => routines.add(item), list: () => routines.list(), remove: (which) => routines.remove(which) },
+    after: createAfter({
+      windows: engine.windows, ear: capture.ear, everyMs: origins === ORIGINS ? 10_000 : 400,
+      folders: () => folders('downloads', 'desktop', 'videos', 'documents'),
+      awake: () => {
+        const id = electron.powerSaveBlocker.start('prevent-app-suspension')
+        return () => electron.powerSaveBlocker.stop(id)
+      },
+    }),
     jobs: () => behind.map(({ mine, stage }) => `${mine.text}${stage?.name ? ` · ${stage.name}` : ''}`),
     research: createResearch({ reader, brain, region }),
     facts: createFacts({ getJson: reader.json, region }),
@@ -410,6 +419,14 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
       const result = await doer(steps, {
         request: text, signal,
         onStep: (left) => (current.left = left),
+        // Waiting for the end of a film is no reason to keep the person waiting.
+        away(answer, stage) {
+          if (!alive() || current.back) return
+          toBack()
+          current.stage = stage
+          task = { phase: 'done', text: answer, at: Date.now() }
+          changed()
+        },
         // What was made in the background opens when the person is not in the middle of something else.
         calm: async () => {
           for (let i = 0; current.back && i < 120 && (job || running || working()); i++) await new Promise((next) => setTimeout(next, 500))
@@ -464,7 +481,9 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   }
   function finishBack(current, text, result) {
     behind = behind.filter((one) => one !== current)
-    results.push({ at: Date.now(), show: () => finish(current.mine, text, result) })
+    // "لما التحميل يخلص اقفلي الجهاز": now it is over.
+    const { then } = result
+    results.push({ at: Date.now(), show: then ? () => (settle(current.mine, 'done', result.text), void request(then, { via: { say: then } })) : () => finish(current.mine, text, result) })
     changed()
     showNext()
   }

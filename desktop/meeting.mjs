@@ -10,7 +10,7 @@ const MEET_CODE = /^meet\s*[-–—:]?\s*([a-z]{3}-[a-z]{4}-[a-z]{3})\b/i
 // A page about Zoom in a browser is not Zoom.
 const PAGE = /^(?:chrome|msedge|firefox|brave|opera|vivaldi)/i
 const isZoom = ({ process = '', title = '' }) => /^zoom/i.test(process) || (/^zoom(?: workplace)?(?: |$)/i.test(title) && !PAGE.test(process))
-const inMeeting = ({ title = '', process = '' }) => !PAGE.test(process) && /zoom meeting|اجتماع zoom|r[ée]union zoom|reuni[óo]n de zoom|zoom[- ]besprechung/i.test(title)
+export const inMeeting = ({ title = '', process = '' }) => !PAGE.test(process) && /zoom meeting|اجتماع zoom|r[ée]union zoom|reuni[óo]n de zoom|zoom[- ]besprechung/i.test(title)
 
 // Windows of Zoom that are no meeting.
 const OTHER = /^(?:zoom|zoom workplace.*|.*(?:audio|صوت|settings|update|sign in|login|chat|schedule).*)$/i
