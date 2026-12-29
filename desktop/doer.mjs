@@ -88,6 +88,12 @@ export function createDoer({
   maker, saveFile, filesAgent, paint, board, watch, radio, selection, meeting, chat, browserHistory, openIn, routines, memory, jobs = () => [],
   send = async () => {}, listening, capture, care, numbers, arrange, colour = () => {}, pause = (ms) => new Promise((next) => setTimeout(next, ms)),
 }) {
+  /** "يوم الأحد الساعة ٦": a model counts the days wrongly now and then. What was some days ago is meant for the next week. */
+  const coming = (at) => {
+    let time = new Date(at).getTime()
+    if (time <= now() && now() - time < 7 * 86_400_000) time += (now() - time < 86_400_000 && new Date(time).toDateString() === new Date(now()).toDateString() ? 1 : 7) * 86_400_000
+    return time
+  }
   const done = (text, more = {}) => ({ ok: true, text, ...more })
   const failed = (text, more = {}) => ({ ok: false, text, ...more })
 
@@ -218,7 +224,7 @@ export function createDoer({
     /** An appointment in the calendar of Google, and a reminder here that does not need it. */
     async event({ title, at, minutes, place }, { signal, tell }) {
       tell('event')
-      const start = new Date(at).getTime()
+      const start = coming(at)
       if (!(start > now())) return failed('الميعاد ده فات. قول لي وقت لسه جاي.')
       const stamp = (time) => new Date(time).toISOString().replace(/[-:]|\.\d{3}/g, '')
       reminders.add({ at: Math.max(now() + 5000, start - 15 * 60_000), text: `بعد شوية: ${title}` })
@@ -567,7 +573,7 @@ export function createDoer({
     gold: (step, options) => fact('gold', 'money', step, options),
     prayer: (step, options) => fact('prayer', 'prayer', step, options),
     remind({ minutes, at, text, timer }) {
-      const time = minutes ? now() + minutes * 60_000 : new Date(at).getTime()
+      const time = minutes ? now() + minutes * 60_000 : coming(at)
       const item = Number.isFinite(time) && time > now() ? reminders.add({ at: time, text, timer }) : null
       if (!item) return failed('الميعاد ده فات. قول لي وقت لسه جاي.')
       if (timer) return done(`التايمر بدأ: ${length(time - now()) || 'ثواني'}`)

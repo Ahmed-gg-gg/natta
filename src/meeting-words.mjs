@@ -73,3 +73,44 @@ export function meetingSteps(text) {
   const spoken = to && new RegExp(`(?:^|\\s)(?:ل|إلى|الى)\\s?(${to.split(' ').map((word) => [...word].map((c) => ({ ا: '[اأإآ]', ي: '[يى]', ه: '[هة]' })[c] ?? c).join('[\\u064b-\\u0652]*')).join('\\s+')})(?=$|[\\s،,.])`, 'u').exec(String(text))?.[1]
   return [{ do: 'meeting', app }, ...(to ? [{ do: 'message', app: 'whatsapp', to: spoken ?? to, text: '{link}' }] : [])]
 }
+
+const APPS = { واتساب: 'whatsapp', واتس: 'whatsapp', وتساب: 'whatsapp', whatsapp: 'whatsapp', تليجرام: 'telegram', تلجرام: 'telegram', telegram: 'telegram', ماسنجر: 'messenger', messenger: 'messenger' }
+const PROGRAM = '(?:علي|ع|في|من) ?(?:ال)?(?<app>واتساب|واتس(?: اب)?|وتساب|whatsapp|تليجرام|تلجرام|telegram|ماسنجر|messenger)(?= |$)'
+const SAYS = '(?:و ?)?(?:قول(?:يلهم|يلها|يله|لهم|لها|له|هم|ها|ه|ي)?|رساله|كلمه|مكتوب فيها)'
+const TELL = [
+  // The name ends where the program is named, or where "إني" begins.
+  new RegExp(`^(?:ابعت|ارسل)(?:ي|لي)? (?:رساله )?(?:ل ?|الي )(?<to>[^ ]+(?: (?!علي |ع |في |من )[^ ]+){0,2}) ${PROGRAM} (?:${SAYS} )?(?:(?:ان|اني|انه|انها|انك) )?(?<text>(?! )(?!(?:ال)?(?:لينك|رابط|صوره|ملف|فيديو|عرض|قايمه|اخر)(?: |$)).+)$`, 'du'),
+  new RegExp('^(?:ابعت|ارسل)(?:ي|لي)? (?:رساله )?(?:ل ?|الي )(?<to>[^ ]+) (?:(?:و ?)?قول(?:ه|ها|له|لها|يله|يلها) )?(?:ان|اني|انه|انها) (?<text>.+)$', 'du'),
+]
+const CALL_NOW = new RegExp(`^(?:اتصل|كلم|رن)(?:ي|لي)? (?:(?:علي|ب|ل) ?)?(?<to>[^ ]+(?: (?!علي |ع |في |من |فيديو|صوت)[^ ]+){0,2}?)(?: (?<video>فيديو|صوت|مكالمه فيديو))?(?: ${PROGRAM})?(?: (?<late>فيديو))?$`, 'du')
+const READ_CHAT = [
+  new RegExp(`^(?:مين|ايه|فيه|وريني|شوف|شوفي)(?: (?:اللي )?)?(?:بعت(?:لي)?|كلمني|رسايل|رسايل جديده|جديد)(?: (?:جديده|جديد))?(?: ${PROGRAM})?$`, 'u'),
+  new RegExp(`^(?:اقر|اقرا|اقري|وريني|شوف|شوفي|ايه)(?:لي)? (?:اخر )?(?:رساله|رسايل|كلام) (?:من |مع |بتاعه |بتاع )?(?<from>[^ ]+(?: (?!علي |ع |في )[^ ]+)?)(?: ${PROGRAM})?$`, 'du'),
+  new RegExp(`^(?<from>[^ ]+) (?:بعت|بعتت|بعتلي|بعتتلي|كتب|كتبت|قال|قالت)(?:لي)? ايه(?: ${PROGRAM})?$`, 'du'),
+]
+// "ابعتي لكل الناس", "كلمي كلود": not a person in a chat program.
+const NOBODY = /^(?:كل|حد|الناس|كلود|claude|شات|جيميني|نفسي|ه|ها|هم|انا|لي|ايميل|فاكس)(?: |$)/
+
+/** A message, a call or a look at a chat, when the whole sentence says it. null for everything else. */
+export function chatSteps(text, readCommand) {
+  const command = readCommand(text)
+  const said = command.text
+  if (!said || /و ?(?:افتح|شغل|اقفل|اعمل|بعدين|بعد كده)/.test(said)) return null
+  const app = (found) => APPS[found.groups.app?.replace(/ .*/, '')] ?? 'whatsapp'
+  const own = (found, name) => command.original(...found.indices.groups[name]).trim()
+  for (const [i, pattern] of TELL.entries()) {
+    const found = pattern.exec(said)
+    if (!found || NOBODY.test(found.groups.to)) continue
+    // Two people, or a text that goes on with another job, are for the mind.
+    if (/(?:^| )و(?=\S)/.test(found.groups.to) || (i === 1 && found.groups.to.length < 3)) return null
+    return [{ do: 'message', app: app(found), to: own(found, 'to'), text: own(found, 'text') }]
+  }
+  const call = CALL_NOW.exec(said)
+  if (call && !NOBODY.test(call.groups.to) && call.groups.to.length > 2) return [{ do: 'call', app: app(call), to: own(call, 'to'), video: /فيديو/.test(call.groups.video ?? call.groups.late ?? '') }]
+  if (READ_CHAT[0].test(said)) return [{ do: 'chat-read', app: app(READ_CHAT[0].exec(said)), from: '' }]
+  for (const pattern of READ_CHAT.slice(1)) {
+    const found = pattern.exec(said)
+    if (found && !NOBODY.test(found.groups.from) && !/^(?:ال)?(?:خطا|شاشه|نظام|ويندوز|صفحه|دي|ده|جديده|جديد)$/.test(found.groups.from)) return [{ do: 'chat-read', app: app(found), from: own(found, 'from') }]
+  }
+  return null
+}

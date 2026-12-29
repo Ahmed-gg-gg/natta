@@ -3,7 +3,7 @@
 import { arabicNumber, hasArabic, normalizeArabic, readCommand } from './arabic.mjs'
 import { browserAddress, parseAppCommand } from './fast.mjs'
 import { liveSteps } from './live-words.mjs'
-import { meetingSteps } from './meeting-words.mjs'
+import { chatSteps, meetingSteps } from './meeting-words.mjs'
 import { JOBS, ownSteps } from './own-words.mjs'
 import { arabicDuration, parseSystemCommand } from './system-commands.mjs'
 
@@ -196,7 +196,7 @@ function everyday(text, { now = Date.now(), items = [] }) {
   }
   if (JOBS.test(said) || JOBS.test(whole)) return [{ do: 'jobs' }]
   if (CAN.test(whole) || CAN.test(said)) return [{ do: 'abilities' }]
-  const meeting = meetingSteps(text) ?? liveSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
+  const meeting = meetingSteps(text) ?? chatSteps(text, readCommand) ?? liveSteps(text) ?? ownSteps(text, { timeIn: (words) => timeIn(words, now) }) ?? reopen(said)
   if (meeting) return meeting
   for (const [pattern, step] of QUICK) if (pattern.test(said)) return [{ ...step }]
   if (!SECOND.test(said)) {

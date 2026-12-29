@@ -179,3 +179,17 @@ test('things she does by herself need no model to be understood', () => {
   for (const [text, step] of Object.entries(cases)) assert.deepEqual(quickIntent(text), [step], text)
   for (const text of ['بتعرفي تعملي كيكة؟', 'ارسمي لي صورة قطة', 'اكتبي رسالة لماما']) assert.equal(quickIntent(text), null, text)
 })
+
+test('said in Arabic and written in English, with orders about the text still in Arabic', async () => {
+  assert.deepEqual([startsWriting('اكتبي ورايا بالإنجليزي'), startsWriting('افتحي وورد واكتبي ورايا إنجليزي'), startsWriting('اكتبي ورايا')], [{ app: '', to: 'en' }, { app: 'word', to: 'en' }, { app: '' }])
+  assert.equal(startsWriting('اكتبي إيميل بالإنجليزي'), null)
+  const typed = []
+  const struck = []
+  const scribe = createScribe({ hear: async (_, guess) => guess, type: async (text) => void typed.push(text), strike: async (codes) => void struck.push(codes[0]), translate: async (text, to) => (text.includes('غلط') ? Promise.reject(Error('busy')) : `${to}:${text.length}`) })
+  scribe.start({ to: 'en' })
+  for (const text of ['السلام عليكم', 'سطر جديد', 'أنا تعبان النهارده', 'عنوان', 'جملة غلط', 'نقطة']) scribe.heard({ text, samples: null })
+  await scribe.idle()
+  assert.deepEqual(typed, ['en:12', 'en:18', '.'])
+  assert.deepEqual(struck, [0x0d, 0x31])
+  assert.equal(scribe.active(), true)
+})

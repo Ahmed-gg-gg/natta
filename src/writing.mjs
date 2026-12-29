@@ -7,10 +7,16 @@ const START = new RegExp(`^(?:(?:اكتب|اكتبي|اكتبيلي|اكتبلي
 const STOP = new RegExp(`^(?:نطه )?(?:خلاص|وقف|وقفي|كفايه|بطل|بطلي|خلصت|خلصنا|اقفل|اقفلي|انهي|بس|بلاش)(?: وضع)? ${WRITING}(?: خلاص)?$|^(?:نطه )(?:خلاص|وقف|وقفي|كفايه|بس|خلصت|خلصنا)$|^(?:خلاص|وقفي) يا نطه$`)
 const plain = (text) => normalizeArabic(text).replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim()
 
+const TONGUES = [['en', /(?:ال)?(?:انجليزي|انجليزيه|انكليزي|english)/], ['fr', /(?:ال)?(?:فرنساوي|فرنسي|فرنسيه)/], ['de', /(?:ال)?(?:الماني|المانيه)/], ['es', /(?:ال)?(?:اسباني|اسبانيه)/], ['it', /(?:ال)?(?:ايطالي|ايطاليه)/], ['tr', /(?:ال)?(?:تركي|تركيه)/]]
+// "اكتبي ورايا بالإنجليزي", "اكتبي ورايا وترجميه إنجليزي"
+const INTO = /(?: (?:و ?)?(?:ترجم|ترجمي|ترجميه|ترجمه|ترجمي الكلام|ترجميها))?(?: (?:ل ?|لل ?|الي |ب ?|بال ?))?(?:ال)?(?:انجليزي|انجليزيه|انكليزي|english|فرنساوي|فرنسي|فرنسيه|الماني|المانيه|اسباني|اسبانيه|ايطالي|ايطاليه|تركي|تركيه)(?= |$)/
 /** Where the words should go: "word", "powerpoint", "notepad" or the program in front. null: this is something else. */
 export function startsWriting(text) {
-  const said = plain(text).replace(/^(?:يا )?نطه /, '')
-  if (START.test(said) || START.test(commandText(text))) return { app: '' }
+  const all = plain(text).replace(/^(?:يا )?نطه /, '')
+  const to = INTO.test(all) ? TONGUES.find(([, name]) => name.test(all))?.[0] ?? '' : ''
+  const said = all.replace(INTO, '').trim()
+  const more = to ? { to } : {}
+  if (START.test(said) || (!to && START.test(commandText(text)))) return { app: '', ...more }
   // "افتحي وورد واكتبي ورايا", "اكتبي ورايا في الوورد"
   const APP = '(?<app>(?:ال)?(?:وورد|ورد|word|باور ?بوينت|بور ?بوينت|powerpoint|نوت ?باد|المفكره|مفكره|notepad))'
   const opened = new RegExp(`^(?:افتح|افتحي|افتحلي|افتحيلي) (?:برنامج )?${APP} (?:و ?|عشان |علشان )(?<rest>.+)$`).exec(said)
@@ -18,7 +24,7 @@ export function startsWriting(text) {
   const match = opened ?? inside
   if (!match || !START.test(match.groups.rest.trim())) return null
   const app = match.groups.app
-  return { app: /باور|بور|power/.test(app) ? 'powerpoint' : /نوت|مفكر|note/.test(app) ? 'notepad' : 'word' }
+  return { app: /باور|بور|power/.test(app) ? 'powerpoint' : /نوت|مفكر|note/.test(app) ? 'notepad' : 'word', ...more }
 }
 export const stopsWriting = (text) => STOP.test(plain(text))
 
@@ -41,6 +47,18 @@ const DO = [
   [/^(?:في النص|في الوسط|وسطيه|وسطي الكلام)$/, { keys: [0x45], held: [0x11] }],
   [/^(?:علي اليمين|يمين)$/, { keys: [0x52], held: [0x11] }],
   [/^(?:علي الشمال|شمال)$/, { keys: [0x4c], held: [0x11] }],
+  [/^(?:تحته خط|خط تحته|حطي خط تحته|اندر ?لاين)$/, { keys: [0x55], held: [0x11] }],
+  [/^(?:مايل|خط مايل|ايتاليك)$/, { keys: [0x49], held: [0x11] }],
+  [/^(?:حدد|حددي) (?:الكل|كله|كل حاجه|الكلام كله)$/, { keys: [0x41], held: [0x11] }],
+  [/^(?:حدد|حددي) (?:السطر|السطر ده|الجمله)$/, { keys: [0x24], held: [0x10] }],
+  [/^(?:حدد|حددي) (?:الكلمه|اخر كلمه)$/, { keys: [0x25], held: [0x11, 0x10] }],
+  [/^(?:عنوان|عنوان كبير|خليه عنوان|عنوان رئيسي)$/, { keys: [0x31], held: [0x11, 0x12] }],
+  [/^(?:عنوان فرعي|عنوان صغير)$/, { keys: [0x32], held: [0x11, 0x12] }],
+  [/^(?:كلام عادي|رجعي الكلام عادي|نص عادي|مش عنوان)$/, { keys: [0x4e], held: [0x11, 0x10] }],
+  [/^(?:نقاط|نقط|قايمه نقاط|اعملي نقاط|وقفي النقاط)$/, { keys: [0x4c], held: [0x11, 0x10] }],
+  [/^(?:صفحه جديده)$/, { keys: [0x0d], held: [0x11] }],
+  [/^(?:انسخ|انسخي)(?: (?:ده|الكلام))?$/, { keys: [0x43], held: [0x11], say: 'نسختها' }],
+  [/^(?:الصق|الصقي)(?: (?:ده|الكلام|هنا))?$/, { keys: [0x56], held: [0x11] }],
 ]
 
 /**
