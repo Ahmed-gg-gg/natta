@@ -63,12 +63,57 @@ export function createMaker({ brain, region, tryPage = null, now = () => new Dat
     return text
   }
 
+  /**
+   * Somebody hard to please looks at it, and it is improved until they are content or the rounds are over. A round
+   * has to work before it takes the place of the one before.
+   */
+  async function better(text, { request, goal, rounds, content, signal, tell, pictures }) {
+    const changes = []
+    let score = null
+    for (let round = 1; round <= rounds && pictures.length; round++) {
+      if (rounds > 1) tell('project', { name: `بحسّنها… (${round}/${rounds})` })
+      const seen = await brain.ask({
+        system: REVIEW_PROMPT, text: JSON.stringify({ request, goal, changes }), image: pictures.at(-1), maxTokens: 1500,
+        accept(answer) {
+          const it = parseAnswer(answer)
+          const mark = Number(it.score)
+          if (!(mark >= 0 && mark <= 10)) throw new BrainError('invalid')
+          return { score: mark, wishes: [it.wishes].flat().filter((wish) => typeof wish === 'string' && wish.trim()).map((wish) => wish.trim().slice(0, 300)).slice(0, 5) }
+        },
+      }, { kind: 'see', signal, budgetMs: 45_000 }).then(({ value }) => value, () => (signal?.throwIfAborted(), null))
+      if (!seen) break
+      score = seen.score
+      if (score >= content || !seen.wishes.length) break
+      if (rounds === 1) tell('repair')
+      try {
+        const next = await ask('html', `This page exists. Improve it in these points and keep everything that is good. Return the whole file again.\nMade for: ${request}\nImprove:\n- ${seen.wishes.join('\n- ')}\n\nFile:\n${text}`, { signal })
+        const fresh = []
+        const errors = await tryPage(next, { signal, pictures: fresh })
+        // Half of a file, or one that broke, is no improvement.
+        if (errors.length || next.length < text.length * 0.6) continue
+        text = next
+        pictures.splice(0, pictures.length, ...fresh)
+        changes.push(...seen.wishes)
+      } catch (error) {
+        signal?.throwIfAborted()
+        if (!(error instanceof BrainError)) throw error
+        break
+      }
+    }
+    return { text, changes, score }
+  }
+
   return {
     /** @returns {Promise<{text: string, name: string}>} */
     async make({ kind, goal, title = '' }, { request = goal, signal, tell = () => {} } = {}) {
       tell('make', { kind })
       let text = await ask(kind, JSON.stringify({ request, goal }), { signal })
-      if (kind === 'html') text = await sound(text, { signal, tell })
+      if (kind === 'html') {
+        const pictures = []
+        text = await sound(text, { signal, tell, pictures })
+        // It can run without a single error and still be a field of the size of a stamp. One look finds that.
+        ;({ text } = await better(text, { request, goal, rounds: 1, content: 5.5, signal, tell, pictures }))
+      }
       return { text, name: nameOf(kind, text, title, goal) }
     },
     /** The same file with one wish more: "زودي أصوات", "ضيفي شريحة عن الأسعار". */
@@ -78,46 +123,12 @@ export function createMaker({ brain, region, tryPage = null, now = () => new Dat
       if (kind === 'html') text = await sound(text, { signal, tell })
       return { text }
     },
-    /**
-     * Makes a page, a site or a game and goes on until somebody who is hard to please has no wishes left. Every
-     * round has to work before it takes the place of the one before.
-     */
+    /** A whole game, site or app, improved until nothing important is missing. */
     async project({ goal, title = '', rounds = 3 }, { request = goal, signal, tell = () => {} } = {}) {
       tell('make', { kind: 'html' })
       const pictures = []
-      let text = await sound(await ask('html', JSON.stringify({ request, goal, quality: 'This is a whole project, not a sketch: several screens or levels where they make sense, animations, sounds made with Web Audio, saved progress, help for the first steps.' }), { signal }), { signal, tell, pictures })
-      const changes = []
-      let score = 0
-      for (let round = 1; round <= rounds; round++) {
-        if (!pictures.length) break
-        tell('project', { name: `بحسّنها… (${round}/${rounds})` })
-        const seen = await brain.ask({
-          system: REVIEW_PROMPT, text: JSON.stringify({ request, goal, changes }), image: pictures.at(-1), maxTokens: 1500,
-          accept(answer) {
-            const it = parseAnswer(answer)
-            const mark = Number(it.score)
-            if (!(mark >= 0 && mark <= 10)) throw new BrainError('invalid')
-            return { score: mark, wishes: [it.wishes].flat().filter((wish) => typeof wish === 'string' && wish.trim()).map((wish) => wish.trim().slice(0, 300)).slice(0, 5) }
-          },
-        }, { kind: 'see', signal, budgetMs: 45_000 }).then(({ value }) => value, () => (signal?.throwIfAborted(), null))
-        if (!seen) break
-        score = seen.score
-        if (score >= 9 || !seen.wishes.length) break
-        try {
-          const next = await ask('html', `This page exists and works. Improve it in these points and keep everything that is good. Return the whole file again.\nMade for: ${request}\nImprove:\n- ${seen.wishes.join('\n- ')}\n\nFile:\n${text}`, { signal })
-          const fresh = []
-          const errors = tryPage ? await tryPage(next, { signal, pictures: fresh }) : []
-          // Half of a file, or one that broke, is no improvement.
-          if (errors.length || next.length < text.length * 0.7) continue
-          text = next
-          pictures.splice(0, pictures.length, ...fresh)
-          changes.push(...seen.wishes)
-        } catch (error) {
-          signal?.throwIfAborted()
-          if (!(error instanceof BrainError)) throw error
-          break
-        }
-      }
+      const first = await sound(await ask('html', JSON.stringify({ request, goal, quality: 'This is a whole project, not a sketch: several screens or levels where they make sense, animations, sounds made with Web Audio, saved progress, help for the first steps. The most important part, the playing field for example, fills most of the window.' }), { signal }), { signal, tell, pictures })
+      const { text, changes, score } = await better(first, { request, goal, rounds, content: 9, signal, tell, pictures })
       return { text, name: nameOf('html', text, title, goal), changes, score }
     },
   }

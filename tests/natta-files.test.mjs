@@ -180,3 +180,22 @@ test('the last file is changed as the person wants, and the one before can come 
   assert.match((await run({ do: 'change', back: true, goal: '' })).text, /مفيش نسخة قبل دي/)
   for (const file of files) rmSync(file, { force: true })
 })
+
+test('a page that runs without errors and still looks broken is improved once', async () => {
+  const page = (inside) => `<!doctype html><html><title>سنيك</title>${inside}</html>`
+  const run = async (answers) => {
+    const kinds = []
+    const brain = { ask: async (question, { kind }) => {
+      kinds.push(kind)
+      const next = answers.shift()
+      if (next instanceof Error) throw next
+      return { value: question.accept(typeof next === 'string' ? next : JSON.stringify(next)) }
+    } }
+    const { make } = createMaker({ brain, region, tryPage: async (_, { pictures }) => (pictures.push('picture'), []) })
+    return [(await make({ kind: 'html', goal: 'سنيك' })).text.includes('big'), kinds]
+  }
+  assert.deepEqual(await run([page('small'), { score: 3, wishes: ['bigger'] }, page('big')]), [true, ['make', 'see', 'make']])
+  assert.deepEqual(await run([page('small'), { score: 7, wishes: ['sounds'] }]), [false, ['make', 'see']])
+  // Nobody can look right now: the page is there all the same.
+  assert.deepEqual(await run([page('small'), new BrainError('busy')]), [false, ['make', 'see']])
+})
