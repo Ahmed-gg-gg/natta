@@ -880,7 +880,8 @@ export function openX11({ clipboard, screen }, display, api = x11Api()) {
           throw error
         }
         reportInputProgress?.({ dispatched: 0, uncertain: true })
-        await delay(170, signal)
+        // The program asks for the words when it gets round to it. Too early, and it finds what was there before.
+        await delay(360, signal)
       } finally {
         if ((await clipboard.readText()) === text) {
           if (previous) await clipboard.writeText(previous)

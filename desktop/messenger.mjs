@@ -23,10 +23,10 @@ export const CHAT_PROMPTS = Object.freeze({
     'When the program cannot be used yet, for example because it wants to be linked with a phone: {"missing":"one short sentence in simple Egyptian Arabic, masculine form: what the person has to do first"}. While it is still loading its chats: {"loading":true}.',
     PLACES,
   ].join('\n'),
-  // Nobody tells the model who should be there. It reads the name, and the names are compared here.
+  // Only the strip with the name, and nobody tells the model who should be there. The names are compared here.
   check: [
-    'The picture shows the part of a chat program where one conversation is open, or an empty start page. Read the name at the very top of it: {"open":"the name exactly as it is written","x":500,"y":950,"draft":false}.',
-    'x and y: the field at the bottom where a message is typed. draft: true when words already stand in that field, false when it is empty or only shows a hint like "Type a message". When no conversation is open, there is no name and no such field: {"open":""}.',
+    'The picture is the narrow strip at the top of a chat program, beside the list of chats. It says with whom the open conversation is: {"name":"the name of that person or group, exactly as it is written"}.',
+    'Leave out the name of the program itself and small words like online, last seen, typing or a telephone number below a name. "" when there is no name.',
     PLACES,
   ].join('\n'),
   choose: [
@@ -44,7 +44,7 @@ export const CHAT_PROMPTS = Object.freeze({
 })
 // The question itself comes with every picture. Without it a small model only repeats what it was given.
 const QUESTION = {
-  search: 'Where is the field that searches the list of chats?', check: 'What is the name at the top of the open conversation?', choose: 'What stands in the search field, and which row below it is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
+  search: 'Where is the field that searches the list of chats?', check: 'What is the name in this strip?', choose: 'What stands in the search field, and which row below it is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
 }
 
 const word = (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80) : '')
@@ -62,10 +62,9 @@ export const READ = {
     return { typed, ...readPlace(it) }
   },
   check(it) {
-    if (typeof it?.open !== 'string') throw new BrainError('invalid')
-    // A name without a field to write in is not an open conversation.
-    if (!word(it.open) || !place(it)) return { open: '' }
-    return { open: word(it.open), x: it.x, y: it.y, draft: it.draft === true }
+    const name = it?.name ?? it?.open
+    if (typeof name !== 'string') throw new BrainError('invalid')
+    return { open: /^(?:whatsapp|telegram|messenger)(?: .*)?$/i.test(name.trim()) ? '' : word(name) }
   },
   sent(it) {
     if (typeof it?.field !== 'string' && typeof it?.last !== 'string') throw new BrainError('invalid')
@@ -85,7 +84,7 @@ export function sameName(written, wanted) {
   return same(written, wanted) || Boolean(relative(written) && relative(written) === relative(wanted))
 }
 
-/** @param {object} tools `engine` (windows, toFront, frame, strike, write, paste, openApp, openUrl), `hands`, `clipboard` ({read, write}) */
+/** @param {object} tools `engine` (windows, toFront, frame, picture, crop, strike, write, cut, paste, openApp, openUrl), `hands`, `clipboard` ({read, write}) */
 export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) {
   const failed = (text) => ({ ok: false, text })
 
@@ -116,7 +115,12 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
    * conversation on the other. In Arabic they change sides.
    */
   function partsOf(frame, field) {
-    if (!frame || !Number.isFinite(field?.x)) return { list: frame, talk: frame }
+    const parts = sidesOf(frame, field)
+    // The bar of the window and the bar with the name together are never higher than this.
+    return { ...parts, name: { ...parts.talk, bottom: Math.min(parts.talk.bottom, parts.talk.top + 112 * (frame.pixel ?? 1)) } }
+  }
+  function sidesOf(frame, field) {
+    if (!Number.isFinite(field?.x)) return { list: frame, talk: frame }
     const width = frame.right - frame.left
     const most = width * 0.6
     if (field.x < frame.left + width / 2) {
@@ -127,17 +131,16 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
     return { list: { ...frame, left: edge }, talk: { ...frame, right: edge } }
   }
 
-  /** Where the message is typed: by name, as it was seen, or where it is in every one of these programs: at the bottom. */
-  async function fieldOf(chat, { left, right, top, bottom, pixel = 1 }, signal) {
-    const named = await hands.named(FIELD, { role: 'textbox', signal })
-    if (named) return named
-    return chat.y > bottom - (bottom - top) * 0.2 ? chat : { x: (left + right) / 2, y: bottom - 32 * pixel }
+  /** Where the message is typed: by name, or where it is in every one of these programs: at the bottom. */
+  async function fieldOf({ left, right, bottom, pixel = 1 }, signal) {
+    return await hands.named(FIELD, { role: 'textbox', signal }) ?? { x: (left + right) / 2, y: bottom - 32 * pixel }
   }
 
   return async function send({ app, to, text }, { signal, tell }) {
     const it = MESSENGERS[app] ?? MESSENGERS.whatsapp
-    const areas = { window: null, list: null, talk: null }
-    const look = (task, more = {}, known = {}) => hands.look(CHAT_PROMPTS[task], { question: QUESTION[task], ...more }, (answer) => READ[task](answer, known), { signal, within: areas[task === 'choose' ? 'list' : task === 'search' ? 'window' : 'talk'] })
+    const areas = { window: null, list: null, talk: null, name: null }
+    const part = { search: 'window', choose: 'list', check: 'name' }
+    const look = (task, more = {}, known = {}) => hands.look(CHAT_PROMPTS[task], { question: QUESTION[task], ...more }, (answer) => READ[task](answer, known), { signal, within: areas[part[task] ?? 'talk'] })
     tell('open', { name: it.arabic })
     const before = await clipboard.read().catch(() => '')
     const mine = await open(it, signal)
@@ -166,6 +169,13 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
     if (field.missing) return failed(field.missing)
     Object.assign(areas, partsOf(areas.window, field))
 
+    /** Whether the words went into the search field: something changed there, and nothing where messages are typed. */
+    function wentIn(before, after) {
+      const { list, talk } = areas
+      const same = (area) => engine.crop(before, area) === engine.crop(after, area)
+      return !same({ ...list, top: field.y - 30, bottom: field.y + 30 }) && same({ ...talk, top: talk.bottom - (talk.bottom - talk.top) * 0.14 })
+    }
+
     let chat = null
     let other = ''
     const names = [to]
@@ -175,11 +185,12 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
         await hands.press(field, signal)
         await pause(250, signal)
         await engine.strike([0x41], [CTRL])
+        const blank = field.certain ? '' : await engine.picture(signal)
         await type(names[i], signal)
         await pause(1000, signal)
-        if (field.certain) break
         // Enter in the wrong place would send this name to whoever is open now. So it is only pressed when the
-        // name was seen in the search field.
+        // words appeared in the search field and nowhere else, or when somebody read them there.
+        if (field.certain || wentIn(blank, await engine.picture(signal))) break
         seen = await look('choose', { to }, { field })
         if (simple(seen.typed).includes(simple(names[i]))) break
         for (const _ of names[i]) await engine.strike([BACKSPACE])
@@ -192,15 +203,20 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
       await engine.strike([ENTER])
       await pause(750, signal)
       const opened = await look('check')
-      if (sameName(opened.open, to) || sameName(opened.open, names[i])) {
+      const right = (it) => sameName(it.open, to) || same(it.open, names[i])
+      // The list said that there is nobody like that, and the name above says there is: a second look decides.
+      if (right(opened) && (!seen?.nobody || right(await look('check')))) {
         chat = opened
         break
       }
       seen ??= await look('choose', { to }, { field })
       if (seen.several) return failed(`فيه كذا واحد: ${seen.several.join('، ')}. قول لي الاسم بالظبط.`)
       if (seen.nobody) {
-        names.push(...seen.more.filter((name) => !names.some((known) => same(known, name))))
-        if (opened.open) other = opened.open
+        // Another spelling of Khaled is never a word for somebody's mother, and "أحمد" alone is not "أحمد سمير".
+        const long = (name) => simple(name).split(' ').length
+        names.push(...seen.more.filter((name) => relative(name) === relative(to) && long(name) >= long(to) && !names.some((known) => same(known, name))))
+        // The chat from before may still be open. Only a name that is a little like it is worth telling.
+        if (simple(opened.open).includes(simple(to))) other = opened.open
         continue
       }
       if (seen.x === undefined || !seen.name) continue
@@ -224,17 +240,14 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
       return failed(other ? `لقيت «${other}» ومش متأكدة إنها «${to}»، فمبعتش حاجة. قول لي الاسم زي ما هو متسجل عندك.` : `ملقتش «${to}» في ${it.arabic}. قول لي الاسم زي ما هو متسجل عندك.`)
     }
 
-    await hands.press(await fieldOf(chat, areas.talk, signal), signal)
+    await hands.press(await fieldOf(areas.talk, signal), signal)
     await pause(200, signal)
-    let draft = ''
-    if (chat.draft) {
-      // Words of the person that were not sent yet. They come back afterwards.
-      await clipboard.write('')
-      await engine.strike([0x41], [CTRL])
-      await engine.strike([0x58], [CTRL])
-      await pause(200, signal)
-      draft = await clipboard.read().catch(() => '')
-    }
+    // Words of the person that were not sent yet are taken out, and come back afterwards.
+    await clipboard.write('')
+    await engine.strike([0x41], [CTRL])
+    await engine.cut(signal)
+    await pause(160, signal)
+    const draft = await clipboard.read().catch(() => '')
     await clipboard.write(text)
     if (!(await engine.paste(signal))) return failed(`مقدرتش أكتب في محادثة «${chat.open}».`)
     await pause(500, signal)

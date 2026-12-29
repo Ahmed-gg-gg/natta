@@ -2869,6 +2869,10 @@ const engine = {
     await systemControl.perform({ op: 'press', press: 'paste' }, signal)
     return true
   },
+  async cut(signal) {
+    await takeHands()
+    await systemControl.perform({ op: 'press', press: 'cut' }, signal)
+  },
   async picture(signal) {
     await takeHands()
     return image(signal, false)
