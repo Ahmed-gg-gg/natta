@@ -67,6 +67,7 @@ SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:
 let writingTakes = null
 SCRIPTS.push([/Write down exactly what is said/, () => ({ text: 'Hello my friend, welcome to the show' })], [/You write the subtitles under a video/, () => ({ text: 'أهلًا يا صاحبي، نورت البرنامج' })],
   [/You write the minutes of a meeting/, () => '# اجتماع التجربة\n## الملخص\nاتكلمنا عن البرنامج.\n## المطلوب\n- نجرّبه بكرة'], [/They want the words in it as text/, () => ({ text: 'الكلام اللي في الصورة' })])
+SCRIPTS.push([/You are the most demanding tester/, () => ({ score: 8, wishes: [] })])
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -1098,7 +1099,14 @@ Object.assign(parts, {
       assert.ok(kind === 'pptx' ? bytes.subarray(0, 2).toString() === 'PK' && bytes.length > 4000 : /<\/html>$/.test(bytes.toString()))
       rmSync(path)
     }
-    passed('A presentation and a game were made, the game was tried first, and both were opened')
+    decide = () => [{ do: 'change', goal: 'زودي أصوات' }]
+    await ask(island, 'زودي لها أصوات')
+    const changed = await until('the changed game is open', async () => /لعبة التجربة.*\.html$/.test(await shown()) && (await shown()) !== undefined && (await app.evaluate(() => globalThis.shown.length)) >= 3 && shown(), 40_000)
+    decide = () => [{ do: 'change', back: true }]
+    await ask(island, 'رجعي النسخة اللي قبلها')
+    await shows(island, /رجعت لـ/)
+    rmSync(changed, { force: true })
+    passed('A presentation and a game were made, the game was tried first, both were opened, and the game was changed afterwards')
 
     // A job on files, and taking it back.
     const downloads = await app.evaluate(({ app }) => app.getPath('downloads'))

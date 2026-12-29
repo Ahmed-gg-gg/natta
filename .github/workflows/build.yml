@@ -19,9 +19,20 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       actions: read
+      contents: read
     outputs:
       run: ${{ steps.find.outputs.run }}
     steps:
+      # An old link to the page for a new release would otherwise publish this code under the wrong number.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq .version)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::This code is version $version. Delete this release and publish v$version instead."
+            exit 1
+          fi
       - id: find
         if: startsWith(github.ref, 'refs/tags/v')
         env:
