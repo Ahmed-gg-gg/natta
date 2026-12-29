@@ -4,7 +4,7 @@ import { BrainError } from './brain.mjs'
 import { FIND_PROMPT, pauseFor, readPlace } from './hands.mjs'
 import { normalizeArabic } from '../src/arabic.mjs'
 
-const [CTRL, ENTER] = [0x11, 0x0d]
+const [CTRL, ENTER, BACKSPACE] = [0x11, 0x0d, 0x08]
 const SEARCH = [/^search input|^search or start|^search(?: chats| messages)?$|^search\b/i, /^(?:ابحث|البحث|بحث|مربع)/]
 const SEND = [/^send(?: message)?$/i, /^(?:إرسال|ارسال)/]
 const FIELD = [/^type (?:a )?message|^type to |^(?:write a )?message\b/i, /^(?:اكتب|رسالة|كتابة)/]
@@ -30,9 +30,9 @@ export const CHAT_PROMPTS = Object.freeze({
     PLACES,
   ].join('\n'),
   choose: [
-    'The picture shows the list of a chat program. "typed" stands in its search field, and below that is what was found. "to" is who shall get a message, in the words of the sender. Which row is that person or group? {"x":150,"y":240,"name":"the name exactly as it is written in that row"}. The search field itself is not a row.',
+    'The picture shows the list of a chat program: its search field at the top, and below it what was found. "to" is who shall get a message, in the words of the sender. First read what stands in the search field now. Then say which row is "to": {"field":"the words in the search field","x":150,"y":240,"name":"the name exactly as it is written in that row"}. The search field itself is not a row.',
     'Another spelling, another language, a word for the same relative (ماما, Mama, أمي) or a small picture beside the name is fine. The exact name comes before a longer one, a person before a group. "ماما أحمد" is not "ماما". Rows below a heading like Messages are not people.',
-    'When no row is that person: {"nobody":true,"try":["up to three other spellings of the name that are worth a search"]}. When several fit equally well: {"several":["name","name"]}.',
+    'When no row is that person: {"field":"...","nobody":true,"try":["up to three other spellings of the name that are worth a search"]}. When several fit equally well: {"field":"...","several":["name","name"]}. field is "" when the search field is empty or only shows a hint.',
     PLACES,
   ].join('\n'),
   // Not whether it was sent: a small model just says no. What stands in the field now tells it.
@@ -44,7 +44,7 @@ export const CHAT_PROMPTS = Object.freeze({
 })
 // The question itself comes with every picture. Without it a small model only repeats what it was given.
 const QUESTION = {
-  search: 'Where is the field that searches the list of chats?', check: 'What is the name at the top of the open conversation?', choose: 'Which row below the search field is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
+  search: 'Where is the field that searches the list of chats?', check: 'What is the name at the top of the open conversation?', choose: 'What stands in the search field, and which row below it is "to"?', sent: 'Read the last message and the words in the field at the bottom.',
 }
 
 const word = (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80) : '')
@@ -53,11 +53,13 @@ const words = (list) => [list].flat().map(word).filter(Boolean).slice(0, 4)
 export const READ = {
   search: readPlace,
   choose(it, { field } = {}) {
-    if (it?.several?.length > 1) return { several: words(it.several) }
-    if (it?.nobody === true) return { nobody: true, more: words(it.try ?? []) }
+    if (!it || typeof it !== 'object') throw new BrainError('invalid')
+    const typed = word(it.field)
+    if (it.several?.length > 1) return { typed, several: words(it.several) }
+    if (it.nobody === true) return { typed, nobody: true, more: words(it.try ?? []) }
     // The words in the search field look like the best match of all.
     if (place(it) && Number.isFinite(field?.y) && Math.abs(it.y - field.y) < 22) throw new BrainError('invalid')
-    return readPlace(it)
+    return { typed, ...readPlace(it) }
   },
   check(it) {
     if (typeof it?.open !== 'string') throw new BrainError('invalid')
@@ -145,36 +147,48 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
     areas.window = await engine.frame().catch(() => null)
     // Without its place nobody can keep the search field and the open conversation apart.
     if (!areas.window) return failed(`مش قادرة أشوف نافذة ${it.arabic} كويس. افتحها قدامك وقول لي تاني.`)
-    // The program can take a while to show the chats after it was started.
-    let field = null
-    for (let i = 0; i < 10 && !field; i++) {
-      field = await hands.named(SEARCH, { role: 'textbox', signal })
-      if (field) break
-      // Nobody can say where it is right now: the key for it does.
-      const seen = await look('search').catch((error) => {
-        signal?.throwIfAborted()
-        if (i < 1) return { loading: true }
-        if (!(error instanceof BrainError)) throw error
-        return { keys: true }
-      })
-      if (seen.missing) return failed(seen.missing)
-      if (seen.loading) await pause(1600, signal)
-      else field = seen
+    /** The search field: by its name, or as it was seen. The program can take a while to show the chats after it was started. */
+    async function search() {
+      for (let i = 0; i < 10; i++) {
+        const named = await hands.named(SEARCH, { role: 'textbox', signal })
+        if (named) return { ...named, certain: true }
+        const seen = await look('search').catch((error) => {
+          signal?.throwIfAborted()
+          if (i < 2) return { loading: true }
+          throw error
+        })
+        if (!seen.loading) return seen
+        await pause(1600, signal)
+      }
+      return { missing: `${it.arabic} لسه بيحمّل. جرّب تاني بعد شوية.` }
     }
-    if (!field) return failed(`${it.arabic} لسه بيحمّل. جرّب تاني بعد شوية.`)
+    let field = await search()
+    if (field.missing) return failed(field.missing)
     Object.assign(areas, partsOf(areas.window, field))
 
     let chat = null
     let other = ''
     const names = [to]
     for (let i = 0; i < names.length && i < 4 && !chat; i++) {
-      if (field.keys) await engine.strike([0x46], [CTRL])
-      else await hands.press(field, signal)
-      await pause(250, signal)
-      await engine.strike([0x41], [CTRL])
-      await type(names[i], signal)
-      await pause(1000, signal)
-      // Enter opens the best match, as it does for everybody. Whether that is the right one is looked at.
+      let seen = null
+      for (let missed = 0; ; missed++) {
+        await hands.press(field, signal)
+        await pause(250, signal)
+        await engine.strike([0x41], [CTRL])
+        await type(names[i], signal)
+        await pause(1000, signal)
+        if (field.certain) break
+        // Enter in the wrong place would send this name to whoever is open now. So it is only pressed when the
+        // name was seen in the search field.
+        seen = await look('choose', { to }, { field })
+        if (simple(seen.typed).includes(simple(names[i]))) break
+        for (const _ of names[i]) await engine.strike([BACKSPACE])
+        if (missed) return failed(`مش قادرة أكتب في بحث ${it.arabic}، فمبعتش حاجة.`)
+        field = await search()
+        if (field.missing) return failed(field.missing)
+        Object.assign(areas, partsOf(areas.window, field))
+      }
+      // It opens the best match, as it does for everybody. Whether that is the right one is looked at.
       await engine.strike([ENTER])
       await pause(750, signal)
       const opened = await look('check')
@@ -182,7 +196,7 @@ export function createMessenger({ engine, hands, clipboard, pause = pauseFor }) 
         chat = opened
         break
       }
-      const seen = await look('choose', { to, typed: names[i] }, { field })
+      seen ??= await look('choose', { to }, { field })
       if (seen.several) return failed(`فيه كذا واحد: ${seen.several.join('، ')}. قول لي الاسم بالظبط.`)
       if (seen.nobody) {
         names.push(...seen.more.filter((name) => !names.some((known) => same(known, name))))

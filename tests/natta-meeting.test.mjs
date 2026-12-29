@@ -93,7 +93,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
     },
     async strike([code], held = []) {
       const letter = String.fromCharCode(code)
-      did.push((held[0] === 0x12 ? 'alt+' : held[0] === 0x11 ? 'ctrl+' : '') + (code === 13 ? 'enter' : code === 27 ? 'escape' : letter))
+      did.push((held[0] === 0x12 ? 'alt+' : held[0] === 0x11 ? 'ctrl+' : '') + (code === 13 ? 'enter' : code === 27 ? 'escape' : code === 8 ? 'backspace' : letter))
       if (front === 'zoom' && held[0] === 0x12 && altWorks) {
         if (letter === 'A') on.mic = !on.mic
         if (letter === 'V') on.camera = !on.camera
@@ -112,7 +112,7 @@ function desk({ names = true, altWorks = true, eyes = {}, installed = ['Zoom', '
     looked.push(asked.question ?? asked.find ?? 'the meeting')
     if (asked.question?.startsWith('What is')) assert.ok(!('to' in asked), 'nobody whispers the name to whoever reads it')
     const answer = eyes.answer?.(asked) ?? (asked.question?.startsWith('What is') ? (chat.who ? { open: chat.who, x: 700, y: 950, draft: false } : { open: '' })
-      : asked.question?.startsWith('Which row') ? (chats.some((name) => name.includes(chat.typed)) ? { x: 120, y: 200, name: chats.find((name) => name.includes(chat.typed)) } : { nobody: true, try: ['Mama'] })
+      : asked.question?.startsWith('What stands') ? { field: chat.typed, ...(chats.some((name) => name.includes(chat.typed)) ? { x: 120, y: 200, name: chats.find((name) => name.includes(chat.typed)) } : { nobody: true, try: ['Mama'] }) }
       : asked.question?.startsWith('What do') ? { mic: { label: on.mic ? 'Mute' : 'Unmute', crossed: !on.mic }, camera: { label: 'Video', crossed: !on.camera } }
       : asked.question?.startsWith('Read the last') ? { field: chat.field || 'Type a message', last: chat.sent.at(-1)?.[1] ?? '' } : asked.question ? { x: 120, y: 120 }
       : asked.find ? (() => {
@@ -218,6 +218,16 @@ test('WhatsApp: nothing is sent to somebody else', async () => {
   assert.deepEqual(slow.chat.sent, [])
 })
 
+test('WhatsApp: the name itself never goes into the chat that is open', async () => {
+  // Whoever looks points at the first chat instead of the search field. A click there opens it, ready for writing.
+  const world = desk({ names: false, chats: ['بابا', 'ماما'], eyes: { answer: (asked) => (asked.question.startsWith('Where') ? { x: 120, y: 200 } : asked.question.startsWith('What stands') ? { field: '', x: 120, y: 260, name: 'ماما' } : null) } })
+  world.chat.who = 'بابا'
+  assert.deepEqual(await world.message({ app: 'whatsapp', to: 'ماما', text: 'سر' }, options()), { ok: false, text: 'مش قادرة أكتب في بحث الواتساب، فمبعتش حاجة.' })
+  assert.deepEqual([world.chat.sent, world.did.filter((it) => it === 'enter')], [[], []])
+  // What was typed by mistake is taken away again, letter by letter.
+  assert.equal(world.did.filter((it) => it === 'backspace').length, 8)
+})
+
 test('WhatsApp: a person under another spelling, or with a longer name', async () => {
   const mama = desk({ chats: ['بابا', 'Mama ❤️'] })
   mama.chat.who = 'بابا'
@@ -230,7 +240,7 @@ test('WhatsApp: a person under another spelling, or with a longer name', async (
   const ahmed = desk({ chats: ['منى', 'أحمد سمير'] })
   assert.equal((await ahmed.message({ app: 'whatsapp', to: 'أحمد', text: 'في الطريق' }, options())).ok, true)
   assert.deepEqual(ahmed.chat.sent, [['أحمد سمير', 'في الطريق']])
-  const twice = desk({ chats: ['منى علي', 'منى الشغل'], eyes: { answer: (asked) => (asked.question.startsWith('Which row') ? { several: ['منى علي', 'منى الشغل'] } : null) } })
+  const twice = desk({ chats: ['منى علي', 'منى الشغل'], eyes: { answer: (asked) => (asked.question.startsWith('What stands') ? { field: twice.chat.typed, several: ['منى علي', 'منى الشغل'] } : null) } })
   assert.match((await twice.message({ app: 'whatsapp', to: 'منى', text: 'أهلًا' }, options())).text, /فيه كذا واحد: منى علي، منى الشغل/)
   assert.deepEqual(twice.chat.sent, [])
   for (const [written, wanted, yes] of [['ماما ❤️', 'ماما', true], ['أمي', 'ماما', true], ['Mom', 'أمي', true], ['ماما أحمد', 'ماما', false], ['Dad', 'ماما', false], ['', 'ماما', false], ['أحمد', 'احمد', true], ['محمود', 'محمد', false]]) assert.equal(sameName(written, wanted), yes, `${written} / ${wanted}`)
