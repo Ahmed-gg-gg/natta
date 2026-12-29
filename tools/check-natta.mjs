@@ -14,7 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { belongsTo, windowsApi } from '../desktop/window-control.mjs'
@@ -65,6 +65,8 @@ let eyes = () => ({ missing: 'مش شايفة حاجة' })
 SCRIPTS.push([/You find one thing in the picture|running video meeting|shows (?:a|the part of a|the list of a|one open conversation of a) chat program/, (question) => eyes(question)])
 // Set to a promise, a file takes as long to write as that promise.
 let writingTakes = null
+SCRIPTS.push([/Write down exactly what is said/, () => ({ text: 'Hello my friend, welcome to the show' })], [/You write the subtitles under a video/, () => ({ text: 'أهلًا يا صاحبي، نورت البرنامج' })],
+  [/You write the minutes of a meeting/, () => '# اجتماع التجربة\n## الملخص\nاتكلمنا عن البرنامج.\n## المطلوب\n- نجرّبه بكرة'], [/They want the words in it as text/, () => ({ text: 'الكلام اللي في الصورة' })])
 let watching = []
 let jobs = []
 let plan = () => [{ name: 'done', text: 'تمام، خلصت.', outcome: 'success' }]
@@ -135,7 +137,7 @@ const server = createServer(async (request, response) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
 
 // ---- the app ---------------------------------------------------------------------------------------
-const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_BOX: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1' }
+const env = { ...process.env, NATTA_TEST_API: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_WEB: `http://127.0.0.1:${server.address().port}`, NATTA_TEST_BOX: `http://127.0.0.1:${server.address().port}`, NATTA_LOG: '1', NATTA_TEST_SOUND: programs }
 delete env.SKYDIVE_SHELL
 const switches = () => [
   '--user-data-dir=' + profile, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}%noloop`,
@@ -1303,6 +1305,97 @@ Object.assign(parts, {
     assert.deepEqual(strangers, [], 'no model is needed for this')
     decide = (request) => [{ do: 'screen', goal: request }]
     passed('A command of their own ran by voice, a list was kept, a fact was remembered and a password was not')
+  },
+
+  // ---- What goes on right now: subtitles, minutes, a film, numbers, windows side by side, a timer, colours --------
+  async live() {
+    const { island, view, hear } = await ready()
+    const shown = () => app.evaluate(() => globalThis.shown)
+    await app.evaluate(({ shell }) => (shell.showItemInFolder = (path) => globalThis.shown.push(path)))
+    const boardText = async (selector) => (await app.windows().find((page) => page.url().includes('board.html'))?.locator(selector).innerText().catch(() => '')) ?? ''
+
+    await ask(island, 'ترجمي الفيديو ده')
+    await shows(island, /شغّلت الترجمة/, 20_000)
+    await until('a subtitle in Arabic is on the screen', async () => /أهلًا يا صاحبي/.test(await boardText('#caption')), 30_000)
+    await pause(300)
+    await picture('captions')
+    await ask(island, 'سجلي الميتنج')
+    await until('the minutes have their first lines', async () => (await view()).live?.notes?.lines > 0, 30_000)
+    await ask(island, 'وقفي الترجمة')
+    await shows(island, /وقفت الترجمة/)
+    assert.ok((await view()).live?.notes, 'the minutes go on')
+    await ask(island, 'خلصي المحضر')
+    const path = await until('the minutes were written and opened', async () => (await shown()).find((it) => /اجتماع التجربة\.docx$/.test(it)), 30_000)
+    assert.equal(readFileSync(path).subarray(0, 2).toString(), 'PK')
+    rmSync(path, { force: true })
+    assert.equal((await view()).live, null)
+    passed('What the computer played had subtitles in Arabic, and a meeting became a Word file with a summary')
+
+    await ask(island, 'سجلي الشاشة')
+    await shows(island, /بسجل الشاشة/, 20_000)
+    await until('the island counts the seconds', async () => /0:0[3-9]/.test((await shape(island)).text), 20_000)
+    await picture('filming')
+    await hear('نطة وقفي التسجيل')
+    const film = await until('the film is there', async () => (await shown()).find((it) => /تسجيل الشاشة .*\.(?:mp4|webm)$/.test(it)), 20_000)
+    const size = readFileSync(film).length
+    assert.ok(size > 20_000, `${size} bytes`)
+    rmSync(film, { force: true })
+    passed(`The screen was filmed: ${extname(film)}, ${Math.round(size / 1000)} KB`)
+
+    // Two windows side by side, and a button that is pressed by its number.
+    const pad = await program('Pad', '<body onmousedown="window.at=[event.screenX,event.screenY]"><h1>Pad</h1><button id=a onclick="document.title=\'pressed\'" style="margin:40px;padding:20px">Save</button><button>Other</button>')
+    const notes = await program('Notes', '<h1>Notes</h1>')
+    try {
+      await ask(island, 'حطي Pad يمين وNotes شمال')
+      await shows(island, /رتّبتهم/, 20_000)
+      await pause(700)
+      const [right, left] = [await pad.frame(), await notes.frame()]
+      assert.ok(Math.abs(right.left - 500) < 12 && Math.abs(right.right - 1000) < 12 && Math.abs(left.left) < 12 && Math.abs(left.right - 500) < 12, JSON.stringify([right, left]))
+      await picture('side-by-side')
+      await pad.front()
+      await pause(400)
+      const spot = await pad.spot('#a')
+      await hear('نطة وريني الأرقام')
+      await shows(island, /قول/)
+      await pause(300)
+      await picture('numbers')
+      const numbers = await until('there are numbers', () => app.windows().find((page) => page.url().includes('board.html')).locator('#numbers i').evaluateAll((all) => all.length && all.map((it) => ({ n: it.textContent, x: parseFloat(it.style.left) * 10, y: parseFloat(it.style.top) * 10 }))))
+      if (numbers.length === 9) {
+        // This computer does not know the names of buttons: three times closer.
+        let box = { left: 0, top: 0, w: 1000, h: 1000 }
+        for (let i = 0; i < 3; i++) {
+          const [column, row] = [Math.min(2, Math.floor(((spot.x - box.left) / box.w) * 3)), Math.min(2, Math.floor(((spot.y - box.top) / box.h) * 3))]
+          await hear(String(row * 3 + column + 1))
+          box = { left: box.left + (box.w / 3) * column, top: box.top + (box.h / 3) * row, w: box.w / 3, h: box.h / 3 }
+          await pause(500)
+        }
+      } else {
+        const nearest = numbers.toSorted((a, b) => Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b.x - spot.x, b.y - spot.y))[0]
+        await hear(`دوسي على ${nearest.n}`)
+      }
+      await until('the button was pressed by its number', async () => (await pad.page.title()) === 'pressed').catch(async (error) => {
+        throw Error(`the button is at ${JSON.stringify(spot)}, clicked at ${JSON.stringify(await pad.page.evaluate(() => window.at ?? null))}, ${numbers.length} numbers, ${await boardText('#numbers')}`, { cause: error })
+      })
+      passed(`Two windows side by side, and a button pressed by voice with ${numbers.length === 9 ? 'the grid' : `${numbers.length} numbers`}`)
+    } finally {
+      await pad.close().catch(() => {})
+      await notes.close().catch(() => {})
+    }
+
+    await ask(island, 'انسخي الكلام اللي في الصورة دي')
+    await shows(island, /نسخت الكلام/)
+    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'الكلام اللي في الصورة')
+    await ask(island, 'اعملي تايمر دقيقتين')
+    await until('the timer runs on the island', async () => /^\s*1:5\d/.test((await shape(island)).text), 12_000)
+    await ask(island, 'خلي لونك بنفسجي')
+    await until('she is purple', () => island.evaluate(() => document.documentElement.dataset.colour === 'purple'))
+    await until('the timer is back', async () => /1:[45]\d/.test((await shape(island)).text), 15_000)
+    await picture('timer')
+    await ask(island, 'الغي التايمر')
+    await until('no timer any more', async () => !(await view()).timer)
+    await ask(island, 'الجهاز عامل إيه؟')
+    await until('she says how the computer is', async () => /الهارد/.test(await island.locator('.points').innerText()))
+    passed('Words out of a picture, a timer on the island, another colour and the state of the computer')
   },
 
   // ---- While she works on the screen another window opens, and the person clicks somewhere -----------------------

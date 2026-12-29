@@ -2961,7 +2961,7 @@ const engine = {
       child.unref()
     }, { signal, changed: true, limit: 4500 })
   },
-  async clickAt(x, y, signal, { button = 'left', times = 1 } = {}) {
+  async clickAt(x, y, signal = new AbortController().signal, { button = 'left', times = 1 } = {}) {
     await takeHands()
     const { bounds } = control.display
     control.driver.move({ x: Math.round(bounds.x + (x / 1000) * bounds.width), y: Math.round(bounds.y + (y / 1000) * bounds.height) })

@@ -34,7 +34,7 @@ window.hear = async (file) => {
   sound = new AudioContext({ sampleRate: 16000 })
   let source
   if (file) {
-    const player = Object.assign(new Audio(file), { crossOrigin: 'anonymous' })
+    const player = Object.assign(new Audio(file), { loop: true })
     source = sound.createMediaElementSource(player)
     await player.play()
   } else {

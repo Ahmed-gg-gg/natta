@@ -1,6 +1,6 @@
 // Everything around the task engine: the island, the app window, the keys, the open microphone,
 // the tray. The engine only ever hears "do this"; it does not know how the request arrived.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { release, uptime } from 'node:os'
 import { join } from 'node:path'
 import { arabicAddress, arabicControl, normalizeArabic } from '../src/arabic.mjs'
@@ -84,6 +84,7 @@ export function testOrigins(value) {
 /** Saves without ever writing over a file that is there. */
 const stampOf = (at) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}.${String(at.getMinutes()).padStart(2, '0')}`
 function saveNew(where, name, kind, bytes) {
+  mkdirSync(where, { recursive: true })
   for (let n = 1; n < 100; n++) {
     const path = join(where, `${name}${n > 1 ? ` (${n})` : ''}.${kind}`)
     try {
@@ -788,7 +789,10 @@ export function createNatta({ electron, app, loginItems = app, root, directory, 
   function pick(text) {
     const chosen = pickedNumber(text)
     if (!chosen || !numbers.has(chosen.n)) return false
-    void numbers.choose(chosen).then((done) => done && reveal(), (error) => report.add('numbers', error.message))
+    void numbers.choose(chosen).catch((error) => {
+      report.add('numbers', error.message)
+      if (env.NATTA_LOG === '1') console.info('[natta] numbers', error.stack)
+    })
     return true
   }
   /** "اقفليهم", "سيبي المايك": true when this answers her question. */
